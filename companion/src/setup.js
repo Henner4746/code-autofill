@@ -72,11 +72,11 @@ async function gmail(cfg) {
     const folders = await c.list();
     const all = folders.find((f) => f.specialUse === '\\All');
     const junk = folders.find((f) => f.specialUse === '\\Junk');
-    console.log(`✓ Gmail verbunden. Alle Nachrichten: ${all ? all.path : 'FEHLT'} · Spam: ${junk ? junk.path : 'FEHLT'}`);
+    console.log(`OK: Gmail verbunden. Alle Nachrichten: ${all ? all.path : 'FEHLT'} · Spam: ${junk ? junk.path : 'FEHLT'}`);
     if (!all || !junk) console.log('  -> In Gmail: Einstellungen > Labels > bei "Alle Nachrichten" und "Spam" "In IMAP anzeigen" anhaken.');
     await c.logout();
   } catch (e) {
-    console.log(`✗ Anmeldung fehlgeschlagen: ${e.responseText || e.message}`);
+    console.log(`Fehler: Anmeldung fehlgeschlagen: ${e.responseText || e.message}`);
   }
 }
 
@@ -101,9 +101,9 @@ async function outlook(cfg) {
   const { loginInteractive } = require('./sources/outlook');
   try {
     const user = await loginInteractive(id, log);
-    console.log(`✓ Angemeldet als ${user}. Die Anmeldung bleibt verschlüsselt gespeichert.`);
+    console.log(`OK: Angemeldet als ${user}. Die Anmeldung bleibt verschlüsselt gespeichert.`);
   } catch (e) {
-    console.log(`✗ Anmeldung fehlgeschlagen: ${e.errorMessage || e.message}`);
+    console.log(`Fehler: Anmeldung fehlgeschlagen: ${e.errorMessage || e.message}`);
     if (/AADSTS9002331/.test(e.message)) console.log('  -> Bei der Registrierung "Nur persönliche Microsoft-Konten" wählen.');
     if (/AADSTS7000218|public client/i.test(e.message)) console.log('  -> "Öffentliche Clientflows zulassen" auf Ja stellen.');
   }
@@ -144,9 +144,9 @@ async function phone(cfg) {
   if (devs.length && (await yes(`Handy per USB gefunden (${devs[0]}). App jetzt automatisch koppeln?`))) {
     try {
       execFileSync('adb', ['-s', devs[0], 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${link}'`], { stdio: 'inherit' });
-      console.log('✓ Kopplungsdaten an die App geschickt.');
+      console.log('OK: Kopplungsdaten an die App geschickt.');
     } catch (e) {
-      console.log('✗ adb-Kopplung fehlgeschlagen:', e.message);
+      console.log('Fehler: adb-Kopplung fehlgeschlagen:', e.message);
     }
   } else {
     console.log('In der App unter "Verbindung" Adresse und Token eintragen.');

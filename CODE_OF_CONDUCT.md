@@ -17,7 +17,7 @@ project.
 
 ## Reporting
 
-Report unacceptable behaviour privately to the maintainer via the contact
+Report unacceptable behavior privately to the maintainer via the contact
 options on the maintainer's GitHub profile. Do not use public issues for
 this. All reports are handled confidentially.
 

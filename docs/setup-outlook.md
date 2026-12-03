@@ -1,9 +1,12 @@
 # Set up Outlook.com / Hotmail
 
 > [!TIP]
-> **Kurzfassung (DE):** Microsoft lässt persönliche Postfächer (outlook.com, hotmail, live) nur noch per OAuth lesen – IMAP mit Passwort geht nicht mehr. Deshalb einmalig eine eigene, kostenlose App registrieren: [entra.microsoft.com](https://entra.microsoft.com) → *App-Registrierungen → Neue Registrierung* → „**Nur persönliche Microsoft-Konten**“, Umleitungs-URI „Öffentlicher Client/nativ“ `http://localhost` → *Authentifizierung*: „Öffentliche Clientflows zulassen“ = **Ja** → *API-Berechtigungen*: Microsoft Graph, delegiert, `Mail.Read` + `offline_access` → Anwendungs-ID kopieren → `npm run setup -- outlook` und mit dem angezeigten Gerätecode anmelden. Landest du im Verzeichnis „Microsoft Services“, zuerst ein kostenloses Azure-Konto anlegen.
+> **Kurzfassung (DE):** Microsoft lässt persönliche Postfächer (outlook.com, hotmail, live) nur noch per OAuth lesen – IMAP mit Passwort geht nicht mehr. Deshalb einmalig eine eigene, kostenlose App registrieren: In [entra.microsoft.com](https://entra.microsoft.com) unter *App-Registrierungen > Neue Registrierung* „**Nur persönliche Microsoft-Konten**“ und die Umleitungs-URI „Öffentlicher Client/nativ“ `http://localhost` wählen. Unter *Authentifizierung* „Öffentliche Clientflows zulassen“ auf **Ja** stellen. Unter *API-Berechtigungen* Microsoft Graph, delegiert, `Mail.Read` und `offline_access` hinzufügen. Die Anwendungs-ID kopieren, `npm run setup -- outlook` ausführen und mit dem angezeigten Gerätecode anmelden. Landest du im Verzeichnis „Microsoft Services“, zuerst ein kostenloses Azure-Konto anlegen.
 
 **Time:** 5–10 minutes, once · **You need:** a personal Microsoft account (outlook.com, hotmail.com, live.com, msn.com), the companion installed
+
+> [!NOTE]
+> **Planned for 1.1:** sign in with Microsoft directly in the Android app and the Chrome extension, without registering your own app in Entra. This is not available yet; this guide describes the current setup through the companion.
 
 ## Why an app registration?
 
@@ -29,7 +32,7 @@ Code Autofill doesn't ship a shared ID. You register your own — it is free, ha
 
 Codes found in **Junk Email** are only suggested, never auto-submitted.
 
-## 1. Open the Entra admin center — and check the directory
+## 1. Open the Entra admin center and check the directory
 
 1. Open [entra.microsoft.com](https://entra.microsoft.com) and sign in with the **same personal Microsoft account** whose mailbox you want to read.
 2. Look at the directory name in the top-right corner (under your account name).
@@ -37,11 +40,11 @@ Codes found in **Junk Email** are only suggested, never auto-submitted.
 > [!IMPORTANT]
 > **If it says "Microsoft Services"**, you are a guest in Microsoft's own consumer directory and cannot register apps there.
 > Create a free Azure account at [azure.microsoft.com/free](https://azure.microsoft.com/free) with the same Microsoft account. This creates your own directory, usually called **Default Directory**. The sign-up may ask for phone and card verification; the app registration itself costs nothing.
-> Back in Entra, switch to it via **⚙ Settings → Directories + subscriptions** (or the directory switcher), then continue.
+> Back in Entra, switch to it via **Settings** (gear icon) > **Directories + subscriptions** (or the directory switcher), then continue.
 
 ## 2. Register the app
 
-1. Go to **Identity → Applications → App registrations → New registration** (search for "App registrations" if the menu looks different).
+1. Go to **Identity > Applications > App registrations > New registration** (search for "App registrations" if the menu looks different).
 2. Fill in:
 
    | Field | Value |
@@ -67,7 +70,7 @@ Skipping this causes `AADSTS7000218`.
 
 ## 4. Add Graph permissions
 
-1. Open **API permissions → Add a permission → Microsoft Graph → Delegated permissions**.
+1. Open **API permissions > Add a permission > Microsoft Graph > Delegated permissions**.
 2. Tick **`Mail.Read`** and **`offline_access`**, then **Add permissions**.
 3. `User.Read` is pre-added; you can leave it.
 
@@ -93,7 +96,7 @@ npm run setup -- outlook
    ```
 
 3. Open the page, enter the code, sign in with your Outlook account, and accept the permission prompt.
-4. The setup confirms with `✓ Angemeldet als you@outlook.com` (*signed in as …*).
+4. The setup confirms with `OK: Angemeldet als you@outlook.com` (*signed in as …*).
 
 Then start the companion with `npm start`. The log shows `[outlook]` status lines; the state `bereit` means *ready*, `schnell (Code-Feld offen)` means *fast polling, code field open*.
 
@@ -116,7 +119,7 @@ This guide is for **personal** accounts. Microsoft 365 work/school mailboxes use
 
 ### Revoke access
 
-- **Your consent:** [account.live.com/consent/Manage](https://account.live.com/consent/Manage) → *Code Autofill* → remove.
+- **Your consent:** open [account.live.com/consent/Manage](https://account.live.com/consent/Manage), select *Code Autofill* and remove it.
 - **The app itself:** delete the registration in Entra.
 - **Locally:** delete `%USERPROFILE%\.code-autofill\msal-cache.bin` and set `"outlook": { "enabled": false }` in `config.json`.
 

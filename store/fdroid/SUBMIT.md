@@ -1,7 +1,7 @@
 # Code Autofill bei F-Droid und IzzyOnDroid einreichen
 
-Stand: 2026-12-03. Diese Anleitung ist für dich, Henrik, zum Selbermachen gedacht.
-Konten anlegen, Formulare abschicken und Merge Requests öffnen machst nur du.
+Stand: 2026-12-03. Diese Anleitung beschreibt die Schritte, die der Maintainer selbst ausführt.
+Konten anlegen, Formulare abschicken und Merge Requests öffnen erledigt nur der Maintainer.
 Die Texte zum Einfügen stehen auf Englisch, weil beide Projekte englischsprachig arbeiten.
 
 Dateien in diesem Ordner:
@@ -31,29 +31,27 @@ Dateien in diesem Ordner:
    **Empfehlung:** Die Felder ehrlich ausfüllen oder IzzyOnDroid auslassen. Niemals untertreiben.
    F-Droid hat (Stand 2026-12-03) keine solche Regel. Es gibt aber offene Diskussionen über ein AntiFeature für KI und eine Übergangsrichtlinie (gitlab.com/fdroid/admin Issues 641 und 699).
 
-3. **Fastlane-Bilder sind jetzt vorhanden, aber noch nicht committet.**
-   `fastlane/metadata/android/{en-US,de-DE}/images/` enthält inzwischen `icon.png` (512×512, mit Alpha), `featureGraphic.png` (1024×500, ohne Alpha)
-   und `phoneScreenshots/1.png`–`4.png` (1080×1920, ohne Alpha). `icon.png` ist wichtig: Das App-Icon ist ein Vektor-Drawable (`ic_launcher.xml`),
-   daraus kann F-Droid kein PNG ziehen.
-   Offen: Die Screenshots sind gerenderte Mockups (keine echten Bildschirmfotos), die englischen zeigen eine übersetzte Oberfläche, obwohl die App nur Deutsch kann,
-   und das Store-Icon (Schild aus `assets/logo.svg`) weicht vom echten Launcher-Icon ab. Vor dem Tag angleichen oder bewusst so lassen.
+3. **Fastlane-Bilder: vorhanden und committet.**
+   `fastlane/metadata/android/{en-US,de-DE}/images/` enthält `icon.png` (512×512, mit Alpha), `featureGraphic.png` (1024×500, ohne Alpha)
+   und `phoneScreenshots/1.png`–`4.png` (1080×1920, ohne Alpha). `icon.png` ist wichtig: Das App-Icon ist ein adaptives Icon aus Vektor-Drawables
+   (`mipmap-anydpi-v26/ic_launcher.xml`), daraus kann F-Droid kein PNG ziehen.
+   Die App ist auf Englisch und Deutsch verfügbar, die englischen Screenshots passen also zur Oberfläche.
+   Launcher-Icon und Store-Icon basieren beide auf `assets/logo.svg`.
+   Offen: Die Screenshots sind gerenderte Mockups, keine echten Bildschirmfotos.
    IzzyOnDroid verlangt Icon und Screenshots. Die F-Droid-Vorlage verlangt Titel und Beschreibung und empfiehlt Bilder dringend.
-   Prüfe außerdem, dass `short_description.txt` höchstens 80 Zeichen hat (aktuell 76, passt) und dass `changelogs/1.txt` höchstens 500 Zeichen hat.
-   Die Bilder müssen im Commit des Tags `v1.0.0` liegen oder mit dem nächsten Release kommen.
+   Grenzen: `short_description.txt` höchstens 80 Zeichen (aktuell 78 auf Englisch, 80 auf Deutsch),
+   `changelogs/<versionCode>.txt` höchstens 500 Zeichen (aktuell 450 bzw. 468).
 
-4. **Der Tag `v1.0.0` muss den neuen Signatur-Block enthalten.**
-   Im zuletzt geprüften Commit (`56fc4b2`) signiert `android/app/build.gradle.kts` Release-Builds noch mit `signingConfigs.getByName("debug")`.
-   Die Arbeitskopie hat das schon ersetzt: Ohne `~/.code-autofill/signing/keystore.properties` wird unsigniert gebaut. So braucht es F-Droid.
-   - Enthält der Tag diese Änderung, ist kein `prebuild` nötig (so ist die YAML-Datei geschrieben).
-   - Zeigt der Tag noch auf den alten Stand, ergänze im Build-Eintrag:
-     ```yaml
-         prebuild: sed -i -e '/signingConfigs.getByName("debug")/d' build.gradle.kts
-     ```
-     Außerdem lehnt IzzyOnDroid debug-signierte APKs ab. Das Release-APK muss dann mit dem Release-Schlüssel signiert sein.
+4. **Signatur-Block: im Tag `v1.0.0` enthalten.**
+   Seit Commit `baf212f` signiert `android/app/build.gradle.kts` Release-Builds nur noch, wenn `~/.code-autofill/signing/keystore.properties`
+   (oder die Datei aus `-PsigningProps=<Pfad>`) existiert. Ohne diese Datei wird unsigniert gebaut. So braucht es F-Droid.
+   Der Tag `v1.0.0` zeigt auf `0193f33`, der diese Änderung enthält. Ein `prebuild` ist deshalb nicht nötig.
+   IzzyOnDroid lehnt debug-signierte APKs ab. Das Release-APK muss mit dem Release-Schlüssel signiert sein.
 
 5. **Den Commit-Hash eintragen.**
    Die F-Droid-Vorlage verlangt: "The `commit` field should be the full hash. Please don't use tag or branch in commit."
-   Die Datei enthält vorerst `commit: v1.0.0`, weil der Tag noch nicht existiert. Direkt vor dem MR ersetzen (siehe A3).
+   Die Datei enthält noch `commit: v1.0.0`. Der Tag existiert inzwischen und zeigt auf
+   `0193f33852a6f3f854da71625b2c486c3c072ee9`. Direkt vor dem MR den Hash eintragen und noch einmal prüfen (siehe A3).
 
 6. **Name des Release-APKs und Signaturschlüssel müssen passen (Reproducible Builds).**
    - `Binaries:` erwartet das Asset `code-autofill-1.0.0.apk` im GitHub-Release `v1.0.0`, also
@@ -105,8 +103,8 @@ Dateien in diesem Ordner:
 
 ### A0. Voraussetzungen im eigenen Repo (vor dem MR)
 
-1. Die Punkte aus Abschnitt 0 (Bilder, Signatur-Block) erledigen.
-2. Tag `v1.0.0` setzen, und zwar auf genau den Commit, aus dem das Release-APK gebaut wird.
+1. Abschnitt 0, Punkte 3 und 4 (Bilder, Signatur-Block): erledigt.
+2. Tag `v1.0.0`: gesetzt auf `0193f33`, den Commit, aus dem das Release-APK gebaut werden soll.
 3. Das Release-APK **aus einem sauberen Checkout dieses Tags** bauen, ohne lokale Änderungen.
    Dann steht im APK der richtige Commit (`META-INF/version-control-info.textproto`).
    ```
@@ -117,7 +115,7 @@ Dateien in diesem Ordner:
    ```
    Am besten baust du unter Linux (WSL) mit JDK 21, so wie F-Droid.
    Laut F-Droid-Doku machen Zeilenenden-Unterschiede zwischen Windows und Linux Builds manchmal nicht reproduzierbar.
-4. Das APK als `code-autofill-1.0.0.apk` an das GitHub-Release `v1.0.0` hängen.
+4. Das APK als `code-autofill-1.0.0.apk` an das GitHub-Release `v1.0.0` hängen (erledigt; ob es aus einem sauberen Checkout gebaut wurde, zeigt erst Schritt A1).
 
 ### A1. Reproduzierbarkeit lokal prüfen (dringend empfohlen)
 
@@ -265,20 +263,20 @@ Die Zeile `Closes rfp#<RFP issue number>` löschen, weil es kein RFP-Issue gibt.
   Unabhängige Builder (rbtlog) prüfen danach die Reproduzierbarkeit und zeigen ein Schild-Symbol. Das ist keine Pflicht.
 - **Anforderungen** (App Inclusion Policy):
   - FOSS-Lizenz, Quellcode öffentlich. MIT passt.
-  - Fastlane-Metadaten im Repo mit Kurzbeschreibung, Beschreibung, **Icon** und **Screenshots**. Icon und Screenshots liegen jetzt im Arbeitsverzeichnis und müssen noch committet werden (Abschnitt 0, Punkt 3).
+  - Fastlane-Metadaten im Repo mit Kurzbeschreibung, Beschreibung, **Icon** und **Screenshots**. Icon und Screenshots sind im Repo (Abschnitt 0, Punkt 3).
   - APK **mit einem Release-Schlüssel des Entwicklers signiert**, ohne `debuggable` oder `testOnly`.
   - APK höchstens 30 MB. Das Release-APK hat etwa 0,1 MB.
   - Keine Tracker oder Werbung. Der LibraryScanner wird nur `androidx` finden.
   - `usesCleartextTraffic` möglichst vermeiden. Falls nötig, wird eine Network Security Config empfohlen.
     Die App nutzt eine (`network_security_config.xml`), erlaubt darin aber Klartext global.
     Rechne mit einer Rückfrage und erkläre den Grund (Companion im eigenen LAN).
-  - Tags müssen zu versionName oder versionCode passen (`v1.0.0` ↔ `1.0.0`, passt).
+  - Tags müssen zu versionName oder versionCode passen (`v1.0.0` und `1.0.0`, passt).
   - **KI-Regel:** siehe Abschnitt 0, Punkt 2. Das ist der wahrscheinlichste Ablehnungsgrund.
 - Im Repo bleiben bis zu 3 Versionen. Updates kommen automatisch, sobald ein neues Release mit APK erscheint und der Schlüssel gleich bleibt.
 
 ### B1. Text für das Anfrageformular (Feld für Feld)
 
-**Guidelines (Checkboxen):** Nur ankreuzen, was stimmt. Die Fastlane-Box erst ankreuzen, wenn Icon und Screenshots im Repo sind.
+**Guidelines (Checkboxen):** Nur ankreuzen, was stimmt. Icon und Screenshots sind im Repo, die Fastlane-Box trifft also zu.
 
 **Link to the source code:**
 ```
@@ -330,7 +328,7 @@ git checkout v1.0.0
 ```
 
 **AI Assistance Level / AI Tool(s) / What did the tools help with:**
-Diese Felder füllst **du selbst und wahrheitsgemäß** aus.
+Diese Felder füllt der Maintainer **selbst und wahrheitsgemäß** aus.
 Die Auswahl reicht von "None" bis "Dominant – Most code or content was AI-generated".
 Nenne die Werkzeuge konkret (z. B. Claude Code, Codex) und beschreibe ehrlich, wofür sie genutzt wurden.
 Die beiden Checkboxen "reviewed and edited all AI-generated outputs" und "ran manual tests and manually verified all changes" nur ankreuzen, wenn das stimmt.
@@ -353,7 +351,7 @@ The app is only useful together with the self-hosted companion from the same rep
 - fdroiddata MR-Vorlage (voller Commit-Hash, Reproducible Builds, öffentlicher Fork): <https://gitlab.com/fdroid/fdroiddata/-/blob/master/.gitlab/merge_request_templates/Default.md>
 - fdroiddata Kategorien: <https://gitlab.com/fdroid/fdroiddata/-/blob/master/config/categories.yml>
 - Build-Server-Image (Debian trixie, default-jdk-headless): <https://gitlab.com/fdroid/fdroidserver/-/tree/master/buildserver>
-- gradlew-fdroid (AGP 9.4 → Gradle 9.6.0): <https://gitlab.com/fdroid/gradlew-fdroid/-/blob/main/gradlew.py>
+- gradlew-fdroid (ordnet AGP 9.4 Gradle 9.6.0 zu): <https://gitlab.com/fdroid/gradlew-fdroid/-/blob/main/gradlew.py>
 - Gradle-Prüfsummen (enthält 9.6.0): <https://gitlab.com/fdroid/gradle-transparency-log/-/blob/master/checksums.json>
 - F-Droid-Diskussion zu KI: <https://gitlab.com/fdroid/admin/-/issues/641>, <https://gitlab.com/fdroid/admin/-/issues/699>
 - IzzyOnDroid App Inclusion Policy (Release-Schlüssel, 30 MB, Fastlane, KI-Regel): <https://izzyondroid.org/docs/general/AppInclusionPolicy/>

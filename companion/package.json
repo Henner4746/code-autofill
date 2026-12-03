@@ -1,7 +1,7 @@
 {
   "name": "code-autofill-companion",
   "version": "1.0.0",
-  "description": "Liest SMS-, Gmail- und Outlook-Codes und liefert sie an Chrome-Erweiterung und Android-App",
+  "description": "Local companion service for Code Autofill: collects one-time codes from SMS, Gmail and Outlook and delivers them to the Chrome extension and the Android app.",
   "main": "src/index.js",
   "directories": {
     "test": "test"

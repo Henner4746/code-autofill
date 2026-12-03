@@ -1,9 +1,12 @@
 # Set up the Chrome extension
 
 > [!TIP]
-> **Kurzfassung (DE):** `chrome://extensions` öffnen → **Entwicklermodus** an → **Entpackte Erweiterung laden** → den Ordner `extension/` wählen. Die Einstellungsseite öffnet sich automatisch: dort das Erweiterungs-Token aus `npm run setup -- tokens` einfügen und speichern. Kein Badge am Symbol = verbunden, graues **×** = Code-Dienst nicht erreichbar, rotes **!** = Token fehlt.
+> **Kurzfassung (DE):** `chrome://extensions` öffnen, **Entwicklermodus** einschalten, **Entpackte Erweiterung laden** wählen und den Ordner `extension/` auswählen. Die Einstellungsseite öffnet sich automatisch: dort das Erweiterungs-Token aus `npm run setup -- tokens` einfügen und speichern. Kein Badge am Symbol = verbunden, graues **×** = Code-Dienst nicht erreichbar, rotes **!** = Token fehlt.
 
 **Time:** 2 minutes · **You need:** Chrome 116 or newer, the companion running on the same PC (`npm start`)
+
+> [!NOTE]
+> **Planned for 1.1:** sign in with Google or Microsoft directly in the extension, so mail codes reach Chrome without the companion. This is not available yet; today the extension always connects to the companion.
 
 ## 1. Load the extension
 
@@ -33,7 +36,7 @@ Erweiterungs-Token (in den Einstellungen der Erweiterung eintragen):
 Port: 47823
 ```
 
-In the options page (**right-click the icon → Options** if it's closed):
+In the options page (if it is closed, right-click the icon and choose **Options**):
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -41,7 +44,7 @@ In the options page (**right-click the icon → Options** if it's closed):
 | **Port** | `47823` | Must match `port` in `config.json`. |
 | **Auf passender Seite automatisch einfügen und absenden** (*auto-fill and submit on the matching page*) | on | Off = a matching, trusted code is still **filled** automatically, but you press the button yourself. |
 
-Click **Speichern** (*save*). The status line should switch to `✓ Verbunden mit dem Code-Dienst` (*connected*) within a couple of seconds.
+Click **Speichern** (*save*). Within a few seconds the status line should read `Verbunden mit dem Code-Dienst (Port 47823)` (*connected*).
 
 > [!IMPORTANT]
 > The extension token is accepted **only from this PC** (loopback) and only from a `chrome-extension://` origin. A website can't use it, and neither can another device on your network. The phone has its own, separate token.
@@ -54,13 +57,13 @@ Click **Speichern** (*save*). The status line should switch to `✓ Verbunden mi
 | grey **×** | Not connected: companion not running, wrong port, or wrong token. | Start `npm start`; check port and token. |
 | red **!** | No token saved. | Paste the token in Options. |
 
-The popup's dot is **green** when connected, **grey** when not.
+The status dot in the popup is **green** when connected and **grey** when not.
 
 ## What you'll see
 
-**Popup.** Click the icon to see recent codes (newest first) with service, source (SMS / Gmail / Outlook) and age. Click a code to copy it. Used codes are dimmed. Codes expire after 10 minutes.
+**Popup.** Click the icon to see recent codes (newest first) with service, source (SMS / Gmail / Outlook) and age. Click a code to copy it (*Kopieren*). Used codes are dimmed. Codes expire after 10 minutes.
 
-**Automatic fill.** When a page has a code field and a fresh code (< 5 min) arrives that is trusted for *this* site, the extension fills it and — if enabled — submits. A short confirmation appears under the field: `✓ Code von Microsoft eingefügt und bestätigt` (*code from Microsoft filled and confirmed*).
+**Automatic fill.** When a page has a code field and a fresh code (< 5 min) arrives that is trusted for *this* site, the extension fills it and — if enabled — submits. A short confirmation appears under the field: `Code von Microsoft eingefügt und bestätigt` (*code from Microsoft filled and confirmed*).
 
 **Suggestion bar.** Otherwise, a dark strip appears below the focused field, styled like a phone keyboard's suggestion row. Up to four codes, one click to fill:
 
@@ -68,11 +71,11 @@ The popup's dot is **green** when connected, **grey** when not.
 |---|---|
 | **blue** | The code's service matches this site. |
 | **dark grey** | Origin unknown (e.g. SMS from a number, mail from a freemailer). |
-| **orange, masked** `••••13` + ⚠ | The code belongs to a **different** service than this site. First click reveals it, second click fills it. This is a phishing guard: a fake login page can't get your Microsoft code with one careless click. |
+| **orange, masked** `••••13`, labelled *Achtung* | The code belongs to a **different** service than this site. First click reveals it, second click fills it. This is a phishing guard: a fake login page can't get your Microsoft code with one careless click. |
 
 Press **×** to hide the bar for 60 seconds.
 
-**Notifications.** Each new code also triggers a silent Chrome notification with the code in the title — handy when no code field is open. If you share your screen often, turn these off under **Windows Settings → System → Notifications → Google Chrome** or in `chrome://settings/content/notifications`.
+**Notifications.** Each new code also triggers a silent Chrome notification with the code in the title — handy when no code field is open. If you share your screen often, turn these off under **Windows Settings > System > Notifications > Google Chrome** or in `chrome://settings/content/notifications`.
 
 ## What the extension can detect
 
@@ -96,7 +99,7 @@ Matching always uses the **top-level page** of the tab. A Microsoft login embedd
 
 ## Troubleshooting
 
-- **Grey × although the companion runs.** Compare the port in Options with `port` in `%USERPROFILE%\.code-autofill\config.json`. If the config was recreated, the token changed — run `npm run setup -- tokens` again.
+- **Grey × although the companion is running.** Compare the port in Options with `port` in `%USERPROFILE%\.code-autofill\config.json`. If the config was recreated, the token changed — run `npm run setup -- tokens` again.
 - **Field not detected.** The code still shows in the popup; click to copy. If a common site isn't detected, please open an issue with the field's HTML (no codes).
 - **Wrong button pressed after fill.** Turn off auto-submit in Options and report the site.
 - **After updating the repo** click the reload icon on the extension card in `chrome://extensions`.

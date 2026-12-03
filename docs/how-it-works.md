@@ -1,7 +1,7 @@
 # How it works
 
 > [!TIP]
-> **Kurzfassung (DE):** Alle Quellen (SMS, Gmail, Outlook) laufen durch dieselbe Pipeline: Code finden → Dienst bestimmen → Vertrauen prüfen → 10 Minuten im RAM halten → an Chrome und Handy schicken. Automatisch eingefügt und abgeschickt wird **nur**, wenn der Dienst des Codes zur Domain der Hauptseite im Tab passt, eine Mail per DMARC/DKIM echt ist, sie nicht im Spam lag und es kein Bank-/TAN-Code ist. Alles andere landet als Vorschlag in der Leiste; Codes eines **anderen** Dienstes werden maskiert und brauchen zwei Klicks.
+> **Kurzfassung (DE):** Alle Quellen (SMS, Gmail, Outlook) laufen durch dieselbe Pipeline: Code finden, Dienst bestimmen, Vertrauen prüfen, 10 Minuten im Arbeitsspeicher halten, an Chrome und Handy ausliefern. Automatisch eingefügt und abgeschickt wird **nur**, wenn der Dienst des Codes zur Domain der Hauptseite im Tab passt, eine Mail per DMARC/DKIM echt ist, sie nicht im Spam lag und es kein Bank-/TAN-Code ist. Alles andere landet als Vorschlag in der Leiste; Codes eines **anderen** Dienstes werden maskiert und brauchen zwei Klicks.
 
 ## Architecture
 
@@ -33,8 +33,8 @@ Every message, whatever its source, goes through `companion/src/ingest.js`:
 |---|---|---|
 | **1. Receive** | SMS via `POST /api/sms`; Gmail via IMAP IDLE on *All Mail* + *Spam*; Outlook via Graph on *Inbox* + *Junk Email*. | `server.js`, `sources/` |
 | **2. Extract** | Find the code in subject + body. | `extract.js` |
-| **3. Resolve origin** | Map sender → service → login domains. | `services.js` |
-| **4. Verify** | Mail: DMARC/DKIM of the `From:` domain. Spam folder → untrusted. | `mailauth.js` |
+| **3. Resolve origin** | Map the sender to a service and its login domains. | `services.js` |
+| **4. Verify** | Mail: DMARC/DKIM of the `From:` domain. Mail from the spam folder is untrusted. | `mailauth.js` |
 | **5. Classify** | Decide `autoSubmit`: trusted, not a finance service, no payment/TAN wording. | `ingest.js` |
 | **6. Store** | In RAM only, 10-minute lifetime, de-duplicated. | `store.js` |
 | **7. Deliver** | WebSocket push to the extension; long-poll answer to the phone. | `server.js` |
@@ -94,15 +94,15 @@ Overlapping candidates keep the more specific kind. The patterns refuse digits t
 
 `services.js` turns the sender into a **service** and a list of **login domains** — see [the service table](services.md) for all 78 built-in services and the lookup order.
 
-| Source | Origin from | Example |
-|---|---|---|
-| WebOTP line | the `@domain` | `@github.com` → GitHub → `github.com` |
-| SMS | sender name, then service keyword in text | `Microsoft` → `live.com`, `microsoftonline.com`, … |
-| Mail, known service | `From:` domain | `accountprotection.microsoft.com` → Microsoft |
-| Mail, unknown sender | the `From:` domain itself | `security@bank.example` → `bank.example` |
-| Mail from a freemailer / bulk sender | none | `someone@gmail.com` → no domains |
+| Source | Origin from | Example input | Result |
+|---|---|---|---|
+| WebOTP line | the `@domain` | `@github.com` | GitHub, `github.com` |
+| SMS | sender name, then service keyword in text | `Microsoft` | Microsoft, `live.com`, `microsoftonline.com`, … |
+| Mail, known service | `From:` domain | `accountprotection.microsoft.com` | Microsoft |
+| Mail, unknown sender | the `From:` domain itself | `security@bank.example` | `bank.example` |
+| Mail from a freemailer / bulk sender | none | `someone@gmail.com` | no domains |
 
-**Page match.** In Chrome, a code matches when the **top-level host of the tab** equals one of its domains or is a subdomain (`login.live.com` ✓ for `live.com`; `live.com.evil.example` ✗). The extension's service worker supplies the top-level host to every frame, so an iframe can't claim to be the page.
+**Page match.** In Chrome, a code matches when the **top-level host of the tab** equals one of its domains or is a subdomain (`login.live.com` matches `live.com`; `live.com.evil.example` does not). The extension's service worker supplies the top-level host to every frame, so an iframe can't claim to be the page.
 
 ## Mail sender verification
 
@@ -131,15 +131,15 @@ The extension then decides per page:
 
 | Source | Sender verified | Service | Page matches code? | Result |
 |---|---|---|:---:|---|
-| SMS / WebOTP | — (sender name) | known, regular | ✅ | **Auto-fill + submit** |
-| Mail (inbox) | ✅ DMARC/DKIM | known, regular | ✅ | **Auto-fill + submit** |
-| Mail (inbox) | ✅ DMARC/DKIM | unknown sender domain | ✅ (that domain) | **Auto-fill + submit** |
-| any | any | **finance** (bank, payment, crypto) | ✅ | Suggest — highlighted |
-| any | any | any, text mentions TAN / payment / transfer | ✅ | Suggest — highlighted |
-| Mail | ❌ not verified | any | ✅ | Suggest — highlighted |
-| Mail (**spam**) | any | any | ✅ | Suggest — highlighted |
-| SMS from a number, no keyword / mail from freemailer | — | **unknown** (no domains) | — | Suggest — plain |
-| any | any | known | ❌ **different site** | ⚠ **Warn** — masked, two clicks |
+| SMS / WebOTP | Not applicable (sender name) | known, regular | Yes | **Auto-fill + submit** |
+| Mail (inbox) | Yes (DMARC/DKIM) | known, regular | Yes | **Auto-fill + submit** |
+| Mail (inbox) | Yes (DMARC/DKIM) | unknown sender domain | Yes (that domain) | **Auto-fill + submit** |
+| any | any | **finance** (bank, payment, crypto) | Yes | Suggest, highlighted |
+| any | any | any, text mentions TAN / payment / transfer | Yes | Suggest, highlighted |
+| Mail | No | any | Yes | Suggest, highlighted |
+| Mail (**spam**) | any | any | Yes | Suggest, highlighted |
+| SMS from a number, no keyword / mail from freemailer | Not applicable | **unknown** (no domains) | Not applicable | Suggest, plain |
+| any | any | known | No (**different site**) | **Warn**: masked, two clicks |
 
 Additional rules on the page:
 

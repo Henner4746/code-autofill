@@ -1,9 +1,12 @@
 # Set up Gmail
 
 > [!TIP]
-> **Kurzfassung (DE):** Bestätigung in zwei Schritten einschalten → unter [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) ein App-Passwort „Code Autofill“ erzeugen → in Gmail unter *Einstellungen → Labels* bei „Alle Nachrichten“ und „Spam“ **„In IMAP anzeigen“** anhaken → im Ordner `companion` `npm run setup -- gmail` ausführen. Das App-Passwort wird mit Windows DPAPI verschlüsselt gespeichert. Ändert sich dein Google-Passwort, wird das App-Passwort ungültig – dann ein neues erzeugen und Setup wiederholen.
+> **Kurzfassung (DE):** Bestätigung in zwei Schritten einschalten. Unter [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) ein App-Passwort „Code Autofill“ erzeugen. In Gmail unter *Einstellungen > Labels* bei „Alle Nachrichten“ und „Spam“ **„In IMAP anzeigen“** anhaken. Im Ordner `companion` `npm run setup -- gmail` ausführen. Das App-Passwort wird mit Windows DPAPI verschlüsselt gespeichert. Ändert sich dein Google-Passwort, wird das App-Passwort ungültig – dann ein neues erzeugen und Setup wiederholen.
 
 **Time:** about 5 minutes · **You need:** a Google account, the companion installed (`npm install` in `companion/`)
+
+> [!NOTE]
+> **Planned for 1.1:** sign in with Google directly in the Android app and the Chrome extension, without an app password. This is not available yet; this guide describes the current setup through the companion.
 
 ## How it works
 
@@ -38,7 +41,7 @@ App passwords only exist when 2-Step Verification is on.
 
 IMAP itself is always enabled for personal Gmail accounts. But Gmail hides some system labels from IMAP clients, and the companion needs two of them:
 
-1. In Gmail, open **⚙ Settings → See all settings → Labels**.
+1. In Gmail, open **Settings** (gear icon) > **See all settings** > **Labels**.
 2. In the **System labels** list, tick **Show in IMAP** for:
    - **All Mail**
    - **Spam**
@@ -63,7 +66,7 @@ The prompts are in German. What they mean:
 The setup then signs in once and lists the folders it found:
 
 ```text
-✓ Gmail verbunden. Alle Nachrichten: [Gmail]/All Mail · Spam: [Gmail]/Spam
+OK: Gmail verbunden. Alle Nachrichten: [Gmail]/All Mail · Spam: [Gmail]/Spam
 ```
 
 If either folder shows `FEHLT` (missing), repeat step 3. Folder names are localized (e.g. `[Gmail]/Alle Nachrichten`); the companion finds them by their special-use flag, so any language works.
@@ -90,7 +93,7 @@ You should see `[gmail/alle] verbunden: …` and `[gmail/spam] verbunden: …` w
 
 ### `AUTHENTICATIONFAILED` / `Invalid credentials`
 
-The log shows `Anmeldung fehlgeschlagen – App-Passwort prüfen (wird bei Passwortänderung ungültig)` (*sign-in failed — check the app password; it becomes invalid when your password changes*).
+The log shows `Anmeldung fehlgeschlagen – App-Passwort prüfen (wird bei Passwortänderung ungültig)` (*sign-in failed; check the app password, it becomes invalid when your password changes*).
 
 | Cause | Fix |
 |---|---|
@@ -99,7 +102,7 @@ The log shows `Anmeldung fehlgeschlagen – App-Passwort prüfen (wird bei Passw
 | **You changed your Google password** | Google **revokes all app passwords** on a password change. Create a new one and re-run the setup. |
 | You deleted the app password, or turned 2-Step Verification off and on | Same: create a new one. |
 
-The companion retries with exponential back-off (2 s → 60 s), so it recovers on its own once the secret is fixed and the companion restarted.
+The companion retries with exponential back-off (from 2 s up to 60 s), so it recovers on its own once the secret is fixed and the companion restarted.
 
 ### "The setting you are looking for is not available for your account"
 

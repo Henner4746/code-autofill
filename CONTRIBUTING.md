@@ -1,18 +1,23 @@
 # Contributing to Code Autofill
 
-Thanks for helping out. The most valuable contributions are usually small:
-a missing service, a code format the extractor gets wrong, or a login page
-where the OTP field is not detected. This guide gets you from clone to pull
-request quickly.
+Thank you for contributing. The most valuable contributions are usually
+small: a missing service, a code format the extractor gets wrong, or a login
+page where the one-time code field is not detected. This guide covers the
+path from clone to pull request.
+
+Questions about setup or usage belong in
+[Discussions](https://github.com/Henner4746/code-autofill/discussions); see
+[SUPPORT.md](.github/SUPPORT.md).
 
 ## Repository layout
 
-| Path         | What it is                                                                 |
-| ------------ | -------------------------------------------------------------------------- |
-| `companion/` | Node.js service: reads SMS / Gmail / Outlook, extracts codes, serves them   |
-| `extension/` | Chrome MV3 extension: detects OTP fields, fills and submits, suggestion bar |
-| `android/`   | Kotlin app: forwards SMS, receives mail codes, keyboard suggestions         |
-| `docs/`      | Architecture, setup and troubleshooting guides                              |
+| Path                  | Contents                                                                     |
+| --------------------- | ---------------------------------------------------------------------------- |
+| `companion/`          | Node.js service: receives SMS, reads Gmail and Outlook, extracts codes       |
+| `extension/`          | Chrome MV3 extension: detects code fields, fills and submits, suggestion bar |
+| `android/`            | Kotlin app: forwards SMS, receives mail codes, keyboard suggestions          |
+| `docs/`               | Architecture, setup and troubleshooting guides                               |
+| `store/`, `fastlane/` | Store listings and submission notes for the Android app                      |
 
 ## Development setup
 
@@ -46,13 +51,17 @@ node --test --test-name-pattern="Steam"    # a subset
 
 Every change to `extract.js`, `services.js`, `services.json`, `mailauth.js` or
 `ingest.js` needs a test. For extraction bugs, add the offending message
-(anonymised) to the `CASES` table in `companion/test/extract.test.js`
+(anonymized) to the `CASES` table in `companion/test/extract.test.js`
 together with the expected code, or `null` if no code should be found.
 
-For the extension, check syntax before you push:
+For the extension, check syntax before you push (`node --check` takes one
+file per call):
 
 ```bash
-node --check extension/background.js extension/content.js
+node --check extension/background.js
+node --check extension/content.js
+node --check extension/options.js
+node --check extension/popup.js
 ```
 
 CI runs the companion tests on Windows and Ubuntu (Node 22 and 24), validates
@@ -99,8 +108,9 @@ Rules for a good entry:
 - **Add a test** in `companion/test/extract.test.js` that resolves a sample
   message from the new service to its domain.
 
-Do not know the sender ID or mail domain? Open a
-[new service request](../../issues/new?template=new_service.yml) instead.
+If you do not know the sender ID or mail domain, open a
+[new service request](https://github.com/Henner4746/code-autofill/issues/new?template=new_service.yml)
+instead.
 
 Personal or private services that should not be upstreamed go into
 `companion/services.local.json` (same format, git-ignored, loaded first).
@@ -142,13 +152,13 @@ refactor(extension): split field detection
 
 - One logical change per pull request. Fill in the PR template.
 - Update `CHANGELOG.md` under *Unreleased* for user-visible changes.
-- Screenshots for UI changes are very welcome.
+- Include screenshots for UI changes.
 
 ### Never commit secrets
 
 No tokens, app passwords, MSAL caches, `config.json`, real phone numbers or
 real email addresses, not even in tests. Use placeholders such as
-`user@example.com`, `+49 000 0000000` and `<token>`. Anonymise sample SMS and
+`user@example.com`, `+49 000 0000000` and `<token>`. Anonymize sample SMS and
 mail text before you paste it into an issue or test. If you committed a
 secret by accident, rotate it first: clear the value in
 `%USERPROFILE%\.code-autofill\config.json` (a fresh token is generated on the

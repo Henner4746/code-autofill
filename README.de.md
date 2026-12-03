@@ -1,276 +1,265 @@
 <div align="center">
 
-<a href="README.md">English</a> · <a href="README.de.md">Deutsch</a>
-
-<br><br>
-
-<img src="assets/logo.svg" alt="Code Autofill Logo" width="104" height="104">
+<img src="assets/logo.svg" alt="Code Autofill Logo" width="96" height="96">
 
 # Code Autofill
 
-### Nie wieder 2FA-Codes abtippen.
+Selbst gehostetes Autofill für Einmal-Codes aus SMS, Gmail und Outlook, in Chrome und auf Android.
 
-**Einmal-Codes aus SMS, Gmail und Outlook landen in dem Moment im richtigen Login-Formular, in dem sie ankommen.**<br>
-Läuft auf deinem eigenen PC · keine Cloud, kein Konto · Codes landen nie auf der Festplatte.
+[![CI](https://img.shields.io/github/actions/workflow/status/Henner4746/code-autofill/ci.yml?branch=main&label=CI)](https://github.com/Henner4746/code-autofill/actions/workflows/ci.yml)
+[![Neueste Version](https://img.shields.io/github/v/release/Henner4746/code-autofill?label=release)](https://github.com/Henner4746/code-autofill/releases/latest)
+[![Lizenz](https://img.shields.io/github/license/Henner4746/code-autofill)](LICENSE)
+[![Plattformen](https://img.shields.io/badge/platforms-Windows%20%7C%20Chrome%20%7C%20Android-informational)](#voraussetzungen)
 
-[![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22-339933?logo=nodedotjs&logoColor=white)](companion/package.json)
-[![Chrome MV3](https://img.shields.io/badge/Chrome-MV3-4285F4?logo=googlechrome&logoColor=white)](extension/manifest.json)
-[![Android 11+](https://img.shields.io/badge/Android-11%2B-3DDC84?logo=android&logoColor=white)](docs/setup-android.md)
-[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white)](#-schnellstart)
-[![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue)](LICENSE)
-[![100 % lokal](https://img.shields.io/badge/100%25-lokal-success)](#sicherheitsmodell)
-
-[Schnellstart](#-schnellstart) · [So funktioniert's](#-so-funktionierts) · [Sicherheitsmodell](#sicherheitsmodell) · [Häufige Fragen](#-häufige-fragen)
+[English](README.md) | Deutsch
 
 <br>
 
-<img src="assets/demo.png" alt="Eine Contoso-Login-Seite fragt nach einem Code. Die Vorschlagsleiste bietet den passenden Contoso-Code an und verdeckt einen Fabrikam-Code mit Phishing-Warnung; kurz darauf ist der Code eingefügt und bestätigt." width="820">
+<img src="assets/demo.png" alt="Eine Contoso-Login-Seite fragt nach einem Code. Die Vorschlagsleiste bietet den passenden Contoso-Code an und verdeckt einen Fabrikam-Code mit Phishing-Warnung. Kurz darauf ist der Code eingefügt und abgeschickt." width="820">
 
-<sub>Der SMS-Code von <b>Contoso</b> wird auf <code>login.contoso.com</code> eingefügt und abgeschickt. Der <b>Fabrikam</b>-Code bleibt verdeckt: falsche Seite.</sub>
+<sub>Der SMS-Code von Contoso wird auf <code>login.contoso.com</code> eingefügt und abgeschickt. Der Fabrikam-Code bleibt verdeckt, weil er zu einer anderen Seite gehört.</sub>
 
 </div>
 
----
+## Inhalt
 
-## Warum
+- [Überblick](#überblick)
+- [Funktionen](#funktionen)
+- [Funktionsweise](#funktionsweise)
+- [Voraussetzungen](#voraussetzungen)
+- [Installation](#installation)
+- [Konfiguration](#konfiguration)
+- [Sicherheitsmodell](#sicherheitsmodell)
+- [Unterstützte Dienste](#unterstützte-dienste)
+- [Häufige Fragen](#häufige-fragen)
+- [Roadmap](#roadmap)
+- [Mitwirken](#mitwirken)
+- [Lizenz](#lizenz)
 
-Zwei-Faktor-Codes schützen Konten, aber das Abtippen nervt: Handy nehmen, entsperren, sechs Ziffern merken, zurückwechseln, eintippen, Enter. Bei Codes per Mail kommt noch das Postfach dazu. Chromes eingebautes SMS-Autofill funktioniert nur auf Seiten, die das WebOTP-Format nutzen. Passwortmanager lesen deine Mails überhaupt nicht.
+## Überblick
 
-**Code Autofill** ist ein kleiner Dienst auf deinem eigenen PC. Er erkennt Codes, sobald sie per SMS, Gmail oder Outlook.com eintreffen. Gehört der Code zur Seite, auf der du gerade bist, füllt die Chrome-Erweiterung ihn ein und schickt das Formular ab. Auf dem Handy erscheint der Code in der Vorschlagsleiste der Tastatur. Codes liegen nur im Arbeitsspeicher und sind nach 10 Minuten weg.
+Code Autofill nimmt Einmal-Codes aus SMS, Gmail und Outlook.com entgegen, sobald sie eintreffen, und bietet sie dort an, wo man sich anmeldet: in Chrome auf einem Windows-PC und auf Android in der Vorschlagsleiste der Tastatur. Gehört ein Code zur Seite im aktiven Tab, fügt die Erweiterung ihn ein und schickt das Formular ab.
 
-## ✨ Funktionen
+Die gesamte Verarbeitung übernimmt ein Companion-Dienst auf dem eigenen PC. Es gibt keinen Cloud-Dienst und kein Konto. Der Companion hält Codes nur im Arbeitsspeicher und verwirft sie nach 10 Minuten.
 
-<table>
-<tr>
-<td width="33%" valign="top">
+Das in Chrome eingebaute SMS-Autofill funktioniert nur auf Seiten, die das WebOTP-Format verwenden, und Passwortmanager lesen keine Mails. Code Autofill deckt beides ab und bindet jeden Code an den Dienst, der ihn gesendet hat: Automatisch eingefügt wird ein Code nur auf den Login-Domains dieses Dienstes.
 
-**📥 Drei Quellen**<br>
-SMS vom Android-Handy, Gmail per IMAP IDLE (Push) und Outlook.com / Hotmail über Microsoft Graph. Auch der Spam-Ordner wird geprüft.
+Das Projekt besteht aus drei Komponenten:
 
-</td>
-<td width="33%" valign="top">
+| Komponente | Pfad | Aufgabe |
+|---|---|---|
+| Companion | [`companion/`](companion) | Node.js-Dienst auf dem PC. Liest Mails, empfängt SMS vom Handy, erkennt und bewertet Codes und stellt sie über eine lokale HTTP- und WebSocket-API bereit. |
+| Erweiterung | [`extension/`](extension) | Chrome-Erweiterung (Manifest V3). Erkennt Code-Felder, fügt Codes ein, schickt Formulare ab und zeigt die Vorschlagsleiste. |
+| Android-App | [`android/`](android) | Kotlin-App. Leitet SMS an den Companion weiter, empfängt Mail-Codes und bietet Codes über die Zwischenablage und einen optionalen Autofill-Dienst an. |
 
-**⚡ Sofort eingefügt**<br>
-Codes kommen per WebSocket an und werden eingefügt. Den passenden Bestätigen-Knopf drückt die Erweiterung gleich mit. Klappt auch mit Einzelziffer-Kästchen, Shadow DOM und React-, Vue- oder Angular-Feldern.
+## Funktionen
 
-</td>
-<td width="33%" valign="top">
-
-**⌨️ Tastaturleiste**<br>
-In Chrome eine Vorschlagsleiste im Stil einer Handytastatur. Auf Android erscheinen frische Codes in der Gboard-Vorschlagsleiste, optional auch als Inline-Vorschlag über den Autofill-Dienst.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-**🛡️ An die Herkunft gebunden**<br>
-Automatisch eingefügt wird nur, wenn der Code vom selben Dienst stammt wie die Seite im Tab. Gehört ein Code zu einem anderen Dienst, wird er mit Warnung verdeckt angezeigt.
-
-</td>
-<td valign="top">
-
-**✉️ Echte Absender**<br>
-Bei Mails wird DMARC/DKIM im obersten `Authentication-Results`-Header geprüft. Eine gefälschte „Von:“-Zeile löst nichts automatisch aus.
-
-</td>
-<td valign="top">
-
-**🏦 Vorsicht bei Geld**<br>
-Codes von Banken, Zahlungsdiensten und Krypto-Börsen werden nie automatisch abgeschickt. Das gilt auch für jede Nachricht, in der von TAN oder Zahlung die Rede ist.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-**🧠 Schlaue Erkennung**<br>
-Versteht das WebOTP-Format `@domain #code` und Code-Schlüsselwörter in vielen Sprachen. Beträge, Datumsangaben, Telefon- und Bestellnummern werden ausgefiltert.
-
-</td>
-<td valign="top">
-
-**🔐 Nichts auf der Platte**<br>
-Codes bleiben 10 Minuten im Arbeitsspeicher. Zugangsdaten sind mit Windows DPAPI verschlüsselt. Im Protokoll taucht nie ein Code auf.
-
-</td>
-<td valign="top">
-
-**🌍 Auch unterwegs**<br>
-Das Handy erreicht den PC im Heim-WLAN oder von überall über Tailscale. Ohne Portfreigabe und ohne fremden Relay-Server.
-
-</td>
-</tr>
-</table>
+| Bereich | Details |
+|---|---|
+| Quellen | SMS vom Android-Handy, Gmail über IMAP IDLE, Outlook.com und Hotmail über Microsoft Graph. Spam-Ordner werden ebenfalls geprüft. |
+| Einfügen | Codes erreichen die Erweiterung per WebSocket und werden sofort eingefügt. Unterstützt Einzelziffer-Felder, Shadow DOM sowie Eingabefelder in React, Vue und Angular. Ein passender Absenden-Knopf wird betätigt. |
+| Vorschlagsleiste | In Chrome eine Vorschlagsleiste über dem Code-Feld. Auf Android erscheinen neue Codes in der Gboard-Vorschlagsleiste, optional auch als Inline-Vorschlag über den Autofill-Dienst. |
+| Herkunftsbindung | Ein Code wird nur dann automatisch eingefügt, wenn er zum selben Dienst gehört wie die Seite im Tab. Codes anderer Dienste werden verdeckt und mit einer Warnung angezeigt. |
+| Absenderprüfung | Mail-Codes gelten nur als vertrauenswürdig, wenn der oberste `Authentication-Results`-Header DMARC-pass oder passendes DKIM-pass zeigt. |
+| Schutz bei Finanzdiensten | Codes von Banken, Zahlungsdiensten und Krypto-Börsen sowie Nachrichten, die eine TAN oder Zahlung erwähnen, werden nie automatisch abgeschickt. |
+| Erkennung | Versteht das WebOTP-Format `@domain #code` und Code-Schlüsselwörter in vielen Sprachen. Beträge, Datumsangaben, Telefon- und Bestellnummern werden herausgefiltert. |
+| Speicherung | Codes bleiben 10 Minuten im Arbeitsspeicher. Zugangsdaten sind mit Windows DPAPI verschlüsselt. Protokolle enthalten nie einen Code. |
+| Netzwerk | Das Handy erreicht den PC im lokalen Netz oder über Tailscale. Ohne Portfreigabe und ohne fremden Relay-Server. |
 
 <div align="center">
-  <img src="assets/keyboard-strip.png" alt="Android-Handy: Ein Gmail-Code erscheint als Benachrichtigung und als zwei Chips in der Vorschlagsleiste der Tastatur, einer vom Autofill-Dienst und einer aus der Zwischenablage" width="720">
+  <img src="assets/keyboard-strip.png" alt="Android-Handy: Ein Gmail-Code erscheint als Benachrichtigung und als zwei Einträge in der Vorschlagsleiste der Tastatur, einer vom Autofill-Dienst und einer aus der Zwischenablage." width="720">
 </div>
 
-## 🧭 So funktioniert's
+## Funktionsweise
 
 <div align="center">
-  <img src="assets/architecture.svg" alt="Architektur: SMS (über die Android-App), Gmail (IMAP IDLE) und Outlook.com (Microsoft Graph) beliefern den Companion auf deinem PC. Er erkennt den Code, prüft den Absender, ordnet Login-Domains zu, wendet die Regeln an und hält den Code 10 Minuten im Arbeitsspeicher. Per Loopback-WebSocket gehen Codes an die Chrome-Erweiterung, per Long-Poll an die Android-App." width="900">
+  <img src="assets/architecture.svg" alt="Architektur: SMS (über die Android-App), Gmail (IMAP IDLE) und Outlook.com (Microsoft Graph) beliefern den Companion auf dem PC. Der Companion erkennt den Code, prüft den Absender, ordnet Login-Domains zu, wendet die Regeln an und hält den Code 10 Minuten im Arbeitsspeicher. Per Loopback-WebSocket gehen Codes an die Chrome-Erweiterung, per Long-Polling an die Android-App." width="900">
 </div>
 
-1. **Empfangen.** Die Android-App leitet eingehende SMS an den Companion weiter. Gmail meldet neue Mails per IMAP IDLE. Outlook wird alle 20 s abgefragt.
-2. **Erkennen.** Der Companion findet den Code und ermittelt den Dienst dahinter: über den SMS-Absender, die geprüfte Mail-Domain oder die WebOTP-Herkunft. Die [Dienste-Tabelle](docs/services.md) ordnet jedem Dienst seine Login-Domains zu.
-3. **Entscheiden.** Passt der Dienst zur Seite im Tab, wird der Code eingefügt und abgeschickt. Sonst erscheint er nur als Vorschlag.
-4. **Beschleunigen.** Sobald du in Chrome ein Code-Feld anklickst, schickt die Erweiterung einen *Nudge*. Outlook wird dann zwei Minuten lang alle 3 s abgefragt, Gmail sofort geprüft.
+Die Android-App leitet eingehende SMS an den Companion weiter, Gmail meldet neue Mails über IMAP IDLE, und Outlook.com wird alle 20 Sekunden abgefragt. Der Companion erkennt den Code und ermittelt den absendenden Dienst über den SMS-Absendernamen, die geprüfte Mail-Domain oder die WebOTP-Herkunft. Die [Dienste-Tabelle](docs/services.md) ordnet jedem Dienst die Domains zu, auf denen seine Codes gelten. Passt dieser Dienst zur Seite im aktiven Tab, fügt die Erweiterung den Code ein und schickt das Formular ab; andernfalls wird der Code nur als Vorschlag angeboten. Erhält ein Code-Feld den Fokus, benachrichtigt die Erweiterung den Companion, der Outlook dann 2 Minuten lang alle 3 Sekunden abfragt und Gmail sofort prüft.
 
-Die komplette Pipeline, die Bewertungsregeln und die Entscheidungstabelle fürs automatische Absenden stehen in **[docs/how-it-works.md](docs/how-it-works.md)** (Englisch).
+Die vollständige Pipeline, die Bewertungsregeln und die Entscheidungstabelle für das automatische Absenden beschreibt [docs/how-it-works.md](docs/how-it-works.md) (Englisch).
 
-## 🚀 Schnellstart
+## Voraussetzungen
 
-**Voraussetzungen:** Windows 10/11, [Node.js 22+](https://nodejs.org), Chrome 116+ und optional ein Android-Handy ab Version 11.
+| Komponente | Voraussetzung |
+|---|---|
+| Companion | Windows 10 oder 11, [Node.js](https://nodejs.org) 22 oder neuer |
+| Erweiterung | Google Chrome 116 oder neuer |
+| Android-App | Android 11 (API-Level 30) oder neuer. Optional; nur für SMS-Codes und Tastaturvorschläge nötig. |
+| Gmail-Quelle | Ein Google-Konto mit Bestätigung in zwei Schritten und einem App-Passwort |
+| Outlook-Quelle | Ein persönliches Microsoft-Konto (Outlook.com, Hotmail) und eine kostenlose App-Registrierung in Microsoft Entra |
 
-### 1 · Companion installieren
+Eine Einrichtung nur mit Mail-Quellen und der Erweiterung, ohne Handy, wird vollständig unterstützt.
+
+## Installation
+
+Builds der Android-App und der Erweiterung liegen dem [neuesten Release](https://github.com/Henner4746/code-autofill/releases/latest) bei.
+
+> [!NOTE]
+> Der Einrichtungsassistent des Companion und die Oberfläche der Erweiterung sind derzeit auf Deutsch. Die Android-App ist auf Englisch und Deutsch verfügbar.
+
+### 1. Companion
 
 ```powershell
-cd companion
+git clone https://github.com/Henner4746/code-autofill.git
+cd code-autofill\companion
 npm install
-npm run setup          # Tokens, Gmail, Outlook, Handy: jeder Schritt lässt sich überspringen
-npm start              # im Vordergrund starten
-npm run autostart      # oder: unsichtbar bei jeder Windows-Anmeldung starten, nach Absturz neu
+npm run setup        # Tokens, Gmail, Outlook, Handy; jeder Schritt lässt sich überspringen
+npm start            # im Vordergrund starten
 ```
 
-Einzelne Teile richtest du später mit `npm run setup -- gmail`, `-- outlook`, `-- phone` oder `-- tokens` ein. Die Konfiguration liegt in `%USERPROFILE%\.code-autofill\config.json`. Den Autostart entfernst du mit `npm run autostart -- -Remove`.
+Damit der Companion bei jeder Windows-Anmeldung unsichtbar startet und nach einem Absturz neu startet, `npm run autostart` ausführen. Entfernt wird die Aufgabe mit `npm run autostart -- -Remove`. Einzelne Teile lassen sich später mit `npm run setup -- gmail`, `-- outlook`, `-- phone` oder `-- tokens` einrichten.
 
-### 2 · Chrome-Erweiterung laden
+Anleitungen für die Quellen: [Gmail](docs/setup-gmail.md), [Outlook.com](docs/setup-outlook.md) (Englisch).
 
-1. `chrome://extensions` öffnen und den **Entwicklermodus** einschalten.
-2. **Entpackte Erweiterung laden** und den Ordner `extension/` wählen.
-3. In den **Optionen** der Erweiterung den Erweiterungs-Token eintragen (Ausgabe von `npm run setup -- tokens`). Port `47823` bleibt so.
+### 2. Chrome-Erweiterung
 
-### 3 · Android-App installieren
+Die Erweiterung ist noch nicht im Chrome Web Store gelistet und wird als entpackte Erweiterung geladen.
 
-Die APK von der [Releases](../../releases)-Seite installieren oder `android/` in Android Studio bauen. SMS-Zugriff erlauben. Mit dem optionalen Autofill-Dienst gibt es zusätzlich Inline-Vorschläge in der Tastatur.
+1. `code-autofill-chrome-extension-<version>.zip` aus dem [neuesten Release](https://github.com/Henner4746/code-autofill/releases/latest) herunterladen und entpacken oder den Ordner `extension/` aus dem Repository verwenden.
+2. `chrome://extensions` öffnen und den **Entwicklermodus** einschalten.
+3. **Entpackte Erweiterung laden** wählen und den entpackten Ordner auswählen.
+4. In den Optionen der Erweiterung den Erweiterungs-Token eintragen, den `npm run setup -- tokens` ausgibt. Den Standardport `47823` beibehalten.
 
-### 4 · Handy koppeln
+Details: [docs/setup-chrome.md](docs/setup-chrome.md) (Englisch).
+
+### 3. Android-App
+
+Die App lässt sich auf drei Wegen installieren:
+
+- **GitHub Releases.** `code-autofill-<version>.apk` aus dem [neuesten Release](https://github.com/Henner4746/code-autofill/releases/latest) herunterladen und auf dem Handy öffnen.
+- **Obtainium.** Die App in [Obtainium](https://github.com/ImranR98/Obtainium) mit der Repository-Adresse `https://github.com/Henner4746/code-autofill` hinzufügen, um Updates direkt aus GitHub Releases zu erhalten.
+- **Aus dem Quellcode.** `android/` mit Android Studio oder `gradlew assembleDebug` bauen.
+
+Die Berechtigungen für SMS und Benachrichtigungen erteilen, wenn die App danach fragt.
+
+> [!NOTE]
+> Ab Android 13 können Berechtigungen für nicht aus dem Play Store installierte Apps als eingeschränkte Einstellung gesperrt sein. Ab Android 15 betrifft das auch den SMS-Zugriff. Unter **Einstellungen > Apps > Code Autofill** das Menü oben rechts öffnen, **Eingeschränkte Einstellungen zulassen** wählen und die Berechtigung erneut erteilen.
+
+Handy mit dem Companion koppeln:
 
 ```powershell
 npm run setup -- phone
 ```
 
-Ist das Handy per USB mit `adb` verbunden, koppelt der Assistent es selbst über einen Deep Link `codeautofill://pair?url=…&token=…`. Sonst zeigt er Server-Adresse und Handy-Token zum Eintragen in der App. Damit das Handy den PC erreicht, braucht Windows eine Firewall-Freigabe, nur für **private** Netzwerke (PowerShell als Administrator):
+Ist das Handy per USB mit `adb` verbunden, koppelt der Assistent es automatisch. Andernfalls zeigt er Server-Adresse und Handy-Token zum Eintragen in der App an. Damit das Handy den PC erreicht, den Port für private Netzwerke freigeben (PowerShell als Administrator):
 
 ```powershell
 New-NetFirewallRule -DisplayName "Code Autofill" -Direction Inbound -Protocol TCP -LocalPort 47823 -Profile Private -Action Allow
 ```
 
-Fertig. Öffne eine beliebige Login-Seite, die nach einem Code fragt, und sieh zu, wie er sich selbst einträgt.
+Details, auch zu Tailscale und dem optionalen Autofill-Dienst: [docs/setup-android.md](docs/setup-android.md) (Englisch).
 
-## 🔌 Quellen einrichten
+## Konfiguration
 
-| Quelle | Was du brauchst | Anleitung |
-|---|---|---|
-| ✉️ **Gmail** | Bestätigung in zwei Schritten aktiv, ein 16-stelliges [App-Passwort](https://myaccount.google.com/apppasswords) und *In IMAP anzeigen* für **Alle Nachrichten** und **Spam**. Der Zugriff ist rein lesend, nichts wird als gelesen markiert. | [docs/setup-gmail.md](docs/setup-gmail.md) |
-| ✉️ **Outlook.com / Hotmail** | Eine kostenlose App-Registrierung in [Microsoft Entra](https://entra.microsoft.com): *nur persönliche Microsoft-Konten*, öffentliche Clientflows an, delegiert `Mail.Read` + `offline_access`. Einmalige Anmeldung per Gerätecode. | [docs/setup-outlook.md](docs/setup-outlook.md) |
-| 📱 **Android-Handy** | Android 11+, die Code-Autofill-App und die Kopplung per `npm run setup -- phone`. Läuft im WLAN oder über Tailscale. Auch fremde SMS-Weiterleitungs-Apps können an `/api/sms` senden, auf Wunsch mit HMAC-Signatur. | [docs/setup-android.md](docs/setup-android.md) |
+Der Companion speichert seine Konfiguration in `%USERPROFILE%\.code-autofill\config.json`. Der Ordner lässt sich mit der Umgebungsvariablen `CODE_AUTOFILL_HOME` ändern. Verschlüsselte Zugangsdaten liegen im selben Ordner.
 
-<a id="sicherheitsmodell"></a>
+Die Dokumentation ist auf Englisch:
 
-## 🛡️ Sicherheitsmodell
+| Dokument | Inhalt |
+|---|---|
+| [docs/setup-gmail.md](docs/setup-gmail.md) | Gmail-App-Passwort, IMAP-Ordner, Fehlerbehebung |
+| [docs/setup-outlook.md](docs/setup-outlook.md) | App-Registrierung in Microsoft Entra, Anmeldung per Gerätecode |
+| [docs/setup-chrome.md](docs/setup-chrome.md) | Installation der Erweiterung, Token, Statusanzeige, Berechtigungen |
+| [docs/setup-android.md](docs/setup-android.md) | App-Berechtigungen, Kopplung, Firewall, Tailscale, Autofill-Dienst |
+| [docs/how-it-works.md](docs/how-it-works.md#configuration-reference) | Konfigurationsreferenz mit allen Schlüsseln und Standardwerten |
+| [docs/api.md](docs/api.md) | HTTP- und WebSocket-API, SMS-Weiterleitungen von Drittanbietern, HMAC-Signaturen |
+| [docs/services.md](docs/services.md) | Dienste-Tabelle und Ergänzungen über `services.local.json` |
 
-Ein Autofill für 2FA-Codes darf kein Werkzeug zum Abfischen von 2FA-Codes werden. Diese Regeln setzt der Code durch:
+## Sicherheitsmodell
 
-- **Herkunftsbindung.** Automatisch eingefügt und abgeschickt wird nur, wenn die Login-Domains des Dienstes die *registrierbare Domain des Tabs* enthalten, also der Seite oben in der Adressleiste. Ein eingebettetes iframe kann keine andere Herkunft vortäuschen. Automatisch eingefügt werden nur Codes, die jünger als 5 Minuten sind.
-- **Phishing-Warnung.** Gehört ein Code erkennbar zu einem anderen Dienst als die aktuelle Seite, wird er verdeckt und mit Warnung angezeigt. Zum Einfügen braucht es zwei bewusste Klicks.
-- **Geprüfte Absender.** Mail-Codes werden nur abgeschickt, wenn der oberste `Authentication-Results`-Header DMARC-pass oder passendes DKIM-pass zeigt. Diesen Header hat dein eigener Mailanbieter gesetzt. Absender von Freemailern wie `@gmail.com` werden nie einer Webseite zugeordnet.
-- **Spam heißt nur Vorschlag.** Codes aus dem Spam-Ordner werden nie automatisch abgeschickt.
-- **Geld bleibt Handarbeit.** Codes von Banken, Zahlungsdiensten und Krypto-Börsen sowie Nachrichten, die von TAN, Zahlung oder Überweisung sprechen, werden nur angeboten.
-- **Kein Raten.** Teilen sich zwei Dienste einen SMS-Absendernamen, wird dieser Name ignoriert. Nummern und Kurzwahlen verraten keinen Dienst.
-- **Nichts wird gespeichert.** Codes leben nur im RAM und verfallen nach 10 Minuten. Im Protokoll steht `******` statt des Codes.
-- **Verschlüsselte Zugangsdaten.** Gmail-App-Passwort und Microsoft-Anmeldung sind mit Windows DPAPI geschützt. Nur dein Windows-Benutzerkonto kann sie entschlüsseln.
-- **Getrennte Tokens.** Zwei Zufalls-Tokens, verglichen in konstanter Zeit. Der Erweiterungs-Token gilt nur vom eigenen PC (Loopback) aus und nie von einer Webseite. Geräte im LAN brauchen den Handy-Token, der nur für die Handy-Endpunkte gilt.
-- **Optional HMAC.** Mit `smsHmacSecret` müssen SMS-Zustellungen eine Signatur `X-Signature: hex(HMAC-SHA256(body))` mitschicken.
+Ein Autofill für Einmal-Codes darf nicht zum Werkzeug für deren Phishing werden. Companion und Erweiterung setzen diese Regeln durch:
 
-Schwachstelle gefunden? Bitte vertraulich melden, wie in [SECURITY.md](SECURITY.md) beschrieben.
+- **Herkunftsbindung.** Ein Code wird nur dann automatisch eingefügt und abgeschickt, wenn die Login-Domains seines Dienstes die registrierbare Domain der Seite im Tab enthalten. Eingebettete Frames können keine andere Herkunft vortäuschen. Automatisch eingefügt werden nur Codes, die jünger als 5 Minuten sind.
+- **Warnung bei Abweichung.** Ein Code, der zu einem anderen Dienst gehört als die aktuelle Seite, wird verdeckt angezeigt und erst nach zwei bewussten Klicks eingefügt.
+- **Geprüfte Mail-Absender.** Mail-Codes werden nur bei DMARC-pass oder passendem DKIM-pass im obersten `Authentication-Results`-Header automatisch abgeschickt. Absenderdomains von Freemail-Anbietern werden nie einer Webseite zugeordnet.
+- **Eingeschränkte Kategorien.** Codes aus dem Spam-Ordner, von Finanzdiensten und aus Nachrichten, die eine TAN, Zahlung oder Überweisung erwähnen, werden angeboten, aber nie automatisch abgeschickt.
+- **Keine Speicherung.** Codes existieren nur im Arbeitsspeicher und verfallen nach 10 Minuten. Protokolle zeigen `******` anstelle des Codes.
+- **Verschlüsselte Zugangsdaten.** Das Gmail-App-Passwort und die Microsoft-Tokens sind mit Windows DPAPI für das aktuelle Windows-Benutzerkonto verschlüsselt.
+- **Getrennte Tokens.** Der Erweiterungs-Token wird nur über Loopback und nur von einer `chrome-extension://`-Herkunft akzeptiert. Geräte im Netzwerk brauchen einen eigenen Handy-Token, der nur für die Handy-Endpunkte gilt. Tokens werden in konstanter Zeit verglichen.
+- **Optionales HMAC.** Ist `smsHmacSecret` gesetzt, muss jede SMS-Zustellung einen gültigen `X-Signature`-Header tragen.
 
-## 🌐 Unterstützte Dienste
+Das Bedrohungsmodell und seine Grenzen beschreibt [docs/how-it-works.md](docs/how-it-works.md#security-model) (Englisch). Sicherheitslücken bitte wie in [SECURITY.md](SECURITY.md) beschrieben vertraulich melden, nicht über ein öffentliches Issue.
 
-**78 Dienste sind eingebaut**, darunter Microsoft, Google, Apple, Amazon, GitHub, Discord, Steam, PayPal, OpenAI, Anthropic, Cloudflare und viele deutsche Anbieter wie Sparkasse, Deutsche Bahn, ELSTER, DHL und GMX. Jeder Eintrag ordnet SMS-Absender und Mail-Domains allen Domains zu, auf denen der Code gilt. Ein Microsoft-Code wird zum Beispiel auf `live.com`, `microsoftonline.com`, `office.com` und weiteren Domains akzeptiert.
+## Unterstützte Dienste
 
-Auch Codes von Absendern, die nicht in der Tabelle stehen, funktionieren. Bei geprüften Mails gilt die Absenderdomain selbst als Login-Domain. Alles andere erscheint in der Vorschlagsleiste.
+Die eingebaute Dienste-Tabelle umfasst 78 Dienste, darunter Microsoft, Google, Apple, Amazon, GitHub, Discord, Steam, PayPal, Cloudflare und viele deutsche Anbieter. Jeder Eintrag ordnet SMS-Absendernamen und Mail-Domains allen Domains zu, auf denen der Code gilt.
 
-Eigene Dienste kommen in `companion/services.local.json` (gleiches Format wie die eingebaute Tabelle). Die vollständige Liste steht in **[docs/services.md](docs/services.md)**.
+Codes von Absendern außerhalb der Tabelle funktionieren ebenfalls: Bei geprüften Mails gilt die Domain des Absenders als Login-Domain, alle anderen Codes erscheinen in der Vorschlagsleiste. Weitere Dienste lassen sich in `companion/services.local.json` festlegen.
 
-## ❓ Häufige Fragen
+Die vollständige Liste steht in [docs/services.md](docs/services.md).
+
+## Häufige Fragen
 
 <details>
-<summary><b>Warum nicht einfach Chromes eingebautes Code-Autofill?</b></summary>
+<summary><b>Was unterscheidet das vom eingebauten Code-Autofill in Chrome?</b></summary>
 
-Chromes WebOTP füllt SMS-Codes nur auf Seiten aus, die das herkunftsgebundene Format `@domain #code` verwenden. Am Desktop braucht es dafür außerdem ein synchronisiertes Android-Handy mit Chrome. Mails liest Chrome nie. Code Autofill versteht dieses Format ebenfalls und erkennt zusätzlich die viel häufigeren Codes im Fließtext. Es deckt Gmail und Outlook ab, funktioniert auf jeder Seite mit Code-Feld und zeigt den Code auch auf der Handytastatur an.
+Die WebOTP-Unterstützung in Chrome füllt SMS-Codes nur auf Seiten aus, die das Format `@domain #code` senden, und setzt am Desktop ein synchronisiertes Android-Handy mit Chrome voraus. Mails liest sie nicht. Code Autofill unterstützt dieses Format ebenso wie Codes im Fließtext, deckt Gmail und Outlook ab und funktioniert auf jeder Seite mit Code-Feld.
 </details>
 
 <details>
-<summary><b>Was ist mit Android 17, das OTP-SMS zurückhält?</b></summary>
+<summary><b>Brauche ich ein Android-Handy?</b></summary>
 
-Android 17 hält SMS mit Einmal-Codes bis zu drei Stunden vor SMS-lesenden Apps zurück. Bei normalen Code-SMS gilt das nur für Apps mit targetSdk 37; die Code-Autofill-App zielt bewusst auf API 36, diese SMS kommen also weiter sofort an. SMS im WebOTP-Format (`@domain #code`) werden auf jedem Android-17-Gerät zurückgehalten. Gmail- und Outlook-Codes sind nicht betroffen. Details in [docs/setup-android.md](docs/setup-android.md#android-17-otp-sms-hold).
+Nein. Mail-Quellen und die Chrome-Erweiterung funktionieren ohne Handy. Die Android-App ergänzt SMS-Codes und Tastaturvorschläge.
 </details>
 
 <details>
-<summary><b>Geht das auch mit dem iPhone?</b></summary>
+<summary><b>Funktioniert es mit einem iPhone?</b></summary>
 
-Eine iOS-App gibt es nicht, denn iOS lässt Apps keine SMS lesen. Gmail, Outlook und die Chrome-Erweiterung funktionieren aber ganz ohne Handy. Grundsätzlich kann alles den Companion beliefern, was eine Nachricht mit Handy-Token an `/api/sms` schicken kann. Auf iOS wäre das zum Beispiel eine Kurzbefehle-Automation. Das ist ungetestet.
+Eine iOS-App gibt es nicht, da iOS Apps keinen Zugriff auf SMS erlaubt. Mail-Quellen und die Erweiterung funktionieren ohne Handy. Jeder Client, der mit dem Handy-Token eine Anfrage an `/api/sms` senden kann, kann Nachrichten an den Companion liefern; unter iOS ist das nicht getestet.
 </details>
 
 <details>
-<summary><b>Werden meine Daten irgendwohin geschickt?</b></summary>
+<summary><b>Werden Daten an Dritte gesendet?</b></summary>
 
-Nein. Der Companion verbindet sich nur mit den Mailanbietern, die du einrichtest (`imap.gmail.com`, Microsoft Graph und Anmeldung). Das Handy spricht direkt mit deinem PC. Es gibt keine Telemetrie, keine Statistik und keinen Relay-Server. Codes werden nie auf die Festplatte geschrieben.
+Nein. Der Companion verbindet sich nur mit den eingerichteten Mailanbietern, und das Handy verbindet sich direkt mit dem eigenen PC. Es gibt keine Telemetrie, keine Statistik und keinen Relay-Server.
 </details>
 
 <details>
-<summary><b>Brauche ich überhaupt ein Handy?</b></summary>
+<summary><b>Verzögert Android 17 Code-SMS?</b></summary>
 
-Nein. Nur Mail (Gmail und/oder Outlook) plus Chrome-Erweiterung ist ein vollwertiges Setup. Das Handy kannst du später für SMS-Codes und Tastaturvorschläge dazunehmen.
+Android 17 hält SMS mit Einmal-Codes bis zu drei Stunden vor SMS-lesenden Apps zurück. Bei gewöhnlichen Code-SMS betrifft das nur Apps mit Ziel-API-Level 37. Die App zielt auf API-Level 36, diese Nachrichten kommen daher ohne Verzögerung an. Nachrichten im WebOTP-Format werden auf jedem Android-17-Gerät zurückgehalten. Siehe [docs/setup-android.md](docs/setup-android.md#android-17-otp-sms-hold) (Englisch).
 </details>
 
 <details>
-<summary><b>Schickt es jemals eine Bank-TAN für mich ab?</b></summary>
+<summary><b>Schickt es jemals eine Bank-TAN automatisch ab?</b></summary>
 
-Nein. Banken, Zahlungsdienste und Krypto-Börsen sind als „nie automatisch“ markiert. Jede Nachricht, die von TAN, Zahlung oder Überweisung spricht, landet nur in der Vorschlagsleiste. Geldbewegungen bestätigst du immer selbst.
+Nein. Finanzdienste sind als „nie automatisch abschicken“ markiert, und jede Nachricht, die eine TAN, Zahlung oder Überweisung erwähnt, wird nur als Vorschlag angeboten.
 </details>
 
-## 🗺️ Roadmap
+## Roadmap
 
-- [x] Quellen SMS, Gmail (IMAP IDLE) und Outlook.com (Graph)
-- [x] Chrome-MV3-Erweiterung mit Autofill, automatischem Absenden und Vorschlagsleiste
-- [x] Herkunftsbindung, DMARC/DKIM-Prüfung, Schutz für Finanzdienste und TANs
-- [x] DPAPI-verschlüsselte Zugangsdaten und Autostart unter Windows
-- [ ] Android-App als Release (APK auf GitHub Releases)
-- [x] Android-App auf Englisch und Deutsch
-- [ ] Englische Oberfläche für Einrichtungsassistent und Chrome-Erweiterung (i18n)
-- [ ] Kopplung per QR-Code statt `adb` oder Abtippen
-- [ ] Beliebige IMAP-Anbieter (GMX, WEB.DE, Yahoo, Proton Bridge, …)
-- [ ] Microsoft-365-Geschäfts- und Schulkonten
-- [ ] Companion für macOS und Linux (Schlüsselbund / libsecret statt DPAPI)
-- [ ] Versionen für Firefox und Edge
-- [ ] Eintrag im Chrome Web Store
+**Geplant für 1.1**
 
-## 📁 Projektstruktur
+- Anmeldung mit Google und Microsoft direkt in der Android-App und in der Erweiterung. App-Passwörter, eine eigene App-Registrierung in Microsoft Entra und die Kopplung mit dem PC sind dann nicht mehr nötig.
+- Der Companion wird optional. Er wird nur noch gebraucht, um SMS-Codes in Chrome auf dem PC bereitzustellen.
 
-```
-code-autofill/
-├── companion/   Node.js-Dienst: Quellen, Erkennung, Zuordnung, HTTP- und WebSocket-API
-├── extension/   Chrome-MV3-Erweiterung: Felderkennung, Einfügen, Vorschlagsleiste
-├── android/     Kotlin-App: SMS-Weiterleitung, Tastaturvorschläge, Autofill-Dienst
-├── docs/        Einrichtungsanleitungen, Funktionsweise, API-Referenz, Dienste-Liste (Englisch)
-└── assets/      Logo, Screenshots und Diagramm (HTML-Quellen + Render-Skript in assets/src)
-```
+**Später**
 
-## 🤝 Mitmachen
+- Englische Oberfläche für den Einrichtungsassistenten und die Erweiterung
+- Kopplung per QR-Code als Alternative zu `adb` und manueller Eingabe
+- Beliebige IMAP-Anbieter (zum Beispiel GMX, WEB.DE, Yahoo, Proton Mail Bridge)
+- Geschäfts- und Schulkonten von Microsoft 365
+- Companion für macOS und Linux
+- Versionen für Firefox und Edge
+- Einträge im Chrome Web Store und bei F-Droid
 
-Beiträge sind willkommen. Am meisten helfen neue Einträge für die Dienste-Tabelle und Testfälle für die Code-Erkennung. Bitte vorher [CONTRIBUTING.md](CONTRIBUTING.md) lesen und vor jedem Pull Request die Tests laufen lassen:
+Die Änderungen jeder Version stehen in [CHANGELOG.md](CHANGELOG.md) (Englisch).
+
+## Mitwirken
+
+Beiträge sind willkommen, insbesondere neue Einträge für die Dienste-Tabelle und Testfälle für die Code-Erkennung. Vor einem Pull Request bitte [CONTRIBUTING.md](CONTRIBUTING.md) und den [Verhaltenskodex](CODE_OF_CONDUCT.md) lesen und die Tests ausführen:
 
 ```powershell
 cd companion
 npm test
 ```
 
-Bitte nie echte Codes, Telefonnummern, Mailadressen oder Tokens in Issues, Tests oder Screenshots posten.
+Keine echten Codes, Telefonnummern, Mailadressen oder Tokens in Issues, Tests oder Screenshots verwenden.
 
-## 📄 Lizenz
+## Lizenz
 
-[MIT](LICENSE). Code Autofill ist ein unabhängiges Projekt und steht in keiner Verbindung zu Google, Microsoft oder den oben genannten Diensten.
+Code Autofill steht unter der [MIT-Lizenz](LICENSE).
+
+Code Autofill ist ein unabhängiges Projekt und steht in keiner Verbindung zu Google, Microsoft oder den in diesem Repository genannten Diensten.

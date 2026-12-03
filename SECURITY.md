@@ -17,9 +17,9 @@ Only the latest release receives fixes.
 
 **Do not open a public issue for security problems.**
 
-Report privately through GitHub Security Advisories:
-**Security** tab of this repository, then **Report a vulnerability**
-(`/security/advisories/new`).
+Report privately through GitHub Security Advisories: open the **Security** tab
+of this repository and choose **Report a vulnerability**, or go directly to
+<https://github.com/Henner4746/code-autofill/security/advisories/new>.
 
 Please include:
 

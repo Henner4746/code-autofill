@@ -134,7 +134,7 @@ You don't need the Code Autofill Android app to feed SMS codes. Any app that can
 | Payload template | `{"from":"%from%","text":"%text%","sentStamp":%sentStamp%,"receivedStamp":%receivedStamp%}` |
 | Sender filter | optional — restrict to code senders if you like |
 
-**Tasker**: profile *Event → Phone → Received Text*, task *Net → HTTP Request*:
+**Tasker**: profile *Event > Phone > Received Text*, task *Net > HTTP Request*:
 
 | Field | Value |
 |---|---|
@@ -162,7 +162,7 @@ X-Signature: hex( HMAC-SHA256( smsHmacSecret, <raw request body bytes> ) )
 
 - Computed over the **exact raw body** as sent — re-serializing JSON changes the bytes.
 - Hex, case-insensitive.
-- Missing or wrong → `401 {"error":"Signatur ungültig"}`.
+- A missing or wrong signature returns `401 {"error":"Signatur ungültig"}`.
 - The phone token is still required in addition.
 
 Generate a signature for testing:
@@ -259,7 +259,7 @@ ws://127.0.0.1:47823/ws?token=<EXTENSION_TOKEN>
 
 Same authentication as HTTP (header or `?token=`; browsers can only use the query parameter). Invalid tokens get a raw `HTTP/1.1 401 Unauthorized` and the socket is closed. Messages are JSON text frames, max **16 KB**.
 
-**Server → client**
+**Server to client**
 
 | `type` | Payload | When |
 |---|---|---|
@@ -268,7 +268,7 @@ Same authentication as HTTP (header or `?token=`; browsers can only use the quer
 | `used` | `{ "type":"used", "id":"…" }` | A client marked a code as used. |
 | `pong` | `{ "type":"pong" }` | Reply to `ping`. |
 
-**Client → server**
+**Client to server**
 
 | `type` | Payload | Effect |
 |---|---|---|

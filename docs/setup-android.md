@@ -1,7 +1,7 @@
 # Set up the Android app
 
 > [!TIP]
-> **Kurzfassung (DE):** APK installieren → SMS- und Benachrichtigungs-Berechtigung erteilen (bei Sideload auf Android 13+/15+ vorher in den App-Infos über ⋮ **„Eingeschränkte Einstellungen zulassen“**) → Akku auf **„Nicht eingeschränkt“** → in Google Messages **RCS-Chats aus** → am PC `npm run setup -- phone` (koppelt per USB/adb automatisch oder zeigt Adresse + Token zum Eintippen) → Firewall-Regel für Port 47823 anlegen. Unterwegs per **Tailscale**. Optional den Autofill-Dienst aktivieren, dann erscheinen Codes direkt in der Gboard-Vorschlagsleiste.
+> **Kurzfassung (DE):** APK installieren. SMS- und Benachrichtigungs-Berechtigung erteilen (bei Sideload auf Android 13+/15+ vorher in den App-Infos über das Drei-Punkte-Menü **„Eingeschränkte Einstellungen zulassen“**). Akku auf **„Nicht eingeschränkt“** stellen. In Google Messages die **RCS-Chats ausschalten**. Am PC `npm run setup -- phone` ausführen (koppelt per USB/adb automatisch oder zeigt Adresse und Token zum Eintippen). Eine Firewall-Regel für Port 47823 anlegen. Unterwegs **Tailscale** nutzen. Optional den Autofill-Dienst aktivieren, dann erscheinen Codes direkt in der Gboard-Vorschlagsleiste. Die App ist auf Deutsch und Englisch verfügbar.
 
 **Time:** about 10 minutes · **You need:** Android 11 or newer, the companion running on your PC, phone and PC on the same network (or both on Tailscale)
 
@@ -9,15 +9,18 @@
 
 | Direction | What happens |
 |---|---|
-| **Phone → PC** | Incoming SMS are forwarded to the companion (`POST /api/sms`). The companion extracts the code and pushes it to Chrome. |
-| **PC → Phone** | The app long-polls the companion (`GET /api/wait`) and receives codes from **Gmail and Outlook** as they arrive. |
+| **Phone to PC** | Incoming SMS are forwarded to the companion (`POST /api/sms`). The companion extracts the code and pushes it to Chrome. |
+| **PC to phone** | The app long-polls the companion (`GET /api/wait`) and receives codes from **Gmail and Outlook** as they arrive. |
 | **On the phone** | A fresh code is copied to the clipboard, so **Gboard shows it in the suggestion strip** above the keyboard. A notification offers a **Copy** action. Optionally, an **Autofill service** shows codes as inline keyboard suggestions in code fields. |
 
 SMS text is sent to your own PC only. There is no cloud relay.
 
+> [!NOTE]
+> **Planned for 1.1:** sign in with Google or Microsoft directly in the Android app, so mail codes reach the phone without the companion, app passwords or your own Microsoft Entra app registration. The companion will then only be needed to get SMS codes into Chrome on the PC. This is not available yet.
+
 <p align="center">
-  <img src="../assets/screenshot-gboard.png" width="420" alt="Real screenshot: a code delivered from the PC appears as a chip in the Gboard suggestion strip above the keyboard">
-  <br><sub>Real screenshot (Android 17 emulator, Gboard): a code that arrived at the PC appears in the suggestion strip within seconds — one tap inserts it.</sub>
+  <img src="../assets/screenshot-gboard.png" width="420" alt="Screenshot: a code delivered from the PC appears as a chip in the Gboard suggestion strip above the keyboard">
+  <br><sub>Screenshot (Android 17 emulator, Gboard): a code that arrived at the PC appears in the suggestion strip within seconds. One tap inserts it.</sub>
 </p>
 
 ## 1. Install the APK
@@ -38,8 +41,8 @@ Open the app and grant what it asks for:
 Android blocks sensitive permissions for apps installed outside the Play Store. On **Android 13+** this applies to accessibility and notification access; from **Android 15** it also covers **SMS permissions**. If the permission switch is greyed out or you see *"Restricted setting — for your security, this setting is currently unavailable"*:
 
 1. Try to grant the permission once (so Android registers the attempt).
-2. Open **Settings → Apps → Code Autofill**.
-3. Tap **⋮** (top right) → **Allow restricted settings**, and confirm with your PIN/biometrics.
+2. Open **Settings > Apps > Code Autofill**.
+3. Open the three-dot menu (top right), tap **Allow restricted settings**, and confirm with your PIN or biometrics.
 4. Go back to the app and grant the permission again.
 
 The menu entry only appears after step 1.
@@ -48,14 +51,14 @@ The menu entry only appears after step 1.
 
 Long-polling and SMS forwarding must not be killed in the background.
 
-- **Settings → Apps → Code Autofill → Battery → Unrestricted.**
+- **Settings > Apps > Code Autofill > Battery > Unrestricted.**
 - On Samsung, Xiaomi, OnePlus and similar, also remove the app from any "sleeping apps" / auto-optimization lists. [dontkillmyapp.com](https://dontkillmyapp.com) has per-vendor steps.
 
 ## 4. Turn off RCS chats
 
 Messages that arrive over **RCS** (Google Messages "chat features") are not delivered to apps as SMS, so the app never sees them. Some services send codes over RCS when it is available.
 
-**Google Messages → profile picture → Messages settings → RCS chats → off.**
+**Google Messages > profile picture > Messages settings > RCS chats > off.**
 
 Codes will then arrive as classic SMS. (You lose RCS features such as typing indicators and high-resolution media.)
 
@@ -99,7 +102,7 @@ adb shell am start -a android.intent.action.VIEW -d "codeautofill://pair?url=htt
 
 ### Option B — manual
 
-In the app's **Connection** screen, enter the server address and phone token printed above.
+In the app's **Connection to your PC** section (German UI: *Verbindung zum PC*), enter the server address and phone token printed above, then tap **Save & connect**.
 
 ## 6. Open the Windows firewall
 
@@ -109,7 +112,7 @@ Windows blocks inbound connections by default. In an **elevated PowerShell** (Ru
 New-NetFirewallRule -DisplayName "Code Autofill" -Direction Inbound -Protocol TCP -LocalPort 47823 -Profile Private -Action Allow
 ```
 
-The rule only applies to **private** networks. Make sure your home Wi-Fi is set to *Private* (**Settings → Network & internet → Wi-Fi → your network → Network profile type**).
+The rule only applies to **private** networks. Make sure your home Wi-Fi is set to *Private* (**Settings > Network & internet > Wi-Fi > your network > Network profile type**).
 
 Test from the phone's browser: `http://<PC-IP>:47823/health` should return `{"ok":true}`.
 
@@ -130,10 +133,10 @@ Test from the phone's browser: `http://<PC-IP>:47823/health` should return `{"ok
 
 ## 8. Optional: codes inline in the keyboard (Autofill service)
 
-The clipboard path works with any keyboard that shows recent clipboard items (in Gboard: **Settings → Clipboard → on**). For codes that appear **directly as a keyboard suggestion chip inside code fields**, enable the app's Autofill service:
+The clipboard path works with any keyboard that shows recent clipboard items (in Gboard: **Settings > Clipboard > on**). For codes that appear **directly as a keyboard suggestion chip inside code fields**, enable the app's Autofill service:
 
-- **Android 14+:** **Settings → Passwords, passkeys & accounts** (or **Passwords & accounts**) → **Preferred service** / **Autofill service** → **Code Autofill**.
-- **Android 11–13:** **Settings → System → Languages & input → Autofill service → Code Autofill**.
+- **Android 14+:** **Settings > Passwords, passkeys & accounts** (or **Passwords & accounts**) > **Preferred service** / **Autofill service** > **Code Autofill**.
+- **Android 11–13:** **Settings > System > Languages & input > Autofill service > Code Autofill**.
 
 Menu names vary by vendor; search Settings for "Autofill".
 
@@ -154,7 +157,7 @@ The Code Autofill app deliberately **targets API 36**, so ordinary code SMS keep
 
 | Symptom | Check |
 |---|---|
-| App can't connect | `http://<PC-IP>:47823/health` in the phone browser. No answer → firewall rule, network profile, or wrong IP. `401` in app logs → wrong phone token. |
+| App can't connect | `http://<PC-IP>:47823/health` in the phone browser. No answer: check the firewall rule, the network profile and the IP address. The app shows *Wrong token*: re-enter the phone token. |
 | SMS codes don't arrive on the PC | SMS permission granted? Battery *Unrestricted*? RCS off? Android 17 hold (above)? |
 | Mail codes don't arrive on the phone | Is the companion's Gmail/Outlook source running (see the PC log)? Is the app allowed to run in the background? |
 | Worked at home, not outside | Use Tailscale (step 7). |

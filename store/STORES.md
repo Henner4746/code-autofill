@@ -3,9 +3,10 @@
 Stand: **3. Dezember 2026**. Recherche für `click.henrik.codeautofill` (versionName 1.0.0,
 versionCode 1, minSdk 30, targetSdk 36, MIT, keine Google-Dienste, keine Tracker).
 
-> **Wichtig:** Diese Datei ist eine Entscheidungshilfe, keine Rechtsberatung. Ich habe
-> nichts eingereicht, kein Konto angelegt und nichts bezahlt. Alles, was unten unter
-> „Was du selbst tun musst“ steht, kannst nur du machen: Konten anlegen, Ausweis
+> [!IMPORTANT]
+> Diese Datei ist eine Entscheidungshilfe, keine Rechtsberatung. Bisher wurde nichts
+> eingereicht, kein Konto angelegt und nichts bezahlt. Alles, was unten unter
+> „Was du selbst tun musst“ steht, erledigt der Maintainer selbst: Konten anlegen, Ausweis
 > hochladen, Gebühren zahlen, Formulare absenden.
 > Wo Quellen alt, widersprüchlich oder nur aus Foren sind, steht **(unsicher)** dabei.
 
@@ -38,7 +39,7 @@ versionCode 1, minSdk 30, targetSdk 36, MIT, keine Google-Dienste, keine Tracker
 
 | Kanal | Kosten | Was du selbst tun musst | Chance auf Freigabe für eine SMS-App | Aufwand | Empfehlung |
 |---|---|---|---|---|---|
-| **GitHub Releases** | 0 € | Tag `v1.0.0` und Release mit signierter APK (ist geplant) | Keine Prüfung | ca. 0,5 h je Release | **GO** |
+| **GitHub Releases** | 0 € | Tag und Release mit signierter APK (für `v1.0.0` erledigt) | Keine Prüfung | ca. 0,5 h je Release | **GO** |
 | **Obtainium** | 0 € | Nichts einreichen, nur Badge und Link ins README | Keine Prüfung | ca. 0,5 h | **GO** |
 | **F-Droid** (Hauptrepo) | 0 € | GitLab-Konto, Merge Request in `fdroiddata`, Rückfragen beantworten | **Hoch.** SMS ist kein Ausschlussgrund, FOSS und keine Tracker passen | 2–6 h, dann Wochen bis Monate Wartezeit; Merge Request wegen der 3-Monats-Regel realistisch erst ab ca. März 2027 | **GO** (vorbereiten jetzt, einreichen ab ca. März 2027) |
 | **Android Developer Verification** (kein Store, aber für alle Kanäle wichtig) | 25 US-$ (Full Distribution) oder kostenlos (Limited, max. 50 Geräte) | Konto in der Android Developer Console, Ausweis, Paket und Schlüssel registrieren | Keine inhaltliche Prüfung, nur Identität | 1–2 h plus einige Tage Prüfung | **SPÄTER**, aber vor der globalen Pflicht 2027 |
@@ -101,13 +102,13 @@ Berichte über einen „F-Droid 2.0“-Client sind Sekundärquellen **(unsicher)
 
 ### 4.1 GitHub Releases – GO
 
-- [ ] Tag `v1.0.0` und GitHub-Release mit **signierter** APK, Dateiname z. B.
-      `code-autofill-1.0.0.apk`. Companion-Dateien im selben Release sind kein Problem, solange
+- [x] Tag `v1.0.0` und GitHub-Release mit **signierter** APK
+      `code-autofill-1.0.0.apk` (veröffentlicht am 03.12.2026). Companion-Dateien im selben Release sind kein Problem, solange
       nur **eine** `.apk` dabei ist. Das hilft Obtainium und IzzyOnDroid.
 - [ ] SHA-256 der APK und den Zertifikats-Fingerabdruck in die Release-Notes schreiben.
 - [ ] Im README erklären: Ab Android 13 bzw. 15 kann eine **per Browser installierte** App die
       SMS-Berechtigung erst nach **„Eingeschränkte Einstellungen zulassen“** bekommen
-      (App-Info → ⋮). Welche Installationswege genau betroffen sind, ist je nach
+      (App-Info, Drei-Punkte-Menü). Welche Installationswege genau betroffen sind, ist je nach
       Android-Version und Hersteller verschieden **(unsicher)** [8].
 - Aufwand: ca. 0,5 h je Release. Kosten: 0 €.
 
@@ -240,7 +241,7 @@ Code-Änderungen dafür (Build-Flavor) sind **nicht** Teil dieser Recherche.
 ### 4.5 IzzyOnDroid – SKIP (solange die KI-Regel gilt)
 
 - Technisch würde die App passen: FOSS, APK aus GitHub-Releases unter etwa 30 MB, mit
-  Release-Schlüssel signiert, Fastlane-Metadaten mit Icon und Screenshots vorhanden (noch nicht committet). Klartext-Verkehr soll vermieden
+  Release-Schlüssel signiert, Fastlane-Metadaten mit Icon und Screenshots vorhanden. Klartext-Verkehr soll vermieden
   werden, sonst wird eine Network Security Config empfohlen, und die ist vorhanden [21].
 - **Aber:** In der Inclusion Policy steht, dass Apps abgelehnt werden, die „ganz oder teilweise
   mit generativen KI-Tools erstellt“ wurden („Vibe-coded apps will be rejected“). Nur
@@ -262,7 +263,7 @@ Code-Änderungen dafür (Build-Flavor) sind **nicht** Teil dieser Recherche.
 ### 4.7 Uptodown – SPÄTER (optional)
 
 - Kostenlos über die Uptodown Developers Console, laut Uptodown selbst [25]. Den
-  Einreichungsablauf und die Prüfregeln für Berechtigungen habe ich **nicht** gefunden.
+  Einreichungsablauf und die Prüfregeln für Berechtigungen wurden **nicht** gefunden.
 - Nutzen: eher gering, die Reichweite liegt vor allem in Spanien und Lateinamerika. Bei
   datenschutzbewussten Nutzern hat Uptodown keinen besonderen Ruf.
 
@@ -273,8 +274,8 @@ Code-Änderungen dafür (Build-Flavor) sind **nicht** Teil dieser Recherche.
   Seller“ mit D-U-N-S-Nummer**. Einen Verzicht gebe es nicht. Die Beiträge stammen aus
   2022–2024, für 2026 nicht bestätigt **(unsicher)** [27].
 - Die Richtlinien verlangen eine Datenschutzerklärung, nicht mehr Berechtigungen als nötig und
-  Testzugänge für Prüfer. „Trial- oder Beta-Versionen“ sind verboten. Eigene SMS-Regeln habe
-  ich nicht gefunden [28].
+  Testzugänge für Prüfer. „Trial- oder Beta-Versionen“ sind verboten. Eigene SMS-Regeln wurden
+  nicht gefunden [28].
 - Der Galaxy Store ist ein „teilnehmender Store“ bei der Developer Verification, du müsstest
   dich also ohnehin bei Google registrieren [2].
 
@@ -302,7 +303,7 @@ Code-Änderungen dafür (Build-Flavor) sind **nicht** Teil dieser Recherche.
 
 ### 4.12 APKPure – SKIP
 
-- Ein offizielles, dokumentiertes Entwicklerportal habe ich nicht gefunden. APKPure spiegelt vor
+- Ein offizielles, dokumentiertes Entwicklerportal wurde nicht gefunden. APKPure spiegelt vor
   allem Play-Apps. Eine Einreichung lohnt sich nicht. Falls dort irgendwann ein inoffizieller
   Spiegel auftaucht: Die Signatur ist im Release dokumentiert (siehe 4.1).
 
@@ -318,9 +319,10 @@ Jahr kostet und eine MASA-Zertifizierung verlangt [33]. Für dich als App-Entwic
 ## 5. Was vor jeder Einreichung im Repo fehlt (keine Store-Aktion)
 
 - [x] Icon (512×512), Feature-Grafik (1024×500) und je 4 Screenshots (1080×1920) für `de-DE` und
-      `en-US` liegen inzwischen in `fastlane/metadata/android/*/images/` (noch nicht committet).
-      Offen: Englische Screenshots zeigen eine übersetzte Oberfläche, die App ist aber nur deutsch.
-      Google Play kann das als irreführend werten. Store-Icon und echtes Launcher-Icon unterscheiden sich.
+      `en-US` liegen in `fastlane/metadata/android/*/images/` und sind committet.
+      Die App ist seit 1.0.0 auf Englisch und Deutsch verfügbar, die englischen Screenshots passen
+      also zur Oberfläche. Das Launcher-Icon basiert wie das Store-Icon auf `assets/logo.svg`.
+      Offen: Die Screenshots sind gerenderte Mockups, keine echten Bildschirmfotos.
 - [ ] Datenschutzerklärung als feste URL, z. B. eine Datei im Repo oder GitHub Pages.
       Brauchen Play, Samsung und Huawei.
 - [ ] Ein kurzes Demo-Video des kompletten Ablaufs (SMS kommt an, Code erscheint auf PC und in
@@ -334,7 +336,7 @@ Jahr kostet und eine MASA-Zertifizierung verlangt [33]. Für dich als App-Entwic
 - Wann genau die Developer Verification **in Deutschland** greift, sagt Google nicht
   („2027 and beyond“).
 - Ob Google die SMS-Ausnahme „Cross-Device-Sync“ einem Einzelentwickler mit OTP-Fokus gewährt:
-  Ich habe keinen aktuellen Bericht über eine Freigabe gefunden, nur den KDE-Connect-Fall
+  Es wurde kein aktueller Bericht über eine Freigabe gefunden, nur der KDE-Connect-Fall
   von 2019.
 - Termin für die Play-Pflicht API 37: nicht offiziell, erwartet August 2027.
 - Samsung: D-U-N-S-Pflicht nur aus älteren Forenbeiträgen belegt.

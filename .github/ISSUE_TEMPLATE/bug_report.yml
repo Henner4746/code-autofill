@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Thanks for reporting. **Do not paste real codes, tokens, app passwords, phone numbers or email addresses.**
-        Anonymise sample messages (e.g. `user@example.com`, `123456`).
+        Anonymize sample messages (e.g. `user@example.com`, `123456`).
         Security problems go to [Security Advisories](https://github.com/Henner4746/code-autofill/security/advisories/new), not here.
   - type: dropdown
     id: component
@@ -56,7 +56,7 @@ body:
   - type: textarea
     id: message
     attributes:
-      label: Anonymised message text
+      label: Anonymized message text
       description: For extraction bugs, the SMS or mail text with the code and personal data replaced by placeholders.
       render: text
   - type: input

@@ -51,7 +51,7 @@ body:
   - type: textarea
     id: sample
     attributes:
-      label: Anonymised sample message
+      label: Anonymized sample message
       description: The SMS or mail text with the code replaced by `123456`. Helps us add a test.
       render: text
       placeholder: 123456 is your Example verification code.

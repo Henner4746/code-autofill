@@ -1,1 +1,1 @@
-2FA codes from SMS, Gmail & Outlook in your keyboard. Self-hosted, no cloud.
+2FA codes from SMS, Gmail and Outlook in your keyboard. Self-hosted, no cloud.
