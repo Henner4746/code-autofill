@@ -1,0 +1,163 @@
+# Contributing to Code Autofill
+
+Thanks for helping out. The most valuable contributions are usually small:
+a missing service, a code format the extractor gets wrong, or a login page
+where the OTP field is not detected. This guide gets you from clone to pull
+request quickly.
+
+## Repository layout
+
+| Path         | What it is                                                                 |
+| ------------ | -------------------------------------------------------------------------- |
+| `companion/` | Node.js service: reads SMS / Gmail / Outlook, extracts codes, serves them   |
+| `extension/` | Chrome MV3 extension: detects OTP fields, fills and submits, suggestion bar |
+| `android/`   | Kotlin app: forwards SMS, receives mail codes, keyboard suggestions         |
+| `docs/`      | Architecture, setup and troubleshooting guides                              |
+
+## Development setup
+
+**Requirements:** Node.js 22 or newer, Chrome 116 or newer. Windows 11 is the
+primary platform (secrets are encrypted with DPAPI); extraction and service
+matching are platform-independent and run on Linux and macOS too.
+For the Android app: JDK 17 and the Android SDK (minSdk 30).
+
+```bash
+git clone https://github.com/Henner4746/code-autofill.git
+cd code-autofill/companion
+npm ci
+npm run setup        # interactive; or: npm run setup -- gmail|outlook|phone|tokens
+npm start
+```
+
+Load the extension: open `chrome://extensions`, enable *Developer mode*,
+click *Load unpacked* and select the `extension/` folder. Paste the extension
+token printed by `npm run setup -- tokens` into the extension options.
+
+Your local configuration lives in `%USERPROFILE%\.code-autofill\config.json`.
+It is outside the repository on purpose. Do not move it in.
+
+## Running tests
+
+```bash
+cd companion
+npm test                                   # all tests (node --test)
+node --test --test-name-pattern="Steam"    # a subset
+```
+
+Every change to `extract.js`, `services.js`, `services.json`, `mailauth.js` or
+`ingest.js` needs a test. For extraction bugs, add the offending message
+(anonymised) to the `CASES` table in `companion/test/extract.test.js`
+together with the expected code, or `null` if no code should be found.
+
+For the extension, check syntax before you push:
+
+```bash
+node --check extension/background.js extension/content.js
+```
+
+CI runs the companion tests on Windows and Ubuntu (Node 22 and 24), validates
+the extension manifest and builds the Android app.
+
+## Adding a service
+
+Services live in `companion/src/services.json`. A service tells the companion
+which SMS senders and mail domains belong to it, and on which websites its
+codes may be filled automatically. The full matching rules and the current
+table are in [docs/services.md](docs/services.md).
+
+```json
+{
+  "id": "example",
+  "name": "Example",
+  "smsSenders": ["Example", "EXMPL"],
+  "keywords": ["example"],
+  "domains": ["example.com", "example-login.com"],
+  "mailDomains": ["example.com", "mail.example.com"]
+}
+```
+
+| Field         | Meaning                                                                                   |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| `id`          | Stable lowercase identifier. Never rename an existing one.                                |
+| `name`        | Display name shown in the extension and on the phone.                                     |
+| `smsSenders`  | Alphanumeric SMS sender IDs. Numeric short codes are ignored (they identify nothing).      |
+| `keywords`    | Words that identify the service in message text, used when the sender is not conclusive. |
+| `domains`     | **Registrable domains** (eTLD+1, no subdomains) where the code may be filled.             |
+| `mailDomains` | Sender domains of the service's verification mails. Must pass DMARC/DKIM to be trusted.   |
+| `noAuto`      | Optional. `true` = never auto-submit. Banks and payment providers get this by default.   |
+
+Rules for a good entry:
+
+- **Be precise with `domains`.** Each one widens where a code is trusted. List
+  only domains the service really uses for sign-in. Use `example.com`, not
+  `login.example.com`.
+- **Avoid generic sender IDs.** If two services share a sender name, the
+  companion ignores that name for both. Prefer the exact ID that shows up on
+  the phone.
+- **Banks, brokers, crypto and payment providers** are never auto-submitted.
+  Add the `id` to the `FINANCE` set in `services.js` or set `"noAuto": true`.
+- **Add a test** in `companion/test/extract.test.js` that resolves a sample
+  message from the new service to its domain.
+
+Do not know the sender ID or mail domain? Open a
+[new service request](../../issues/new?template=new_service.yml) instead.
+
+Personal or private services that should not be upstreamed go into
+`companion/services.local.json` (same format, git-ignored, loaded first).
+
+## Coding conventions
+
+**JavaScript**
+
+- CommonJS (`require` / `module.exports`) and `'use strict';` in every file.
+- Node built-ins with the `node:` prefix (`require('node:fs')`).
+- No new runtime dependencies without a good reason. Each one runs with
+  access to your mail.
+- Cross-platform paths: `path.join()`, `os.homedir()`.
+- Never use `child_process` with `shell: true` on untrusted input.
+- The extension has no build step and no dependencies. Keep it that way.
+
+**Security-sensitive invariants.** Do not weaken these without discussion in
+an issue first:
+
+- Codes are never written to disk or logged in full.
+- Auto-fill + submit only when the code's origin matches the top-level page.
+- Unauthenticated mail senders, spam folder and TAN/payment context never
+  auto-submit.
+- The extension token is accepted only from loopback with a
+  `chrome-extension://` origin.
+
+**Kotlin:** official Kotlin style, 4-space indentation.
+
+## Commits and pull requests
+
+Use [Conventional Commits](https://www.conventionalcommits.org/):
+
+```text
+feat(services): add Example
+fix(extract): ignore parcel tracking numbers
+docs: explain Tailscale setup
+refactor(extension): split field detection
+```
+
+- One logical change per pull request. Fill in the PR template.
+- Update `CHANGELOG.md` under *Unreleased* for user-visible changes.
+- Screenshots for UI changes are very welcome.
+
+### Never commit secrets
+
+No tokens, app passwords, MSAL caches, `config.json`, real phone numbers or
+real email addresses, not even in tests. Use placeholders such as
+`user@example.com`, `+49 000 0000000` and `<token>`. Anonymise sample SMS and
+mail text before you paste it into an issue or test. If you committed a
+secret by accident, rotate it first: clear the value in
+`%USERPROFILE%\.code-autofill\config.json` (a fresh token is generated on the
+next start), revoke app passwords at the provider, then tell us.
+
+## Reporting security issues
+
+Please do **not** open a public issue. See [SECURITY.md](SECURITY.md).
+
+## Code of conduct
+
+This project follows the [Code of Conduct](CODE_OF_CONDUCT.md).

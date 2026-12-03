@@ -1,0 +1,28 @@
+{
+  "name": "code-autofill-companion",
+  "version": "1.0.0",
+  "description": "Liest SMS-, Gmail- und Outlook-Codes und liefert sie an Chrome-Erweiterung und Android-App",
+  "main": "src/index.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "setup": "node src/setup.js",
+    "test": "node --test",
+    "autostart": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/autostart.ps1"
+  },
+  "dependencies": {
+    "@azure/msal-node": "^7.2.4",
+    "@azure/msal-node-extensions": "^5.6.4",
+    "html-to-text": "^10.0.1",
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.2",
+    "tldts": "^7.6.4",
+    "ws": "^8.23.1"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}

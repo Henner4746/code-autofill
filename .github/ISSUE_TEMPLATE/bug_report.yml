@@ -1,0 +1,97 @@
+name: Bug report
+description: Something does not work as expected.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Do not paste real codes, tokens, app passwords, phone numbers or email addresses.**
+        Anonymise sample messages (e.g. `user@example.com`, `123456`).
+        Security problems go to [Security Advisories](https://github.com/Henner4746/code-autofill/security/advisories/new), not here.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      multiple: true
+      options:
+        - Companion (Node.js service)
+        - Chrome extension
+        - Android app
+        - Setup / autostart
+        - Documentation
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Code source
+      description: Where did the code come from?
+      multiple: true
+      options:
+        - SMS
+        - Gmail
+        - Outlook.com
+        - Not applicable
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+      placeholder: The code from Example arrived on the phone but was not filled on login.example.com.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open https://login.example.com
+        2. Request a code by SMS
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: message
+    attributes:
+      label: Anonymised message text
+      description: For extraction bugs, the SMS or mail text with the code and personal data replaced by placeholders.
+      render: text
+  - type: input
+    id: url
+    attributes:
+      label: Page domain
+      description: Top-level domain of the login page (no paths with personal data).
+      placeholder: login.example.com
+  - type: textarea
+    id: logs
+    attributes:
+      label: Companion log output
+      description: Relevant lines from the companion console. Remove tokens and email addresses.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Node.js, Chrome and Android versions as applicable.
+      placeholder: Windows 11 24H2, Node 22.12, Chrome 131, Android 15
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I removed all codes, tokens and personal data from this report.
+          required: true

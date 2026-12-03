@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <title>Code Autofill – Einstellungen</title>
+  <style>
+    body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; max-width: 560px; margin: 40px auto; padding: 0 16px; color: #1f1f1f; }
+    h1 { font-size: 22px; margin-bottom: 4px; }
+    p.sub { color: #5f6368; margin-top: 0; }
+    label { display: block; margin: 18px 0 6px; font-weight: 600; }
+    input[type=text], input[type=password], input[type=number] { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #c4c7c5; border-radius: 8px; font: inherit; }
+    .row { display: flex; gap: 8px; align-items: center; margin-top: 18px; }
+    button { padding: 9px 16px; border: 0; border-radius: 8px; background: #0b57d0; color: #fff; font: inherit; cursor: pointer; }
+    #status { margin-top: 16px; padding: 10px 12px; border-radius: 8px; background: #f1f3f4; }
+    code { background: #f1f3f4; padding: 1px 5px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>Code Autofill</h1>
+  <p class="sub">Verbindung zum lokalen Code-Dienst auf diesem PC.</p>
+
+  <label for="token">Erweiterungs-Token</label>
+  <input id="token" type="password" autocomplete="off" placeholder="aus: npm run setup im Ordner companion" />
+
+  <label for="port">Port</label>
+  <input id="port" type="number" min="1024" max="65535" />
+
+  <div class="row">
+    <input id="autoSubmit" type="checkbox" />
+    <span>Auf passender Seite automatisch einfügen <b>und</b> absenden</span>
+  </div>
+
+  <div class="row"><button id="save">Speichern</button></div>
+  <div id="status">…</div>
+
+  <script src="options.js"></script>
+</body>
+</html>

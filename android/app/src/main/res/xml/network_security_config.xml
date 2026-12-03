@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Der Code-Dienst läuft im eigenen Heimnetz bzw. über Tailscale per http. Zugriff nur mit Token. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

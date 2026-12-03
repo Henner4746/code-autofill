@@ -1,0 +1,145 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  companion:
+    name: Companion (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        node: [22, 24]
+    defaults:
+      run:
+        working-directory: companion
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: companion/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate services.json
+        shell: bash
+        run: |
+          node -e '
+            const s = require("./src/services.json");
+            const ids = new Set();
+            for (const x of s) {
+              if (!x.id || !x.name) throw new Error("service without id/name");
+              if (ids.has(x.id)) throw new Error("duplicate id: " + x.id);
+              ids.add(x.id);
+              for (const d of x.domains || []) if (d !== d.toLowerCase() || d.includes("/")) throw new Error(x.id + ": invalid domain " + d);
+            }
+            console.log(s.length + " services OK");
+          '
+
+      - name: Syntax check
+        shell: bash
+        run: find src -name '*.js' -print0 | xargs -0 -n1 node --check
+
+      - name: Test
+        run: npm test
+
+  extension:
+    name: Extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate manifest.json
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const m = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+            if (m.manifest_version !== 3) throw new Error("manifest_version must be 3");
+            for (const k of ["name", "version", "description"]) if (!m[k]) throw new Error("missing " + k);
+            const files = [
+              m.background && m.background.service_worker,
+              m.action && m.action.default_popup,
+              m.options_page,
+              ...Object.values(m.icons || {}),
+              ...(m.content_scripts || []).flatMap((c) => [...(c.js || []), ...(c.css || [])]),
+            ].filter(Boolean);
+            for (const f of files) if (!fs.existsSync(f)) throw new Error("referenced file missing: " + f);
+            console.log("manifest OK: " + m.name + " " + m.version + " (" + files.length + " files)");
+          '
+
+      - name: Syntax check
+        run: |
+          for f in *.js; do
+            echo "node --check $f"
+            node --check "$f"
+          done
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skip notice
+        if: hashFiles('android/settings.gradle.kts') == ''
+        working-directory: .
+        run: echo "android/settings.gradle.kts not found, skipping Android build."
+
+      - uses: actions/setup-java@v4
+        if: hashFiles('android/settings.gradle.kts') != ''
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: hashFiles('android/settings.gradle.kts') != ''
+        with:
+          # Only used when the project has no Gradle wrapper (gradlew).
+          gradle-version: ${{ hashFiles('android/gradlew') == '' && 'current' || '' }}
+
+      - name: Build debug APK
+        if: hashFiles('android/settings.gradle.kts') != ''
+        run: |
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --stacktrace
+          else
+            gradle assembleDebug --stacktrace
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('android/settings.gradle.kts') != ''
+        with:
+          name: code-autofill-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
+          retention-days: 14

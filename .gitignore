@@ -1,0 +1,47 @@
+# --- Node / companion ---------------------------------------------------------
+node_modules/
+npm-debug.log*
+.npm/
+coverage/
+
+# Local service overrides (may contain private services) and runtime config.
+# The real config lives in %USERPROFILE%\.code-autofill\ and must never be committed.
+services.local.json
+.code-autofill/
+.env
+.env.*
+!.env.example
+
+# --- Android ------------------------------------------------------------------
+.gradle/
+**/build/
+android/app/release/
+android/app/debug/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.iml
+.idea/
+*.keystore
+*.jks
+keystore.properties
+
+# APKs/AABs are build outputs. Release APKs are published as GitHub Release
+# assets, not committed to the repository.
+*.apk
+*.aab
+*.ap_
+output-metadata.json
+
+# --- Assets -------------------------------------------------------------------
+# Intermediate renders produced while generating screenshots/diagrams.
+assets/src/renders/
+assets/src/.cache/
+
+# --- Editors / OS -------------------------------------------------------------
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

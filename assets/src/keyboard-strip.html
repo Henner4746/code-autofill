@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;width:1200px;height:800px;overflow:hidden}
+  body{font-family:"Google Sans","Segoe UI",Roboto,-apple-system,Helvetica,Arial,sans-serif;
+    background:radial-gradient(700px 500px at 30% 40%,#dfe7ff,transparent 70%),radial-gradient(700px 600px at 100% 100%,#ece4ff,transparent 70%),#f1f4fa;position:relative;color:#1f1f1f}
+
+  /* phone */
+  .phone{position:absolute;left:110px;top:28px;width:372px;height:744px;border-radius:48px;background:#111;padding:10px;
+         box-shadow:0 30px 70px rgba(30,41,80,.3),inset 0 0 0 2px #2b2b2b}
+  .screen{position:relative;width:100%;height:100%;border-radius:39px;overflow:hidden;background:#fff}
+  .status{height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-size:13px;font-weight:600;color:#1f1f1f}
+  .cam{position:absolute;left:50%;top:10px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#111}
+  .icons{display:flex;gap:5px;align-items:center}
+  .icons i{display:block;width:14px;height:9px;border-radius:2px;background:#1f1f1f}
+
+  .notif{position:absolute;left:10px;right:10px;top:40px;z-index:3;border-radius:22px;background:#eef0f8;padding:12px 14px 10px;
+         box-shadow:0 8px 24px rgba(0,0,0,.18)}
+  .nhead{display:flex;align-items:center;gap:7px;font-size:11.5px;color:#444}
+  .nhead img{width:18px;height:18px}
+  .ntitle{margin-top:6px;font-size:14px;font-weight:600}
+  .ntext{font-size:13.5px;color:#444;margin-top:2px}
+  .ntext b{font-family:"Roboto Mono","Cascadia Mono",Consolas,monospace;color:#1f1f1f;letter-spacing:.06em}
+  .nact{margin-top:8px;display:flex;gap:18px;font-size:13px;font-weight:600;color:#3b5bdb}
+
+  .urlbar{margin-top:124px;margin-left:12px;margin-right:12px;height:40px;border-radius:20px;background:#eef0f4;display:flex;align-items:center;gap:8px;padding:0 14px;font-size:14px;color:#333}
+  .web{padding:18px 26px}
+  .brand{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;color:#3b3b3b}
+  h1{margin:12px 0 6px;font-size:22px;font-weight:600}
+  .desc{font-size:14px;line-height:1.4;color:#444;margin:0 0 14px}
+  .field{height:46px;border:2px solid #3b5bdb;border-radius:10px;display:flex;align-items:center;padding:0 14px;font-size:15px;color:#888}
+  .field .caret{width:2px;height:20px;background:#3b5bdb;margin-right:6px}
+
+  /* keyboard */
+  .kb{position:absolute;left:0;right:0;bottom:0;background:#e9ecf3;padding:6px 6px 24px;border-top:1px solid #dde1ea}
+  .strip{height:46px;display:flex;align-items:center;gap:8px;padding:0 6px}
+  .strip .tool{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#555}
+  .chip{display:flex;align-items:center;gap:8px;height:36px;border-radius:18px;padding:0 14px 0 8px;font-size:14px;color:#1f1f1f;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+  .chip img{width:22px;height:22px}
+  .chip .c{font:600 15px "Roboto Mono","Cascadia Mono",Consolas,monospace;letter-spacing:.08em}
+  .chip .s{font-size:12px;color:#666}
+  .chip.clip{background:#dde4ff}
+  .rows{margin-top:4px;display:flex;flex-direction:column;gap:8px;padding:4px 2px}
+  .row{display:flex;gap:5px;justify-content:center}
+  .k{width:30px;height:39px;border-radius:7px;background:#fff;display:grid;place-items:center;font-size:17px;color:#1f1f1f;box-shadow:0 1px 0 rgba(0,0,0,.12)}
+  .k.m{background:#d3d9e6;width:44px;font-size:13px}
+  .k.sp{width:150px}
+  .k.go{background:#3b5bdb;color:#fff;width:44px}
+  .home{position:absolute;left:50%;bottom:8px;width:110px;height:4px;margin-left:-55px;border-radius:4px;background:#1f1f1f}
+
+  /* right side: zoomed strip */
+  .side{position:absolute;left:560px;top:0;bottom:0;width:580px;display:flex;flex-direction:column;justify-content:center}
+  .eyebrow{font-size:14px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#4338ca}
+  h2{margin:10px 0 14px;font-size:38px;line-height:1.15;letter-spacing:-.015em;font-weight:700}
+  .lead{font-size:18px;line-height:1.5;color:#475569;margin:0 0 30px}
+  .zoom{border-radius:22px;background:#e9ecf3;padding:16px;box-shadow:0 18px 50px rgba(30,41,80,.18);display:flex;gap:12px;align-items:center;transform-origin:left center}
+  .zoom .chip{height:52px;border-radius:26px;padding:0 20px 0 12px;font-size:17px;gap:10px}
+  .zoom .chip img{width:30px;height:30px}
+  .zoom .chip .c{font-size:21px}
+  .zoom .chip .s{font-size:14px}
+  .notes{margin-top:22px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .note{font-size:14.5px;line-height:1.45;color:#334155;background:rgba(255,255,255,.7);border:1px solid #dbe2f0;border-radius:14px;padding:12px 14px}
+  .note b{display:block;color:#1f1f1f;font-size:14.5px;margin-bottom:2px}
+</style></head>
+<body>
+  <div class="phone"><div class="screen">
+    <div class="cam"></div>
+    <div class="status"><span>9:41</span><span class="icons"><i style="width:10px"></i><i></i><i style="width:20px"></i></span></div>
+
+    <div class="notif">
+      <div class="nhead"><img src="../logo.svg" alt="">Code Autofill · jetzt</div>
+      <div class="ntitle"><b>482913</b>&nbsp; · &nbsp;Contoso</div>
+      <div class="ntext">Contoso · Gmail · in Zwischenablage</div>
+      <div class="nact"><span>Kopieren</span></div>
+    </div>
+
+    <div class="urlbar"><svg width="12" height="14" viewBox="0 0 12 14"><rect x="1" y="6" width="10" height="7.5" rx="1.5" fill="#666"/><path d="M3.2 6V4.3a2.8 2.8 0 0 1 5.6 0V6" stroke="#666" stroke-width="1.6" fill="none"/></svg>login.contoso.com</div>
+    <div class="web">
+      <div class="brand"><svg width="22" height="22" viewBox="0 0 24 24"><defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0ea5e9"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="url(#cg)"/><circle cx="12" cy="12" r="4" fill="#fff"/></svg>Contoso</div>
+      <h1>Code eingeben</h1>
+      <p class="desc">Wir haben dir einen Code per E-Mail gesendet.</p>
+      <div class="field"><span class="caret"></span>6-stelliger Code</div>
+    </div>
+
+    <div class="kb">
+      <div class="strip">
+        <div class="chip"><img src="../logo.svg" alt=""><span class="c">482913</span><span class="s">Contoso</span></div>
+        <div class="chip clip"><svg width="18" height="18" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2.5" fill="none" stroke="#3b5bdb" stroke-width="2"/><rect x="9" y="2.5" width="6" height="4" rx="1.2" fill="#3b5bdb"/></svg><span class="c">482913</span></div>
+      </div>
+      <div class="rows">
+        <div class="row"><span class="k">1</span><span class="k">2</span><span class="k">3</span><span class="k">4</span><span class="k">5</span><span class="k">6</span><span class="k">7</span><span class="k">8</span><span class="k">9</span><span class="k">0</span></div>
+        <div class="row"><span class="k">q</span><span class="k">w</span><span class="k">e</span><span class="k">r</span><span class="k">t</span><span class="k">z</span><span class="k">u</span><span class="k">i</span><span class="k">o</span><span class="k">p</span></div>
+        <div class="row"><span class="k">a</span><span class="k">s</span><span class="k">d</span><span class="k">f</span><span class="k">g</span><span class="k">h</span><span class="k">j</span><span class="k">k</span><span class="k">l</span></div>
+        <div class="row"><span class="k m">⇧</span><span class="k">y</span><span class="k">x</span><span class="k">c</span><span class="k">v</span><span class="k">b</span><span class="k">n</span><span class="k">m</span><span class="k m">⌫</span></div>
+        <div class="row"><span class="k m">?123</span><span class="k">,</span><span class="k sp"></span><span class="k">.</span><span class="k go">→</span></div>
+      </div>
+      <div class="home"></div>
+    </div>
+  </div></div>
+
+  <div class="side">
+    <div class="eyebrow">Android</div>
+    <h2>Mail codes, right above<br>your keyboard.</h2>
+    <p class="lead">Codes from Gmail and Outlook reach your phone in seconds. Tap the chip — no app switching, no copy-paste.</p>
+    <div class="zoom">
+      <div class="chip"><img src="../logo.svg" alt=""><span class="c">482913</span><span class="s">Contoso</span></div>
+      <div class="chip clip"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2.5" fill="none" stroke="#3b5bdb" stroke-width="2"/><rect x="9" y="2.5" width="6" height="4" rx="1.2" fill="#3b5bdb"/></svg><span class="c">482913</span></div>
+    </div>
+    <div class="notes">
+      <div class="note"><b>Inline autofill</b>Optional Android Autofill service — the code appears as a keyboard suggestion.</div>
+      <div class="note"><b>Clipboard chip</b>A fresh code is copied, so the keyboard offers it as a paste suggestion.</div>
+    </div>
+  </div>
+</body></html>

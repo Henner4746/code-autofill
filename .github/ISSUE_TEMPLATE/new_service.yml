@@ -1,0 +1,66 @@
+name: New service
+description: Request support for a service whose codes are not matched to its website.
+title: "[Service]: "
+labels: ["service", "good first issue"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Services map SMS senders and mail domains to the websites where a code may be filled.
+        See [Adding a service](https://github.com/Henner4746/code-autofill/blob/main/CONTRIBUTING.md#adding-a-service).
+        **Use placeholders** for codes, names and addresses in samples.
+  - type: input
+    id: name
+    attributes:
+      label: Service name
+      placeholder: Example
+    validations:
+      required: true
+  - type: input
+    id: sms-sender
+    attributes:
+      label: SMS sender ID
+      description: Sender name as shown on the phone (e.g. `Example`, `EXMPL`). Leave empty if the service sends no SMS or only from a number.
+      placeholder: EXMPL
+  - type: input
+    id: mail-domain
+    attributes:
+      label: Mail sender domain
+      description: Domain of the address the verification mail comes from. Only the domain, not the full address.
+      placeholder: mail.example.com
+  - type: textarea
+    id: login-domains
+    attributes:
+      label: Login domains
+      description: Every domain where you enter the code, one per line. Check the address bar on the code entry page.
+      placeholder: |
+        example.com
+        example-login.com
+    validations:
+      required: true
+  - type: dropdown
+    id: finance
+    attributes:
+      label: Is this a bank, broker, crypto exchange or payment provider?
+      description: Codes for these services are never submitted automatically.
+      options:
+        - "No"
+        - "Yes"
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Anonymised sample message
+      description: The SMS or mail text with the code replaced by `123456`. Helps us add a test.
+      render: text
+      placeholder: 123456 is your Example verification code.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I checked `companion/src/services.json` and the service is not listed (or its domains are incomplete).
+          required: true
+        - label: The sample contains no real code or personal data.
+          required: true

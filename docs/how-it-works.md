@@ -1,0 +1,199 @@
+# How it works
+
+> [!TIP]
+> **Kurzfassung (DE):** Alle Quellen (SMS, Gmail, Outlook) laufen durch dieselbe Pipeline: Code finden → Dienst bestimmen → Vertrauen prüfen → 10 Minuten im RAM halten → an Chrome und Handy schicken. Automatisch eingefügt und abgeschickt wird **nur**, wenn der Dienst des Codes zur Domain der Hauptseite im Tab passt, eine Mail per DMARC/DKIM echt ist, sie nicht im Spam lag und es kein Bank-/TAN-Code ist. Alles andere landet als Vorschlag in der Leiste; Codes eines **anderen** Dienstes werden maskiert und brauchen zwei Klicks.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Phone[Android phone]
+    SMS[SMS inbox] --> App[Code Autofill app]
+    App -->|clipboard / autofill| KB[Keyboard suggestion strip]
+  end
+  subgraph PC[Windows PC]
+    direction TB
+    Gmail[(Gmail<br/>IMAP IDLE)] --> C
+    Outlook[(Outlook.com<br/>Graph polling)] --> C
+    C[Companion<br/>Node.js · port 47823]
+    C <-->|WebSocket, loopback only| Ext[Chrome extension]
+  end
+  App -->|POST /api/sms| C
+  C -->|GET /api/wait long-poll| App
+  Ext -->|nudge: code field open| C
+```
+
+There is no server besides the companion on your own PC. It talks to Google (IMAP) and Microsoft (Graph) using your own credentials, and to the extension and phone with per-client tokens.
+
+## The pipeline
+
+Every message, whatever its source, goes through `companion/src/ingest.js`:
+
+| Step | What happens | Code |
+|---|---|---|
+| **1. Receive** | SMS via `POST /api/sms`; Gmail via IMAP IDLE on *All Mail* + *Spam*; Outlook via Graph on *Inbox* + *Junk Email*. | `server.js`, `sources/` |
+| **2. Extract** | Find the code in subject + body. | `extract.js` |
+| **3. Resolve origin** | Map sender → service → login domains. | `services.js` |
+| **4. Verify** | Mail: DMARC/DKIM of the `From:` domain. Spam folder → untrusted. | `mailauth.js` |
+| **5. Classify** | Decide `autoSubmit`: trusted, not a finance service, no payment/TAN wording. | `ingest.js` |
+| **6. Store** | In RAM only, 10-minute lifetime, de-duplicated. | `store.js` |
+| **7. Deliver** | WebSocket push to the extension; long-poll answer to the phone. | `server.js` |
+| **8. Decide on the page** | The extension compares the code's domains with the tab's top-level host. | `extension/content.js` |
+
+**Nudge.** When the extension detects a code field, it tells the companion. Gmail immediately sends an IMAP `NOOP` to flush new mail; Outlook switches from 20-second to 3-second polling for 2 minutes. Nudges are de-duplicated within 2 seconds.
+
+## Code extraction
+
+`extract.js` works without any per-service templates.
+
+### 1. WebOTP format (exact)
+
+If the **last line** of the message is in the [WebOTP / origin-bound](https://wicg.github.io/sms-one-time-codes/) format, it wins outright:
+
+```text
+Your Example code is 482913.
+
+@example.com #482913
+```
+
+Confidence `1.0`, and `example.com` becomes the code's origin domain.
+
+### 2. Candidates
+
+| Kind | Example | Notes |
+|---|---|---|
+| `prefixed` | `G-482913` | Only the digits are filled. Highest priority. |
+| `split` | `482 913`, `482-913` | Joined to `482913` (max 8 digits). |
+| `digits` | `482913` | 4–8 digits. |
+| `alnum` | `X7K2QF` | 5–10 uppercase letters + digits, at least one of each. Needs strong context. |
+
+Overlapping candidates keep the more specific kind. The patterns refuse digits that are part of amounts (`€`, `EUR`, `USD`, `$`, `%`), times (`Uhr`, `h`, `min`), decimals and dates (`12.05.`), or follow `+`, `#`, `€`, `$`.
+
+### 3. Scoring
+
+| Signal | Score |
+|---|---|
+| Length 6 / length 4, 5, 7, 8 / other | +3 / +1.5 / +0.5 |
+| Prefixed (`G-…`) | +3 |
+| Alphanumeric | −1.5 |
+| Looks like a year (current year ±1, or next to a month name/©) | −3 |
+| All same digit (`000000`) | −2 |
+| Alone on its own line | +3 |
+| Distance to a keyword (`code`, `Bestätigungscode`, `verification`, `TAN`, `código`, `код`, … 51 terms in German, English and about 10 other languages): ≤5 / ≤25 / ≤80 / ≤200 chars, or further | +6 / +4.5 / +3 / +1 / −1 |
+| Keyword *after* the code (`482913 is your code`) | distance × 1.5 |
+| Within 30 chars after `order`, `invoice`, `customer`, `tracking`, `IBAN`, `amount`, `phone`, `ticket`, `reference`, … (EN/DE) | −5 |
+| Preceded by `+` (phone number) | −5 |
+
+### 4. Acceptance
+
+- **With a keyword:** best score ≥ 5 (alphanumeric ≥ 6). Confidence = score / 12, capped at 1; ×0.6 if the runner-up is within one point.
+- **Without any keyword:** only if the message is ≤ 220 characters and contains **exactly one** numeric candidate scoring ≥ 3. Confidence 0.5.
+- Otherwise: no code. A missed code is better than a wrong one.
+
+## Origin and matching
+
+`services.js` turns the sender into a **service** and a list of **login domains** — see [the service table](services.md) for all 78 built-in services and the lookup order.
+
+| Source | Origin from | Example |
+|---|---|---|
+| WebOTP line | the `@domain` | `@github.com` → GitHub → `github.com` |
+| SMS | sender name, then service keyword in text | `Microsoft` → `live.com`, `microsoftonline.com`, … |
+| Mail, known service | `From:` domain | `accountprotection.microsoft.com` → Microsoft |
+| Mail, unknown sender | the `From:` domain itself | `security@bank.example` → `bank.example` |
+| Mail from a freemailer / bulk sender | none | `someone@gmail.com` → no domains |
+
+**Page match.** In Chrome, a code matches when the **top-level host of the tab** equals one of its domains or is a subdomain (`login.live.com` ✓ for `live.com`; `live.com.evil.example` ✗). The extension's service worker supplies the top-level host to every frame, so an iframe can't claim to be the page.
+
+## Mail sender verification
+
+Display names and `From:` lines are trivial to forge. `mailauth.js` therefore reads only the **topmost** `Authentication-Results` header — the one your own provider (Gmail or Outlook) added. Lower headers can be injected by the sender and are ignored.
+
+A mail counts as verified if that header shows, for the registrable domain of the `From:` address:
+
+- `dmarc=pass … header.from=<domain>`, or
+- `dkim=pass … header.d=<domain>` (or `header.i=@…<domain>`), or
+- Microsoft's `compauth=pass` together with `dmarc=pass`/`bestguesspass` mentioning the domain.
+
+**One exception:** Outlook.com delivers Microsoft's own security mails internally, often without any `Authentication-Results` header. A mail fetched from Outlook with **no** such header at all, whose sender resolves to the Microsoft service, is treated as verified. External mail always gets the header, so a forgery can't use this path.
+
+## Auto-submit decision table
+
+The companion sets one flag per code, `autoSubmit`:
+
+```text
+trusted     = has login domains
+              AND (source is SMS
+                   OR (not in spam AND sender verified))
+autoSubmit  = trusted AND service is not finance AND text has no payment/TAN wording
+```
+
+The extension then decides per page:
+
+| Source | Sender verified | Service | Page matches code? | Result |
+|---|---|---|:---:|---|
+| SMS / WebOTP | — (sender name) | known, regular | ✅ | **Auto-fill + submit** |
+| Mail (inbox) | ✅ DMARC/DKIM | known, regular | ✅ | **Auto-fill + submit** |
+| Mail (inbox) | ✅ DMARC/DKIM | unknown sender domain | ✅ (that domain) | **Auto-fill + submit** |
+| any | any | **finance** (bank, payment, crypto) | ✅ | Suggest — highlighted |
+| any | any | any, text mentions TAN / payment / transfer | ✅ | Suggest — highlighted |
+| Mail | ❌ not verified | any | ✅ | Suggest — highlighted |
+| Mail (**spam**) | any | any | ✅ | Suggest — highlighted |
+| SMS from a number, no keyword / mail from freemailer | — | **unknown** (no domains) | — | Suggest — plain |
+| any | any | known | ❌ **different site** | ⚠ **Warn** — masked, two clicks |
+
+Additional rules on the page:
+
+- **Freshness.** Only codes younger than **5 minutes** are auto-filled. Older ones (up to 10 minutes) are suggested.
+- **Already filled.** A field that already holds 4+ characters is left alone.
+- **Extension option off.** With *auto-submit* turned off in the extension, the *Auto-fill + submit* rows still fill the field but don't press the button.
+- **Submit heuristic.** After filling, the extension waits 700 ms. If the page navigated or the field disappeared (many sites submit on the last digit), it does nothing. Otherwise it clicks the Microsoft sign-in button if present, else the form's submit button, else a button labelled *Verify / Continue / Weiter / Bestätigen / …* — never one labelled *Resend / Back / Cancel / Help*. Last resort: `form.requestSubmit()` or Enter.
+- **No code field detected,** but a code under 3 minutes old exists: focusing an empty text-like input shows the suggestion bar anyway.
+
+### On the phone
+
+The phone receives **all** fresh codes (mail and SMS) via `/api/wait` and copies the newest to the clipboard for the keyboard. There is no page to match against, so the anti-phishing logic above applies to Chrome only. You are choosing where to paste.
+
+## Security model
+
+| Threat | Mitigation |
+|---|---|
+| Phishing page asks for your Microsoft code | Code is only auto-filled on Microsoft's own domains. Elsewhere it's masked and needs two deliberate clicks. |
+| Fake mail claiming to be from a service | Only the topmost `Authentication-Results` counts; DMARC/DKIM must pass for the exact `From:` domain. |
+| Spoofed SMS sender name | SMS can't be authenticated. A sender name only maps to a fixed list of that service's own domains, so a spoofed SMS can at most fill a code on the *real* service's site. |
+| Code from a spam mail | Suggest only. |
+| Bank / TAN code auto-approving a payment | Finance services and payment/TAN wording are never auto-submitted. |
+| A website talks to the companion | The extension token works only from loopback **and** a `chrome-extension://` origin. Websites can't read `chrome.storage` of the extension. |
+| Another device on the LAN | Needs the phone token. Tokens are compared in constant time. |
+| Forged SMS POSTs from a third-party forwarder | Optional HMAC signature (`X-Signature`) via `smsHmacSecret`. |
+| Codes leaking to disk | Codes live in RAM for 10 minutes and are never written. Logs show the code as `******`. |
+| Stolen config | Gmail app password and Microsoft tokens are encrypted with Windows DPAPI (current user). `config.json` holds the client tokens in plain text — keep your Windows account protected. |
+
+**Not covered:** malware running as your Windows user can read DPAPI secrets and talk to the companion like the extension. Plain-HTTP traffic on your LAN is not encrypted (use Tailscale outside trusted networks).
+
+## Configuration reference
+
+`%USERPROFILE%\.code-autofill\config.json` (override the folder with the `CODE_AUTOFILL_HOME` environment variable). Created on first start; missing tokens are generated automatically (24 random bytes, base64url).
+
+```json
+{
+  "port": 47823,
+  "host": "0.0.0.0",
+  "tokens": { "extension": "<EXTENSION_TOKEN>", "phone": "<PHONE_TOKEN>" },
+  "gmail": { "enabled": true, "user": "you@gmail.com" },
+  "outlook": { "enabled": true, "clientId": "00000000-0000-0000-0000-000000000000", "pollSeconds": 20 },
+  "burst": { "seconds": 120, "intervalSeconds": 3 },
+  "smsHmacSecret": "<optional-shared-secret>"
+}
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `port` | `47823` | HTTP + WebSocket port. Change it in the extension options too. |
+| `host` | `0.0.0.0` | `127.0.0.1` = this PC only (no phone). |
+| `tokens.extension` / `tokens.phone` | generated | Per-client bearer tokens. Delete one to regenerate on next start. |
+| `gmail.*` | disabled | Set by `npm run setup -- gmail`. |
+| `outlook.*` | disabled | Set by `npm run setup -- outlook`. |
+| `burst.*` | 120 s / 3 s | Fast polling after a nudge (Outlook). |
+| `smsHmacSecret` | unset | If set, every `POST /api/sms` must carry a valid `X-Signature`. See [API](api.md#hmac-signature). |
+
+Secrets live next to it, DPAPI-encrypted: `secrets.bin` (Gmail app password), `msal-cache.bin` (Microsoft tokens). With `npm run autostart`, the log goes to `companion.log` in the same folder.
