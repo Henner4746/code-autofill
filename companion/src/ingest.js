@@ -37,7 +37,8 @@ function ingest(store, msg, log = console) {
     trusted = trusted && !msg.spam && (internalMs || senderVerified(msg.authResults, fromDomain));
   }
   // TAN / Zahlungsfreigaben nie automatisch bestätigen – nur anbieten
-  const paymentContext = /\b(m?tan|pushtan|überweisung|ueberweisung|zahlungsfreigabe|transaktion|transaction|payment|zahlung|auftrag)\b/i.test(fullText);
+  // Wortgrenzen per Lookaround statt \b: \b behandelt Umlaute ("Überweisung") nicht als Buchstaben
+  const paymentContext = /(?<![\p{L}\p{N}])(m?tan|pushtan|überweisung|ueberweisung|zahlungsfreigabe|transaktion|transaction|payment|zahlung|auftrag)(?![\p{L}\p{N}])/iu.test(fullText);
   const autoSubmit = trusted && !(origin.service && origin.service.noAuto) && !paymentContext;
 
   const item = store.add({

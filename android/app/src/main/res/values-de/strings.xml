@@ -15,12 +15,12 @@
     <string name="save_connect">Speichern &amp; verbinden</string>
     <string name="saved">Gespeichert</string>
     <string name="pair_invalid">Kopplungsdaten ungültig</string>
-    <string name="paired">Mit dem PC gekoppelt ✓</string>
+    <string name="paired">Mit dem PC gekoppelt</string>
 
-    <string name="status_unpaired">⚪ Noch nicht mit dem PC gekoppelt</string>
-    <string name="status_error">🔴 %1$s</string>
-    <string name="status_connected">🟢 Verbunden mit %1$s</string>
-    <string name="status_connecting">🟡 Verbinde mit %1$s …</string>
+    <string name="status_unpaired">Noch nicht mit dem PC gekoppelt</string>
+    <string name="status_error">%1$s</string>
+    <string name="status_connected">Verbunden mit %1$s</string>
+    <string name="status_connecting">Verbinde mit %1$s …</string>
 
     <string name="check_sms">SMS empfangen</string>
     <string name="check_notifications">Benachrichtigungen</string>
@@ -29,6 +29,7 @@
     <string name="allow">Erlauben</string>
     <string name="configure">Einstellen</string>
     <string name="enable">Aktivieren</string>
+    <string name="done">Erledigt</string>
     <string name="restricted_hint">Falls ausgegraut: App-Info › ⋮ › Eingeschränkte Einstellungen zulassen</string>
 
     <string name="ch_codes_name">Neue Codes</string>
@@ -43,6 +44,31 @@
     <string name="sync_offline">Kein Netz – wartet</string>
     <string name="sync_connected">Verbunden · %1$s</string>
     <string name="sync_unreachable">PC nicht erreichbar – neuer Versuch …</string>
+
+    <string name="section_accounts">Konten</string>
+    <string name="accounts_hint">Einmal anmelden. Code Autofill liest neue Mails nur lesend und nur auf diesem Gerät.</string>
+    <string name="signin_with">Mit %1$s anmelden</string>
+    <string name="signed_in_as">%1$s: %2$s</string>
+    <string name="signed_in">angemeldet</string>
+    <string name="sign_out">Abmelden</string>
+    <string name="not_configured">Die Anmeldung bei %1$s ist in dieser Version noch nicht eingerichtet.</string>
+    <string name="signin_ok">Bei %1$s angemeldet</string>
+    <string name="signin_failed">Anmeldung bei %1$s fehlgeschlagen: %2$s</string>
+    <string name="signin_cancelled">abgebrochen</string>
+    <string name="google_unverified_hint">Google zeigt eventuell „Google hat diese App nicht überprüft“. Dann auf „Erweitert“ und „Weiter zu Code Autofill“ tippen.</string>
+    <string name="section_advanced">Erweitert</string>
+    <string name="advanced_show">Erweiterte Einstellungen anzeigen</string>
+    <string name="advanced_hide">Erweiterte Einstellungen ausblenden</string>
+    <string name="pc_hint">Optional: Verbindung zum Code-Autofill-Dienst am PC, damit SMS-Codes auch im Chrome am PC ankommen.</string>
+    <string name="client_id_google">Eigene Google-Client-ID (optional)</string>
+    <string name="client_id_microsoft">Eigene Microsoft-Client-ID (optional)</string>
+
+    <string name="sync_mail_ready">Mails werden überwacht: %1$s</string>
+    <string name="sync_mail_error">Mails gerade nicht erreichbar</string>
+    <string name="sync_pc_prefix">PC: %1$s</string>
+    <string name="sync_idle">Bereit</string>
+    <string name="reauth_title">Bei %1$s neu anmelden</string>
+    <string name="reauth_text">Die Anmeldung ist abgelaufen. Antippen, um dich neu anzumelden.</string>
 
     <string name="err_token">Token falsch</string>
     <string name="err_denied">Zugriff verweigert</string>

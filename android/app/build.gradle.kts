@@ -21,8 +21,10 @@ android {
         minSdk = 30 // Android 11: Inline-Vorschläge in der Tastaturleiste
         // Bewusst nicht 37: Ab targetSdk 37 hält Android 17 normale Code-SMS drei Stunden zurück.
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+        // AppAuth fängt die Rückkehr aus dem Browser über dieses Schema ab (Google und Microsoft)
+        manifestPlaceholders["appAuthRedirectScheme"] = "click.henrik.codeautofill"
     }
 
     signingConfigs {
@@ -59,4 +61,8 @@ android {
 
 dependencies {
     implementation(libs.androidx.autofill)
+    // Anmeldung bei Google/Microsoft über den Browser (OAuth 2.0 + PKCE), ohne Google-Play-Dienste
+    implementation(libs.appauth)
+    implementation(libs.androidx.browser)
+    testImplementation(libs.junit)
 }

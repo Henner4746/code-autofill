@@ -60,3 +60,12 @@ test('origin: Freemailer gibt keine Domain', () => {
   const o = resolveOrigin({ source: 'gmail', from: 'irgendwer@gmail.com' });
   assert.deepEqual(o.domains, []);
 });
+
+test('ingest: Überweisung (Umlaut am Wortanfang) verhindert automatisches Absenden', () => {
+  const { CodeStore } = require('../src/store');
+  const { ingest } = require('../src/ingest');
+  const store = new CodeStore();
+  const item = ingest(store, { source: 'sms', from: 'Microsoft', text: 'Überweisung freigeben mit Code 482913' }, { info() {} });
+  assert.equal(item.code, '482913');
+  assert.equal(item.autoSubmit, false);
+});

@@ -281,7 +281,7 @@
       code.textContent = foreign ? '•'.repeat(Math.max(0, c.code.length - 2)) + c.code.slice(-2) : c.code;
       const meta = document.createElement('span');
       meta.className = 'meta';
-      meta.textContent = foreign ? `⚠ ${c.serviceName || 'Code'} – diese Seite ist nicht ${c.serviceName || c.domains[0]}` : label(c);
+      meta.textContent = foreign ? `Achtung: ${c.serviceName || 'Code'}-Code, diese Seite ist nicht ${c.serviceName || c.domains[0]}` : label(c);
       chip.title = foreign ? 'Achtung: Der Code gehört zu einem anderen Dienst. Zweimal klicken zum Einfügen.' : 'Code einfügen';
       chip.append(code, meta);
       chip.addEventListener('mousedown', (e) => e.preventDefault()); // Fokus im Feld lassen
@@ -391,8 +391,8 @@
     markUsed(match);
     if (autoSubmit) {
       submitAfterFill(currentTarget.kind === 'single' ? anchor : currentTarget.els[currentTarget.els.length - 1]);
-      toast(`✓ Code von ${match.serviceName || match.from} eingefügt und bestätigt`);
-    } else toast(`✓ Code von ${match.serviceName || match.from} eingefügt`);
+      toast(`Code von ${match.serviceName || match.from} eingefügt und bestätigt`);
+    } else toast(`Code von ${match.serviceName || match.from} eingefügt`);
     return true;
   }
 

@@ -2,17 +2,22 @@
   "manifest_version": 3,
   "name": "Code Autofill",
   "version": "1.0.0",
-  "description": "Fügt SMS- und Mail-Codes (2FA/Bestätigungscodes) automatisch auf der passenden Webseite ein.",
+  "description": "Fügt Einmal-Codes aus Gmail, Outlook und SMS automatisch auf der passenden Webseite ein.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAl9Vq+sNvJISSz7Qz4yQg9OfI6jK33SQFSz3qoxbx1hXt/8bZC3/w1ZRzKsNhL0SSDRSltHREeJgl7nyXYSPIdHfCAc8cZI86N9XeGwah8wUTs32iFZkWgimHMQCZUc3rPFo8ii0A8sy0RzD2t6HH7/MbxquBCnDdlarUDD8E+AmlkogvXqRJahrtZL8eeSJv4fBAWfMymmduHFuO8aBX3wfqMVQdZQrVuPCWM7fwCtBirklF1XF3YO+ko0mPvvTVQ6X7r/Juse7l853ygZF8LXKL4KM9ooAyoPmQhKxeYLq5ut21XrtlSRNOdsGvrrUBNyvOjbaCvNSVH7fGxT/GpQIDAQAB",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
     "alarms",
     "notifications",
-    "tabs"
+    "tabs",
+    "identity"
   ],
   "host_permissions": [
     "http://127.0.0.1/*",
-    "http://localhost/*"
+    "http://localhost/*",
+    "https://gmail.googleapis.com/*",
+    "https://graph.microsoft.com/*",
+    "https://login.microsoftonline.com/*"
   ],
   "background": {
     "service_worker": "background.js"

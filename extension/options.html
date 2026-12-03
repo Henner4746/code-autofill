@@ -4,31 +4,68 @@
   <meta charset="utf-8" />
   <title>Code Autofill – Einstellungen</title>
   <style>
-    body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; max-width: 560px; margin: 40px auto; padding: 0 16px; color: #1f1f1f; }
-    h1 { font-size: 22px; margin-bottom: 4px; }
-    p.sub { color: #5f6368; margin-top: 0; }
-    label { display: block; margin: 18px 0 6px; font-weight: 600; }
+    :root { --ink: #1f1f1f; --muted: #5f6368; --line: #dadce0; --accent: #0b57d0; --ok: #1e7e34; --bad: #b00020; }
+    body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; max-width: 640px; margin: 40px auto; padding: 0 20px; color: var(--ink); }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    h2 { font-size: 16px; margin: 32px 0 4px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+    p.sub, .hint { color: var(--muted); margin-top: 0; font-size: 14px; }
+    .account { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .account .name { font-weight: 600; }
+    .account .state { font-size: 14px; color: var(--muted); }
+    .account .state.on { color: var(--ok); }
+    .account .state.err { color: var(--bad); }
+    label { display: block; margin: 16px 0 6px; font-weight: 600; font-size: 14px; }
     input[type=text], input[type=password], input[type=number] { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #c4c7c5; border-radius: 8px; font: inherit; }
-    .row { display: flex; gap: 8px; align-items: center; margin-top: 18px; }
-    button { padding: 9px 16px; border: 0; border-radius: 8px; background: #0b57d0; color: #fff; font: inherit; cursor: pointer; }
-    #status { margin-top: 16px; padding: 10px 12px; border-radius: 8px; background: #f1f3f4; }
-    code { background: #f1f3f4; padding: 1px 5px; border-radius: 4px; }
+    .row { display: flex; gap: 10px; align-items: center; margin-top: 16px; }
+    button { padding: 8px 16px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; cursor: pointer; white-space: nowrap; }
+    button.secondary { background: #e8eaed; color: var(--ink); }
+    button:disabled { background: #e8eaed; color: #9aa0a6; cursor: default; }
+    #status { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: #f1f3f4; font-size: 14px; }
+    details { margin-top: 8px; }
+    summary { cursor: pointer; font-weight: 600; }
+    code { background: #f1f3f4; padding: 1px 5px; border-radius: 4px; font-size: 13px; word-break: break-all; }
   </style>
 </head>
 <body>
   <h1>Code Autofill</h1>
-  <p class="sub">Verbindung zum lokalen Code-Dienst auf diesem PC.</p>
+  <p class="sub">Einmal-Codes aus deinen Postfächern werden auf der passenden Webseite automatisch eingefügt.</p>
 
-  <label for="token">Erweiterungs-Token</label>
-  <input id="token" type="password" autocomplete="off" placeholder="aus: npm run setup im Ordner companion" />
+  <h2>Konten</h2>
+  <p class="hint">Die Erweiterung liest neue Mails nur, wenn eine Seite ein Code-Feld zeigt, und nur in deinem Browser. Nichts wird an einen Server gesendet.</p>
 
-  <label for="port">Port</label>
-  <input id="port" type="number" min="1024" max="65535" />
+  <div class="account" id="acc-google">
+    <div><div class="name">Gmail</div><div class="state" data-state>…</div></div>
+    <div><button data-signin>Mit Google anmelden</button><button class="secondary" data-signout hidden>Abmelden</button></div>
+  </div>
+  <div class="account" id="acc-microsoft">
+    <div><div class="name">Outlook.com / Hotmail</div><div class="state" data-state>…</div></div>
+    <div><button data-signin>Mit Microsoft anmelden</button><button class="secondary" data-signout hidden>Abmelden</button></div>
+  </div>
 
+  <h2>Verhalten</h2>
   <div class="row">
     <input id="autoSubmit" type="checkbox" />
-    <span>Auf passender Seite automatisch einfügen <b>und</b> absenden</span>
+    <label for="autoSubmit" style="margin:0;font-weight:400">Auf passender Seite automatisch einfügen und absenden</label>
   </div>
+
+  <h2>Erweitert</h2>
+  <details>
+    <summary>Code-Dienst auf dem PC (optional, für SMS-Codes vom Handy)</summary>
+    <p class="hint">Nur nötig, wenn SMS-Codes vom Android-Handy auch hier in Chrome ankommen sollen. Token aus <code>npm run setup -- tokens</code> im Ordner <code>companion</code>.</p>
+    <label for="token">Erweiterungs-Token</label>
+    <input id="token" type="password" autocomplete="off" />
+    <label for="port">Port</label>
+    <input id="port" type="number" min="1024" max="65535" />
+  </details>
+  <details>
+    <summary>Eigene OAuth-Client-IDs</summary>
+    <p class="hint">Leer lassen, um die eingebauten IDs zu verwenden. Eigene IDs sind z. B. für ein persönliches Google-Projekt gedacht. Weiterleitungs-URL für die Registrierung:</p>
+    <p><code id="redirect">…</code></p>
+    <label for="cidGoogle">Google (Web-Client)</label>
+    <input id="cidGoogle" type="text" autocomplete="off" spellcheck="false" />
+    <label for="cidMicrosoft">Microsoft (Anwendungs-ID)</label>
+    <input id="cidMicrosoft" type="text" autocomplete="off" spellcheck="false" />
+  </details>
 
   <div class="row"><button id="save">Speichern</button></div>
   <div id="status">…</div>

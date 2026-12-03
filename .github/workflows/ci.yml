@@ -99,6 +99,14 @@ jobs:
             node --check "$f"
           done
 
+      - name: Shared files in sync with companion
+        run: node scripts/sync-shared.js --check
+
+      - name: Unit tests
+        run: |
+          for f in lib/*.js scripts/*.js; do node --check "$f"; done
+          node --test
+
   android:
     name: Android
     runs-on: ubuntu-latest

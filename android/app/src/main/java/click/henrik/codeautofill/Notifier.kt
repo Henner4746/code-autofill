@@ -40,6 +40,22 @@ object Notifier {
         ctx.getSystemService(NotificationManager::class.java).notify(SYNC_ID, syncNotification(ctx, text))
     }
 
+    /** Anmeldung bei Google/Microsoft abgelaufen oder widerrufen: einmal antippen, neu anmelden. */
+    fun showReauth(ctx: Context, p: Provider) {
+        channels(ctx)
+        val open = PendingIntent.getActivity(
+            ctx, 2000 + p.ordinal, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = Notification.Builder(ctx, CH_CODES)
+            .setSmallIcon(R.drawable.ic_stat_code)
+            .setContentTitle(ctx.getString(R.string.reauth_title, p.label))
+            .setContentText(ctx.getString(R.string.reauth_text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        ctx.getSystemService(NotificationManager::class.java).notify(2000 + p.ordinal, n)
+    }
+
     fun showCode(ctx: Context, c: Code) {
         channels(ctx)
         val nid = 1000 + (c.id.hashCode() and 0xffff)

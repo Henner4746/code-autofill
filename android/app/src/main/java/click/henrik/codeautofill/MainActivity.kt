@@ -29,6 +29,8 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var codesBox: LinearLayout
     private lateinit var checks: LinearLayout
+    private lateinit var accountsBox: LinearLayout
+    private lateinit var advanced: LinearLayout
     private lateinit var urlField: EditText
     private lateinit var tokenField: EditText
     private val onCodes: () -> Unit = { runOnUiThread { renderCodes() } }
@@ -40,7 +42,24 @@ class MainActivity : Activity() {
         Notifier.channels(this)
         buildUi()
         handlePairing(intent)
-        if (prefs.configured) SyncService.start(this)
+        if (SyncService.shouldRun(this)) SyncService.start(this)
+    }
+
+    @Deprecated("Activity-Ergebnis der Browser-Anmeldung (AppAuth)")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        Accounts.handleResult(this, requestCode, data) { p, error ->
+            runOnUiThread {
+                if (error == null) {
+                    toast(getString(R.string.signin_ok, p.label))
+                    SyncService.burst(this)
+                } else {
+                    toast(getString(R.string.signin_failed, p.label, error))
+                }
+                render()
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -51,6 +70,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         CodeRepo.listen(onCodes)
+        // App geöffnet: wahrscheinlich wird gleich ein Code gebraucht -> kurz schneller abfragen
+        SyncService.burst(this)
         render()
     }
 
@@ -103,8 +124,10 @@ class MainActivity : Activity() {
         root.addView(text(getString(R.string.app_name), 26f, bold = true))
         root.addView(text(getString(R.string.tagline), 14f))
 
-        status = text("", 14f)
-        root.addView(status)
+        root.addView(text(getString(R.string.section_accounts), 18f, bold = true))
+        root.addView(text(getString(R.string.accounts_hint), 13f))
+        accountsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(accountsBox)
 
         root.addView(text(getString(R.string.section_codes), 18f, bold = true))
         codesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -121,8 +144,24 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, v -> prefs.clipboard = v }
         })
 
-        root.addView(text(getString(R.string.section_connection), 18f, bold = true))
-        root.addView(text(getString(R.string.connection_hint), 13f))
+        advanced = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        val toggle = button(getString(R.string.advanced_show)) {}
+        toggle.setOnClickListener {
+            val show = advanced.visibility != View.VISIBLE
+            advanced.visibility = if (show) View.VISIBLE else View.GONE
+            toggle.text = getString(if (show) R.string.advanced_hide else R.string.advanced_show)
+        }
+        root.addView(toggle)
+        root.addView(advanced)
+
+        advanced.addView(text(getString(R.string.section_connection), 18f, bold = true))
+        advanced.addView(text(getString(R.string.pc_hint), 13f))
+        status = text("", 14f)
+        advanced.addView(status)
+        advanced.addView(text(getString(R.string.connection_hint), 13f))
         urlField = EditText(this).apply {
             hint = "http://192.168.178.x:47823"
             inputType = InputType.TYPE_TEXT_VARIATION_URI
@@ -134,9 +173,9 @@ class MainActivity : Activity() {
             setText(prefs.token)
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         }
-        root.addView(urlField)
-        root.addView(tokenField)
-        root.addView(button(getString(R.string.save_connect)) {
+        advanced.addView(urlField)
+        advanced.addView(tokenField)
+        advanced.addView(button(getString(R.string.save_connect)) {
             prefs.url = urlField.text.toString()
             prefs.token = tokenField.text.toString()
             if (prefs.configured) SyncService.start(this)
@@ -144,11 +183,68 @@ class MainActivity : Activity() {
             render()
         })
 
+        // Eigene OAuth-Client-IDs (z. B. persönliches Google-Projekt ohne Warnhinweis)
+        advanced.addView(text(getString(R.string.section_accounts), 18f, bold = true))
+        for (p in Provider.entries) {
+            val field = EditText(this).apply {
+                hint = getString(if (p == Provider.GOOGLE) R.string.client_id_google else R.string.client_id_microsoft)
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                setText(prefs.clientIdOverride(p))
+                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            }
+            advanced.addView(field)
+            field.setOnFocusChangeListener { _, has ->
+                if (!has) {
+                    prefs.setClientIdOverride(p, field.text.toString())
+                    renderAccounts()
+                }
+            }
+        }
+
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
+    private fun renderAccounts() {
+        accountsBox.removeAllViews()
+        for (p in Provider.entries) {
+            val signedIn = Accounts.isSignedIn(this, p)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val label = if (signedIn) {
+                getString(R.string.signed_in_as, p.label, Accounts.email(this, p) ?: getString(R.string.signed_in))
+            } else {
+                p.label
+            }
+            row.addView(text(label, 15f).apply { if (signedIn) setTextColor(0xFF2E7D32.toInt()) }, LinearLayout.LayoutParams(0, -2, 1f))
+            if (signedIn) {
+                row.addView(button(getString(R.string.sign_out)) {
+                    Accounts.signOut(this, p)
+                    renderAccounts()
+                })
+            } else {
+                row.addView(button(getString(R.string.signin_with, p.label)) {
+                    if (!Accounts.isConfigured(this, p)) toast(getString(R.string.not_configured, p.label))
+                    else Accounts.signIn(this, p)
+                })
+            }
+            accountsBox.addView(row)
+            if (p == Provider.GOOGLE && !signedIn) accountsBox.addView(text(getString(R.string.google_unverified_hint), 12f).apply { alpha = 0.7f })
+        }
+    }
+
     private fun render() {
+        renderAccounts()
         val last = prefs.lastSync
+        status.setTextColor(
+            when {
+                !prefs.configured -> 0xFF757575.toInt()
+                prefs.lastError.isNotEmpty() -> 0xFFC62828.toInt()
+                last > 0 && System.currentTimeMillis() - last < 90_000 -> 0xFF2E7D32.toInt()
+                else -> 0xFFB26A00.toInt()
+            },
+        )
         status.text = when {
             !prefs.configured -> getString(R.string.status_unpaired)
             prefs.lastError.isNotEmpty() -> getString(R.string.status_error, prefs.lastError)
@@ -172,8 +268,9 @@ class MainActivity : Activity() {
             checks.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(text((if (ok) "✅ " else "⬜ ") + label, 14f), LinearLayout.LayoutParams(0, -2, 1f))
-                if (!ok) addView(button(action, onClick))
+                addView(text(label, 14f), LinearLayout.LayoutParams(0, -2, 1f))
+                if (ok) addView(text(getString(R.string.done), 13f).apply { setTextColor(0xFF2E7D32.toInt()) })
+                else addView(button(action, onClick))
             })
         }
         row(smsOk, getString(R.string.check_sms), getString(R.string.allow)) {

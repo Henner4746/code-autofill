@@ -7,24 +7,31 @@ import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import java.util.Date
 import kotlin.concurrent.thread
 
 /**
- * Wartet per Long-Polling auf neue Codes vom PC (Gmail, Outlook, SMS).
- * Kein Push-Dienst von Google nötig – alles bleibt im eigenen Netz.
+ * Holt Codes im Hintergrund:
+ *  - direkt aus Gmail / Outlook (nach Anmeldung in der App) – alle 15 s bei eingeschaltetem Bildschirm,
+ *    alle 3 s für 3 Minuten, sobald ein Code-Feld oder die App geöffnet wird ("Burst");
+ *  - optional vom eigenen PC (Long-Polling), falls die App mit dem PC-Dienst gekoppelt ist.
+ * Kein Server eines Dritten: Mails werden direkt bei Google/Microsoft gelesen und nur auf dem Gerät ausgewertet.
  */
 class SyncService : Service() {
     @Volatile private var running = false
-    @Volatile private var current = ""
-    @Volatile private var connected = false
-    private var worker: Thread? = null
+    @Volatile private var mailStatus = ""
+    @Volatile private var pcStatus = ""
+    @Volatile private var shown = ""
+    private val workers = mutableListOf<Thread>()
+    private val seen = LinkedHashSet<String>()
+    private val reauthNotified = mutableSetOf<Provider>()
+    private val fmt by lazy { android.text.format.DateFormat.getTimeFormat(this) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Bei erneutem Start den aktuellen Stand anzeigen, nicht wieder "Verbinde …"
-        val n = Notifier.syncNotification(this, current.ifEmpty { getString(R.string.sync_connecting) })
+        val n = Notifier.syncNotification(this, shown.ifEmpty { getString(R.string.sync_connecting) })
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(Notifier.SYNC_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -32,36 +39,107 @@ class SyncService : Service() {
         }
         if (!running) {
             running = true
-            worker = thread(name = "code-sync") { loop() }
+            workers += thread(name = "mail-sync") { mailLoop() }
+            workers += thread(name = "pc-sync") { pcLoop() }
         }
         return START_STICKY
     }
 
-    private fun loop() {
+    // ------------------------------------------------------------------ Mail (Gmail / Outlook)
+
+    private fun mailLoop() {
+        val prefs = Prefs(this)
+        val pm = getSystemService(PowerManager::class.java)
+        while (running) {
+            val accounts = Provider.entries.filter { Accounts.isSignedIn(this, it) }
+            if (accounts.isEmpty()) {
+                setMail("")
+                sleep(5_000)
+                continue
+            }
+            val fast = System.currentTimeMillis() < burstUntil
+            if (!online() || (!pm.isInteractive && !fast)) {
+                sleep(10_000)
+                continue
+            }
+            var found = false
+            val ok = mutableListOf<String>()
+            for (p in accounts) {
+                try {
+                    found = pollProvider(p, prefs) || found
+                    ok += p.label
+                    reauthNotified.remove(p)
+                } catch (e: Accounts.ReauthRequired) {
+                    if (reauthNotified.add(p)) Notifier.showReauth(this, p)
+                } catch (e: HttpError) {
+                    if (e.status == 429) sleep(30_000)
+                } catch (e: Exception) {
+                    // Netzfehler: beim nächsten Durchlauf erneut versuchen
+                }
+            }
+            setMail(if (ok.isEmpty()) getString(R.string.sync_mail_error) else getString(R.string.sync_mail_ready, ok.joinToString(", ")))
+            if (found) burstUntil = 0 // Code gefunden: schnelles Abfragen beenden
+            sleep(if (System.currentTimeMillis() < burstUntil) 3_000 else 15_000)
+        }
+    }
+
+    /** @return true, wenn ein neuer Code gefunden wurde */
+    private fun pollProvider(p: Provider, prefs: Prefs): Boolean {
+        val now = System.currentTimeMillis()
+        val since = maxOf(prefs.mailCursor(p), now - 10 * 60_000) - 60_000 // 1 Min. Überlappung
+        val token = Accounts.accessToken(this, p)
+        val messages = when (p) {
+            Provider.GOOGLE -> GmailClient.newMessageIds(token, since)
+                .filter { !seen.contains("${p.id}:$it") }
+                .map { GmailClient.message(token, it) }
+            Provider.MICROSOFT -> GraphClient.newMessages(token, since).filter { !seen.contains("${p.id}:${it.id}") }
+        }
+        var found = false
+        for (m in messages) {
+            remember("${p.id}:${m.id}")
+            if (now - m.receivedAt > 10 * 60_000) continue
+            val r = Extract.find(m.subject + "\n" + m.text) ?: continue
+            val source = if (p == Provider.GOOGLE) "gmail" else "outlook"
+            CodeRepo.add(
+                this,
+                Code("$source-${m.id}", r.code, source, m.fromName.ifEmpty { null }, m.from, m.receivedAt, m.receivedAt + 10 * 60_000),
+            )
+            found = true
+        }
+        prefs.setMailCursor(p, now)
+        return found
+    }
+
+    private fun remember(key: String) {
+        seen += key
+        if (seen.size > 500) seen.remove(seen.first())
+    }
+
+    // ------------------------------------------------------------------ PC (optional)
+
+    private fun pcLoop() {
         val prefs = Prefs(this)
         var since = System.currentTimeMillis() - 5 * 60_000
         var backoff = 2_000L
-        var lastText = ""
-        val fmt = android.text.format.DateFormat.getTimeFormat(this)
+        var connected = false
         while (running) {
             if (!prefs.configured) {
-                status(getString(R.string.sync_unpaired), lastText).also { lastText = it }
-                Thread.sleep(10_000)
+                setPc("")
+                sleep(10_000)
                 continue
             }
             if (!online()) {
-                status(getString(R.string.sync_offline), lastText).also { lastText = it }
-                Thread.sleep(15_000)
+                setPc(getString(R.string.sync_offline))
+                sleep(15_000)
                 continue
             }
             try {
                 if (!connected) {
-                    // Erst kurz prüfen, ob der PC erreichbar ist – dann sofort "Verbunden" anzeigen
                     Api(this).recent()
                     connected = true
                     prefs.lastSync = System.currentTimeMillis()
                     prefs.lastError = ""
-                    lastText = status(getString(R.string.sync_connected, fmt.format(Date())), lastText)
+                    setPc(getString(R.string.sync_connected, fmt.format(Date())))
                 }
                 val (codes, now) = Api(this).waitCodes(since)
                 for (c in codes) CodeRepo.add(this, c)
@@ -69,37 +147,69 @@ class SyncService : Service() {
                 prefs.lastSync = System.currentTimeMillis()
                 prefs.lastError = ""
                 backoff = 2_000L
-                lastText = status(getString(R.string.sync_connected, fmt.format(Date())), lastText)
+                setPc(getString(R.string.sync_connected, fmt.format(Date())))
             } catch (e: Exception) {
-                prefs.lastError = e.message ?: e.javaClass.simpleName
                 connected = false
-                lastText = status(getString(R.string.sync_unreachable), lastText)
-                Thread.sleep(backoff)
+                prefs.lastError = e.message ?: e.javaClass.simpleName
+                setPc(getString(R.string.sync_unreachable))
+                sleep(backoff)
                 backoff = minOf(backoff * 2, 60_000L)
             }
         }
     }
 
-    private fun status(text: String, last: String): String {
-        current = text
-        if (text != last) Notifier.updateSync(this, text)
-        return text
+    // ------------------------------------------------------------------ Status
+
+    private fun setMail(s: String) {
+        mailStatus = s
+        render()
     }
 
-    private fun online(): Boolean {
-        val cm = getSystemService(ConnectivityManager::class.java)
-        return cm.activeNetwork != null
+    private fun setPc(s: String) {
+        pcStatus = s
+        render()
+    }
+
+    @Synchronized
+    private fun render() {
+        val text = listOf(mailStatus, pcStatus.takeIf { it.isNotEmpty() }?.let { getString(R.string.sync_pc_prefix, it) })
+            .filter { !it.isNullOrEmpty() }
+            .joinToString(" · ")
+            .ifEmpty { getString(R.string.sync_idle) }
+        if (text != shown) {
+            shown = text
+            Notifier.updateSync(this, text)
+        }
+    }
+
+    private fun online(): Boolean = getSystemService(ConnectivityManager::class.java).activeNetwork != null
+
+    private fun sleep(ms: Long) {
+        try {
+            Thread.sleep(ms)
+        } catch (_: InterruptedException) {
+        }
     }
 
     override fun onDestroy() {
         running = false
-        worker?.interrupt()
+        workers.forEach { it.interrupt() }
         super.onDestroy()
     }
 
     companion object {
+        @Volatile var burstUntil = 0L
+
         fun start(ctx: Context) {
             ctx.startForegroundService(Intent(ctx, SyncService::class.java))
         }
+
+        /** Code wird gleich gebraucht (App oder Code-Feld geöffnet): 3 Minuten lang alle 3 s abfragen. */
+        fun burst(ctx: Context) {
+            burstUntil = System.currentTimeMillis() + 3 * 60_000
+            if (shouldRun(ctx)) runCatching { start(ctx) }
+        }
+
+        fun shouldRun(ctx: Context) = Accounts.anySignedIn(ctx) || Prefs(ctx).configured
     }
 }
