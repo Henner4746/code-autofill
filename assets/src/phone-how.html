@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- Store screenshot 4: how it works (phone + companion on the PC + Chrome). Render: node assets/src/render-store.js phone4 -->
+<script src="phone-i18n.js"></script>
+<link rel="stylesheet" href="phone.css">
+<style>
+  .mono{font-family:"Cascadia Mono","Roboto Mono",Consolas,monospace}
+  .dia{position:absolute;left:0;right:0;top:430px;height:600px}
+  svg.wires{position:absolute;inset:0;overflow:visible}
+  .lbl{position:absolute;font-size:21px;font-weight:600;color:#9fb3d9;white-space:nowrap}
+
+  .src{position:absolute;top:0;display:flex;align-items:center;gap:12px;padding:12px 22px 12px 14px;border-radius:18px;background:#141c31;border:1.5px solid #2c3a60;font-size:24px;font-weight:600;color:#e2e8f0}
+  .src .d{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;font-size:21px;font-weight:800;color:#fff}
+
+  /* mini phone */
+  .mp{position:absolute;left:62px;top:150px;width:226px;height:400px;border-radius:38px;background:#0c0c0e;padding:8px;box-shadow:0 30px 60px rgba(0,0,0,.5),0 0 0 1.5px #2c3142}
+  .mp .s{position:relative;width:100%;height:100%;border-radius:31px;background:#f6f3fa;overflow:hidden;font-family:Roboto,"Segoe UI",sans-serif;color:#1d1b20}
+  .bub{margin:44px 12px 0;padding:12px 14px;border-radius:18px 18px 18px 5px;background:#e7e0ec;font-size:14.5px;line-height:1.35}
+  .bub .f{font-size:11.5px;font-weight:700;color:#5f5a6b;letter-spacing:.06em;text-transform:uppercase;margin-bottom:3px}
+  .bub b{letter-spacing:.06em}
+  .mkb{position:absolute;left:0;right:0;bottom:0;background:#ecebf3;padding:10px 8px 26px}
+  .mkb .chip{margin:0 auto;width:max-content;height:38px;border-radius:19px;background:#fff;display:flex;align-items:center;gap:8px;padding:0 15px 0 10px;font:600 17px Roboto,sans-serif;letter-spacing:.05em;box-shadow:0 0 0 2.5px #8ab4f8}
+  .mkb .chip img{width:22px;height:22px}
+  .mkb .keys{margin-top:10px;display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+  .mkb .keys i{height:26px;border-radius:5px;background:#fff}
+
+  /* PC companion */
+  .pc{position:absolute;left:390px;top:190px;width:300px}
+  .mon{height:206px;border-radius:20px;background:#141c31;border:2px solid #3b4a75;box-shadow:0 0 0 10px rgba(79,70,229,.14),0 30px 60px rgba(0,0,0,.45);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+  .mon .t{font-size:30px;font-weight:700;color:#fff}
+  .mon .s2{font-size:19px;color:#8ea3c7}
+  .mon .chk{display:flex;gap:8px;margin-top:4px}
+  .mon .chk span{font-size:15px;font-weight:600;color:#86efac;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35);padding:4px 10px;border-radius:999px}
+  .stand{width:90px;height:34px;margin:0 auto;background:linear-gradient(#2a3553,#1a2238)}
+  .base{width:170px;height:12px;margin:0 auto;border-radius:6px;background:#2a3553}
+
+  /* Chrome window */
+  .br{position:absolute;left:776px;top:170px;width:262px;height:290px;border-radius:18px;background:#f8fafc;box-shadow:0 30px 70px rgba(0,0,0,.5);overflow:hidden;color:#1f2937}
+  .br .bar{height:40px;background:#e2e8f0;display:flex;align-items:center;gap:6px;padding:0 12px}
+  .br .bar i{width:11px;height:11px;border-radius:50%;background:#cbd5e1}
+  .br .url{margin-left:6px;flex:1;height:24px;border-radius:12px;background:#fff;font-size:12.5px;color:#475569;display:flex;align-items:center;padding-left:10px;white-space:nowrap;overflow:hidden}
+  .br .pg{padding:22px 20px}
+  .br .lg{font-weight:700;font-size:17px;color:#334155;display:flex;align-items:center;gap:8px}
+  .br h3{margin:16px 0 14px;font-size:21px;font-weight:650}
+  .br .fld{height:46px;border-bottom:2.5px solid #2563eb;font-size:25px;font-weight:600;letter-spacing:.16em;display:flex;align-items:center;padding-left:4px}
+  .br .ok{margin-top:14px;display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:10px;background:#1f1f1f;color:#fff;font-size:14px;white-space:nowrap}
+  .br .ok b{color:#4ade80}
+
+  /* steps */
+  .steps{position:absolute;left:62px;right:62px;top:1060px;display:flex;flex-direction:column;gap:30px}
+  .st{display:flex;gap:28px;align-items:flex-start;padding:34px 34px;border-radius:26px;background:rgba(255,255,255,.045);border:1.5px solid rgba(255,255,255,.1)}
+  .num{flex:none;width:62px;height:62px;border-radius:50%;display:grid;place-items:center;font-size:30px;font-weight:800;color:#fff;background:linear-gradient(135deg,#3b82f6,#4338ca);box-shadow:0 8px 24px rgba(59,130,246,.35)}
+  .st h4{margin:2px 0 6px;font-size:35px;font-weight:700;color:#fff;letter-spacing:-.01em}
+  .st p{margin:0;font-size:26px;line-height:1.38;color:#b8c4d6}
+  .pills{position:absolute;left:40px;right:40px;bottom:104px;display:flex;justify-content:center;gap:14px;flex-wrap:wrap}
+  .pill{font-size:23px;font-weight:600;padding:12px 22px;border-radius:999px;background:rgba(255,255,255,.06);border:1.5px solid rgba(255,255,255,.14);color:#d6dfeb;display:flex;align-items:center;gap:10px}
+  .pill i{width:10px;height:10px;border-radius:50%;background:#4ade80;display:block}
+</style></head>
+<body>
+<div class="grid"></div>
+<div class="head">
+  <div class="eyebrow"><img src="../logo.svg" alt=""><span class="en">How it works</span><span class="de">So funktioniert’s</span></div>
+  <h1 class="en">Your own PC does the work.<br><em>No cloud.</em></h1>
+  <h1 class="de">Dein eigener PC erledigt das.<br><em>Ohne Cloud.</em></h1>
+  <p class="sub en">Needs the free, open-source companion for Windows.</p>
+  <p class="sub de">Braucht den kostenlosen Begleitdienst für Windows.</p>
+</div>
+
+<div class="dia">
+  <svg class="wires" width="1080" height="600">
+    <defs>
+      <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7d93d6"/></marker>
+    </defs>
+    <!-- mail sources -> PC -->
+    <path d="M430 62 C440 120 470 140 500 182" stroke="#7d93d6" stroke-width="3" fill="none" stroke-dasharray="8 8" marker-end="url(#a)"/>
+    <path d="M650 62 C640 120 610 140 580 182" stroke="#7d93d6" stroke-width="3" fill="none" stroke-dasharray="8 8" marker-end="url(#a)"/>
+    <!-- phone -> PC (SMS) -->
+    <path d="M292 268 C330 262 350 262 384 266" stroke="#7d93d6" stroke-width="3" fill="none" stroke-dasharray="8 8" marker-end="url(#a)"/>
+    <!-- PC -> phone (codes) -->
+    <path d="M384 352 C350 360 330 362 296 366" stroke="#7d93d6" stroke-width="3" fill="none" stroke-dasharray="8 8" marker-end="url(#a)"/>
+    <!-- PC -> Chrome -->
+    <path d="M696 300 C722 300 742 300 770 300" stroke="#7d93d6" stroke-width="3" fill="none" stroke-dasharray="8 8" marker-end="url(#a)"/>
+  </svg>
+
+  <div class="src" style="left:300px"><span class="d" style="background:#ea4335">G</span>Gmail</div>
+  <div class="src" style="left:600px"><span class="d" style="background:#0a64ad">O</span>Outlook</div>
+
+  <div class="lbl" style="left:302px;top:228px">SMS</div>
+  <div class="lbl" style="left:300px;top:374px">Codes</div>
+
+  <div class="mp"><div class="s">
+    <div class="bub"><div class="f">Contoso</div><span class="en">Your Contoso code is</span><span class="de">Dein Contoso-Code lautet</span> <b class="mono">482913</b></div>
+    <div class="mkb">
+      <div class="chip"><img src="../logo.svg" alt="">482913</div>
+      <div class="keys"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+  </div></div>
+
+  <div class="pc">
+    <div class="mon">
+      <div class="t"><span class="en">Companion</span><span class="de">Begleitdienst</span></div>
+      <div class="s2 mono"><span class="en">your PC · port 47823</span><span class="de">dein PC · Port 47823</span></div>
+      <div class="chk"><span>DMARC ✓</span><span><span class="en">Domain ✓</span><span class="de">Domain ✓</span></span></div>
+    </div>
+    <div class="stand"></div><div class="base"></div>
+  </div>
+
+  <div class="br">
+    <div class="bar"><i></i><i></i><i></i><div class="url">login.contoso.com</div></div>
+    <div class="pg">
+      <div class="lg"><svg width="20" height="20" viewBox="0 0 24 24"><defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0ea5e9"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><path d="M12 2 L21 7 V17 L12 22 L3 17 V7 Z" fill="url(#cg)"/><circle cx="12" cy="12" r="4" fill="#fff"/></svg>Contoso</div>
+      <h3 class="en">Enter code</h3><h3 class="de">Code eingeben</h3>
+      <div class="fld mono">482913</div>
+      <div class="ok"><b>✓</b><span class="en">Filled &amp; submitted</span><span class="de">Eingefüllt &amp; gesendet</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="steps">
+  <div class="st"><div class="num">1</div><div>
+    <h4 class="en">A code arrives</h4><h4 class="de">Ein Code kommt an</h4>
+    <p class="en">By SMS on your phone, or by mail in Gmail or Outlook.</p>
+    <p class="de">Per SMS aufs Handy oder per Mail in Gmail oder Outlook.</p>
+  </div></div>
+  <div class="st"><div class="num">2</div><div>
+    <h4 class="en">Your PC checks it</h4><h4 class="de">Dein PC prüft ihn</h4>
+    <p class="en">The companion finds the code and checks the sender and the website. Nothing leaves your network.</p>
+    <p class="de">Der Begleitdienst findet den Code und prüft Absender und Website. Nichts verlässt dein Netz.</p>
+  </div></div>
+  <div class="st"><div class="num">3</div><div>
+    <h4 class="en">Ready where you log in</h4><h4 class="de">Bereit, wo du dich anmeldest</h4>
+    <p class="en">Filled in Chrome on your PC, or one tap above the phone keyboard.</p>
+    <p class="de">Am PC in Chrome eingefüllt oder mit einem Tipp über der Handy-Tastatur.</p>
+  </div></div>
+</div>
+
+<div class="pills">
+  <span class="pill"><i></i><span class="en">No cloud</span><span class="de">Keine Cloud</span></span>
+  <span class="pill"><i></i><span class="en">No trackers</span><span class="de">Keine Tracker</span></span>
+  <span class="pill"><i></i><span class="en">Anti-phishing</span><span class="de">Anti-Phishing</span></span>
+  <span class="pill"><i></i>Open Source · MIT</span>
+</div>
+</body></html>

@@ -34,10 +34,10 @@ class SmsReceiver : BroadcastReceiver() {
         if (prefs.configured) {
             repeat(3) { attempt ->
                 try {
-                    Api(prefs).postSms(from, text, ts)?.let { CodeRepo.add(ctx, it) }
+                    Api(ctx).postSms(from, text, ts)?.let { CodeRepo.add(ctx, it) }
                     return
                 } catch (e: Exception) {
-                    prefs.lastError = "SMS-Weiterleitung: ${e.message}"
+                    prefs.lastError = ctx.getString(R.string.err_sms_forward, e.message ?: "")
                     Thread.sleep(1500L * (attempt + 1))
                 }
             }

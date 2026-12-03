@@ -22,9 +22,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var prefs: Prefs
@@ -34,7 +32,7 @@ class MainActivity : Activity() {
     private lateinit var urlField: EditText
     private lateinit var tokenField: EditText
     private val onCodes: () -> Unit = { runOnUiThread { renderCodes() } }
-    private val fmt = SimpleDateFormat("HH:mm:ss", Locale.GERMANY)
+    private val fmt by lazy { android.text.format.DateFormat.getTimeFormat(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,7 +66,7 @@ class MainActivity : Activity() {
         val url = uri.getQueryParameter("url").orEmpty()
         val token = uri.getQueryParameter("token").orEmpty()
         if (!url.startsWith("http") || token.length < 16) {
-            toast("Kopplungsdaten ungültig")
+            toast(getString(R.string.pair_invalid))
             return
         }
         prefs.url = url
@@ -76,7 +74,7 @@ class MainActivity : Activity() {
         urlField.setText(prefs.url)
         tokenField.setText(prefs.token)
         SyncService.start(this)
-        toast("Mit dem PC gekoppelt ✓")
+        toast(getString(R.string.paired))
         render()
     }
 
@@ -97,53 +95,52 @@ class MainActivity : Activity() {
         setOnClickListener { onClick() }
     }
 
-    @SuppressLint("SetTextI18n")
     private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(24), dp(20), dp(24))
         }
-        root.addView(text("Code Autofill", 26f, bold = true))
-        root.addView(text("Codes aus SMS, Gmail und Outlook – in der Leiste über der Tastatur und automatisch im Chrome am PC.", 14f))
+        root.addView(text(getString(R.string.app_name), 26f, bold = true))
+        root.addView(text(getString(R.string.tagline), 14f))
 
         status = text("", 14f)
         root.addView(status)
 
-        root.addView(text("Neue Codes", 18f, bold = true))
+        root.addView(text(getString(R.string.section_codes), 18f, bold = true))
         codesBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(codesBox)
 
-        root.addView(text("Einrichtung", 18f, bold = true))
+        root.addView(text(getString(R.string.section_setup), 18f, bold = true))
         checks = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(checks)
 
         root.addView(Switch(this).apply {
-            text = "Neue Codes in die Zwischenablage legen (Gboard zeigt sie dann über der Tastatur)"
+            text = getString(R.string.clipboard_switch)
             isChecked = prefs.clipboard
             setPadding(0, dp(10), 0, dp(10))
             setOnCheckedChangeListener { _, v -> prefs.clipboard = v }
         })
 
-        root.addView(text("Verbindung zum PC", 18f, bold = true))
-        root.addView(text("Am PC: npm run setup -- phone (koppelt automatisch per USB) – oder hier eintragen:", 13f))
+        root.addView(text(getString(R.string.section_connection), 18f, bold = true))
+        root.addView(text(getString(R.string.connection_hint), 13f))
         urlField = EditText(this).apply {
             hint = "http://192.168.178.x:47823"
             inputType = InputType.TYPE_TEXT_VARIATION_URI
             setText(prefs.url)
         }
         tokenField = EditText(this).apply {
-            hint = "Handy-Token"
+            hint = getString(R.string.token_hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(prefs.token)
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         }
         root.addView(urlField)
         root.addView(tokenField)
-        root.addView(button("Speichern & verbinden") {
+        root.addView(button(getString(R.string.save_connect)) {
             prefs.url = urlField.text.toString()
             prefs.token = tokenField.text.toString()
             if (prefs.configured) SyncService.start(this)
-            toast("Gespeichert")
+            toast(getString(R.string.saved))
             render()
         })
 
@@ -153,10 +150,10 @@ class MainActivity : Activity() {
     private fun render() {
         val last = prefs.lastSync
         status.text = when {
-            !prefs.configured -> "⚪ Noch nicht mit dem PC gekoppelt"
-            prefs.lastError.isNotEmpty() -> "🔴 ${prefs.lastError}"
-            last > 0 && System.currentTimeMillis() - last < 90_000 -> "🟢 Verbunden mit ${prefs.url}"
-            else -> "🟡 Verbinde mit ${prefs.url} …"
+            !prefs.configured -> getString(R.string.status_unpaired)
+            prefs.lastError.isNotEmpty() -> getString(R.string.status_error, prefs.lastError)
+            last > 0 && System.currentTimeMillis() - last < 90_000 -> getString(R.string.status_connected, prefs.url)
+            else -> getString(R.string.status_connecting, prefs.url)
         }
         renderChecks()
         renderCodes()
@@ -179,22 +176,22 @@ class MainActivity : Activity() {
                 if (!ok) addView(button(action, onClick))
             })
         }
-        row(smsOk, "SMS empfangen", "Erlauben") {
+        row(smsOk, getString(R.string.check_sms), getString(R.string.allow)) {
             requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), 1)
             // Android 13+: Bei per APK installierten Apps ist SMS evtl. "eingeschränkt" -> App-Info öffnen
             if (shouldShowRequestPermissionRationale(Manifest.permission.RECEIVE_SMS).not()) {
-                toast("Falls ausgegraut: App-Info > ⋮ > Eingeschränkte Einstellungen zulassen")
+                toast(getString(R.string.restricted_hint))
             }
         }
-        row(notifOk, "Benachrichtigungen", "Erlauben") {
+        row(notifOk, getString(R.string.check_notifications), getString(R.string.allow)) {
             if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
         }
-        row(batteryOk, "Im Hintergrund aktiv bleiben", "Einstellen") {
+        row(batteryOk, getString(R.string.check_background), getString(R.string.configure)) {
             @SuppressLint("BatteryLife")
             val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
             startActivity(i)
         }
-        row(autofillOk, "Vorschläge direkt in der Tastaturleiste (optional, ersetzt anderen Autofill-Dienst)", "Aktivieren") {
+        row(autofillOk, getString(R.string.check_autofill), getString(R.string.enable)) {
             startActivity(Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:$packageName")))
         }
     }
@@ -203,7 +200,7 @@ class MainActivity : Activity() {
         codesBox.removeAllViews()
         val list = CodeRepo.recent()
         if (list.isEmpty()) {
-            codesBox.addView(text("Keine Codes der letzten 10 Minuten.", 14f))
+            codesBox.addView(text(getString(R.string.no_codes), 14f))
             return
         }
         for (c in list) {
@@ -219,7 +216,7 @@ class MainActivity : Activity() {
                     typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
                 })
                 addView(TextView(this@MainActivity).apply {
-                    text = "${c.label} · ${fmt.format(Date(c.receivedAt))} · antippen zum Kopieren"
+                    text = getString(R.string.code_meta, c.label, fmt.format(Date(c.receivedAt)))
                     textSize = 13f
                     alpha = 0.7f
                 })

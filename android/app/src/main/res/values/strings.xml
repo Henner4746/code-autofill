@@ -1,4 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Code Autofill</string>
+    <string name="app_name" translatable="false">Code Autofill</string>
+    <string name="tagline">Codes from SMS, Gmail and Outlook – in the strip above your keyboard and filled in automatically in Chrome on your PC.</string>
+
+    <string name="section_codes">New codes</string>
+    <string name="section_setup">Setup</string>
+    <string name="section_connection">Connection to your PC</string>
+    <string name="no_codes">No codes in the last 10 minutes.</string>
+    <string name="code_meta">%1$s · %2$s · tap to copy</string>
+    <string name="copied">Code %1$s copied</string>
+
+    <string name="clipboard_switch">Put new codes on the clipboard (Gboard then shows them above the keyboard)</string>
+    <string name="connection_hint">On your PC: npm run setup -- phone (pairs automatically over USB) – or enter the details here:</string>
+    <string name="token_hint">Phone token</string>
+    <string name="save_connect">Save &amp; connect</string>
+    <string name="saved">Saved</string>
+    <string name="pair_invalid">Pairing data invalid</string>
+    <string name="paired">Paired with your PC ✓</string>
+
+    <string name="status_unpaired">⚪ Not paired with your PC yet</string>
+    <string name="status_error">🔴 %1$s</string>
+    <string name="status_connected">🟢 Connected to %1$s</string>
+    <string name="status_connecting">🟡 Connecting to %1$s …</string>
+
+    <string name="check_sms">Receive SMS</string>
+    <string name="check_notifications">Notifications</string>
+    <string name="check_background">Stay active in the background</string>
+    <string name="check_autofill">Suggestions right in the keyboard strip (optional, replaces another autofill service)</string>
+    <string name="allow">Allow</string>
+    <string name="configure">Set up</string>
+    <string name="enable">Enable</string>
+    <string name="restricted_hint">If greyed out: App info › ⋮ › Allow restricted settings</string>
+
+    <string name="ch_codes_name">New codes</string>
+    <string name="ch_codes_desc">Shows new codes from SMS, Gmail and Outlook</string>
+    <string name="ch_sync_name">Connection to your PC</string>
+    <string name="ch_sync_desc">Persistent notification while the app waits for codes from your PC</string>
+    <string name="notif_copy">Copy</string>
+    <string name="notif_in_clipboard"> · on clipboard</string>
+
+    <string name="sync_connecting">Connecting to your PC …</string>
+    <string name="sync_unpaired">Not paired – open the app</string>
+    <string name="sync_offline">No network – waiting</string>
+    <string name="sync_connected">Connected · %1$s</string>
+    <string name="sync_unreachable">PC not reachable – retrying …</string>
+
+    <string name="err_token">Wrong token</string>
+    <string name="err_denied">Access denied</string>
+    <string name="err_http">Error %1$d</string>
+    <string name="err_sms_forward">SMS forwarding: %1$s</string>
 </resources>

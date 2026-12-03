@@ -54,7 +54,7 @@ class CodeAutofillService : AutofillService() {
                 val content = InlineSuggestionUi.newContentBuilder(attribution)
                     .setTitle(c.code)
                     .setSubtitle(c.service ?: c.label)
-                    .setStartIcon(Icon.createWithResource(this, R.drawable.ic_launcher))
+                    .setStartIcon(Icon.createWithResource(this, R.mipmap.ic_launcher))
                     .build()
                 InlinePresentation(content.slice, spec, false)
             }

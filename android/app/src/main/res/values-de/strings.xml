@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tagline">Codes aus SMS, Gmail und Outlook – in der Leiste über der Tastatur und automatisch im Chrome am PC.</string>
+
+    <string name="section_codes">Neue Codes</string>
+    <string name="section_setup">Einrichtung</string>
+    <string name="section_connection">Verbindung zum PC</string>
+    <string name="no_codes">Keine Codes der letzten 10 Minuten.</string>
+    <string name="code_meta">%1$s · %2$s · antippen zum Kopieren</string>
+    <string name="copied">Code %1$s kopiert</string>
+
+    <string name="clipboard_switch">Neue Codes in die Zwischenablage legen (Gboard zeigt sie dann über der Tastatur)</string>
+    <string name="connection_hint">Am PC: npm run setup -- phone (koppelt automatisch per USB) – oder hier eintragen:</string>
+    <string name="token_hint">Handy-Token</string>
+    <string name="save_connect">Speichern &amp; verbinden</string>
+    <string name="saved">Gespeichert</string>
+    <string name="pair_invalid">Kopplungsdaten ungültig</string>
+    <string name="paired">Mit dem PC gekoppelt ✓</string>
+
+    <string name="status_unpaired">⚪ Noch nicht mit dem PC gekoppelt</string>
+    <string name="status_error">🔴 %1$s</string>
+    <string name="status_connected">🟢 Verbunden mit %1$s</string>
+    <string name="status_connecting">🟡 Verbinde mit %1$s …</string>
+
+    <string name="check_sms">SMS empfangen</string>
+    <string name="check_notifications">Benachrichtigungen</string>
+    <string name="check_background">Im Hintergrund aktiv bleiben</string>
+    <string name="check_autofill">Vorschläge direkt in der Tastaturleiste (optional, ersetzt anderen Autofill-Dienst)</string>
+    <string name="allow">Erlauben</string>
+    <string name="configure">Einstellen</string>
+    <string name="enable">Aktivieren</string>
+    <string name="restricted_hint">Falls ausgegraut: App-Info › ⋮ › Eingeschränkte Einstellungen zulassen</string>
+
+    <string name="ch_codes_name">Neue Codes</string>
+    <string name="ch_codes_desc">Zeigt neue Codes aus SMS, Gmail und Outlook</string>
+    <string name="ch_sync_name">Verbindung zum PC</string>
+    <string name="ch_sync_desc">Dauerhafte Benachrichtigung, solange die App auf Codes vom PC wartet</string>
+    <string name="notif_copy">Kopieren</string>
+    <string name="notif_in_clipboard"> · in Zwischenablage</string>
+
+    <string name="sync_connecting">Verbinde mit dem PC …</string>
+    <string name="sync_unpaired">Nicht gekoppelt – App öffnen</string>
+    <string name="sync_offline">Kein Netz – wartet</string>
+    <string name="sync_connected">Verbunden · %1$s</string>
+    <string name="sync_unreachable">PC nicht erreichbar – neuer Versuch …</string>
+
+    <string name="err_token">Token falsch</string>
+    <string name="err_denied">Zugriff verweigert</string>
+    <string name="err_http">Fehler %1$d</string>
+    <string name="err_sms_forward">SMS-Weiterleitung: %1$s</string>
+</resources>

@@ -18,7 +18,16 @@
 
   .chips .chip{box-shadow:0 0 0 2.5px rgba(59,130,246,.0)}
   .chip.hi{box-shadow:0 0 0 3px #8ab4f8,0 4px 14px rgba(11,87,208,.25)}
-  .tap{position:absolute;width:46px;height:46px;border-radius:50%;background:rgba(11,87,208,.18);border:2px solid rgba(11,87,208,.45);left:84px;top:2px;pointer-events:none}
+  /* magnified callout of the suggestion strip */
+  .lens{position:absolute;left:120px;right:120px;top:1200px;z-index:5;border-radius:40px;background:#ecebf3;padding:26px 30px;
+    display:flex;gap:18px;justify-content:center;align-items:center;
+    box-shadow:0 30px 70px rgba(5,10,30,.55),0 0 0 4px rgba(138,180,248,.9)}
+  .lens::after{content:"";position:absolute;left:50%;bottom:-22px;margin-left:-22px;border:22px solid transparent;border-bottom:0;border-top-color:#ecebf3}
+  .lens .chip{height:84px;border-radius:42px;padding:0 34px 0 24px;gap:16px;font-family:Roboto,"Segoe UI",Arial,sans-serif}
+  .lens .chip img,.lens .chip svg{width:46px;height:46px}
+  .lens .chip .c{font-size:38px;letter-spacing:.05em}
+  .lens .chip .s{font-size:27px}
+  .lens .chip.hi{box-shadow:0 0 0 5px #8ab4f8,0 6px 18px rgba(11,87,208,.25)}
   .row.d11 .k{width:31.6px}
   .row.d11{gap:4.4px}
   .kb .strip{position:relative}
@@ -31,6 +40,11 @@
   <h1 class="de">Dein Code direkt<br>über der <em>Tastatur</em></h1>
   <p class="sub en">From SMS, Gmail or Outlook. One tap fills it in.</p>
   <p class="sub de">Aus SMS, Gmail oder Outlook. Ein Tipp fügt ihn ein.</p>
+</div>
+
+<div class="lens">
+  <div class="chip hi"><img src="../logo.svg" alt=""><span class="c">482913</span><span class="s">Contoso</span></div>
+  <div class="chip"><svg viewBox="0 0 24 24"><rect x="4.5" y="4" width="15" height="17.5" rx="2.5" fill="none" stroke="#3a3b46" stroke-width="2"/><rect x="8.5" y="2.2" width="7" height="4" rx="1.3" fill="#3a3b46"/><path d="M9 14.5c1.6 2 4.4 2.6 6 1.2" fill="none" stroke="#3a3b46" stroke-width="1.8" stroke-linecap="round"/></svg><span class="c">482913</span></div>
 </div>
 
 <div class="phone"><div class="screen">

@@ -243,7 +243,8 @@ No. Banks, payment services and crypto exchanges are marked never-auto, and any 
 - [x] Origin binding, DMARC/DKIM checks, finance and TAN protection
 - [x] DPAPI-encrypted secrets and autostart on Windows
 - [ ] Android app release (APK on GitHub Releases)
-- [ ] English interface for the setup wizard, extension and app (i18n)
+- [x] Android app in English and German
+- [ ] English interface for the setup wizard and the Chrome extension (i18n)
 - [ ] QR-code pairing instead of `adb` / manual entry
 - [ ] Generic IMAP providers (GMX, WEB.DE, Yahoo, Proton Bridge, …)
 - [ ] Microsoft 365 work/school accounts

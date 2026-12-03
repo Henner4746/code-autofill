@@ -33,7 +33,7 @@ GOOD TO KNOW
 • On Android 13+ and 15+, sideloaded apps may need "Allow restricted settings" in the app info before the SMS permission can be granted.
 • Codes sent over RCS chat are not delivered to apps as SMS. Turn off RCS chats in Google Messages if codes are missing.
 • Android allows only one Autofill service. If you use a password manager's autofill, skip that step; clipboard suggestions still work.
-• The app interface is currently in German.
+• The app is available in English and German; the PC setup wizard and the Chrome extension are currently German only.
 
 SETUP
 Install the companion on your PC, then run "npm run setup -- phone" to pair. Step-by-step guide:

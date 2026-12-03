@@ -71,7 +71,7 @@ object CodeRepo {
     fun copy(ctx: Context, code: String, silent: Boolean = false) {
         val cm = ctx.getSystemService(ClipboardManager::class.java) ?: return
         cm.setPrimaryClip(ClipData.newPlainText("Code", code))
-        if (!silent) android.widget.Toast.makeText(ctx, "Code $code kopiert", android.widget.Toast.LENGTH_SHORT).show()
+        if (!silent) android.widget.Toast.makeText(ctx, ctx.getString(R.string.copied, code), android.widget.Toast.LENGTH_SHORT).show()
     }
 
     fun listen(l: () -> Unit) = synchronized(this) { listeners.add(l) }

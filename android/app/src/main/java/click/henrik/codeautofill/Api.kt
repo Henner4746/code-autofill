@@ -1,11 +1,13 @@
 package click.henrik.codeautofill
 
+import android.content.Context
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 /** Verbindung zum Code-Dienst auf dem PC (companion). */
-class Api(private val prefs: Prefs) {
+class Api(private val ctx: Context) {
+    private val prefs = Prefs(ctx)
 
     private fun open(path: String, readTimeoutMs: Int): HttpURLConnection {
         val c = URL(prefs.url + path).openConnection() as HttpURLConnection
@@ -21,7 +23,7 @@ class Api(private val prefs: Prefs) {
         val stream = if (code in 200..299) inputStream else errorStream
         val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
         if (code !in 200..299) throw IllegalStateException(
-            when (code) { 401 -> "Token falsch"; 403 -> "Zugriff verweigert"; else -> "Fehler $code" }
+            when (code) { 401 -> ctx.getString(R.string.err_token); 403 -> ctx.getString(R.string.err_denied); else -> ctx.getString(R.string.err_http, code) }
         )
         return text
     }

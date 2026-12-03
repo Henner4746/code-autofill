@@ -7,9 +7,7 @@ import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.os.Build
 import android.os.IBinder
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
@@ -18,14 +16,15 @@ import kotlin.concurrent.thread
  */
 class SyncService : Service() {
     @Volatile private var running = false
-    @Volatile private var current = "Verbinde mit dem PC …"
+    @Volatile private var current = ""
+    @Volatile private var connected = false
     private var worker: Thread? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Bei erneutem Start den aktuellen Stand anzeigen, nicht wieder "Verbinde …"
-        val n = Notifier.syncNotification(this, current)
+        val n = Notifier.syncNotification(this, current.ifEmpty { getString(R.string.sync_connecting) })
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(Notifier.SYNC_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -43,36 +42,38 @@ class SyncService : Service() {
         var since = System.currentTimeMillis() - 5 * 60_000
         var backoff = 2_000L
         var lastText = ""
-        val fmt = SimpleDateFormat("HH:mm", Locale.GERMANY)
+        val fmt = android.text.format.DateFormat.getTimeFormat(this)
         while (running) {
             if (!prefs.configured) {
-                status("Nicht gekoppelt – App öffnen", lastText).also { lastText = it }
+                status(getString(R.string.sync_unpaired), lastText).also { lastText = it }
                 Thread.sleep(10_000)
                 continue
             }
             if (!online()) {
-                status("Kein Netz – wartet", lastText).also { lastText = it }
+                status(getString(R.string.sync_offline), lastText).also { lastText = it }
                 Thread.sleep(15_000)
                 continue
             }
             try {
-                if (lastText.isEmpty() || !lastText.startsWith("Verbunden")) {
+                if (!connected) {
                     // Erst kurz prüfen, ob der PC erreichbar ist – dann sofort "Verbunden" anzeigen
-                    Api(prefs).recent()
+                    Api(this).recent()
+                    connected = true
                     prefs.lastSync = System.currentTimeMillis()
                     prefs.lastError = ""
-                    lastText = status("Verbunden · ${fmt.format(Date())}", lastText)
+                    lastText = status(getString(R.string.sync_connected, fmt.format(Date())), lastText)
                 }
-                val (codes, now) = Api(prefs).waitCodes(since)
+                val (codes, now) = Api(this).waitCodes(since)
                 for (c in codes) CodeRepo.add(this, c)
                 since = maxOf(since, codes.maxOfOrNull { it.receivedAt } ?: since, now - 60_000)
                 prefs.lastSync = System.currentTimeMillis()
                 prefs.lastError = ""
                 backoff = 2_000L
-                lastText = status("Verbunden · ${fmt.format(Date())}", lastText)
+                lastText = status(getString(R.string.sync_connected, fmt.format(Date())), lastText)
             } catch (e: Exception) {
                 prefs.lastError = e.message ?: e.javaClass.simpleName
-                lastText = status("PC nicht erreichbar – neuer Versuch …", lastText)
+                connected = false
+                lastText = status(getString(R.string.sync_unreachable), lastText)
                 Thread.sleep(backoff)
                 backoff = minOf(backoff * 2, 60_000L)
             }

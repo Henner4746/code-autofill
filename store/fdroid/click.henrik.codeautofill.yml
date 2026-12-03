@@ -1,0 +1,29 @@
+Categories:
+  - Password & 2FA
+  - Phone & SMS
+License: MIT
+AuthorName: Henner4746
+SourceCode: https://github.com/Henner4746/code-autofill
+IssueTracker: https://github.com/Henner4746/code-autofill/issues
+Changelog: https://github.com/Henner4746/code-autofill/blob/HEAD/CHANGELOG.md
+
+AutoName: Code Autofill
+
+RepoType: git
+Repo: https://github.com/Henner4746/code-autofill.git
+Binaries: https://github.com/Henner4746/code-autofill/releases/download/v%v/code-autofill-%v.apk
+
+Builds:
+  - versionName: 1.0.0
+    versionCode: 1
+    commit: v1.0.0
+    subdir: android/app
+    gradle:
+      - yes
+
+AllowedAPKSigningKeys: 8340d8a06e699c7bae96b2b749b75f02560ce2c5d91a1ced2c80b2ddf83dc87d
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9.]+$
+CurrentVersion: 1.0.0
+CurrentVersionCode: 1

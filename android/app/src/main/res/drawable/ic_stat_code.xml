@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Einfarbiges Symbol (Statusleiste, Themen-Symbol): Schild-Umriss mit Haken -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="9"
+        android:strokeLineJoin="round"
+        android:pathData="M64,14 L104,28 V58 C104,84 88,101 64,111 C40,101 24,84 24,58 V28 Z" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="11"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M46,62 L59,75 L84,49" />
+</vector>

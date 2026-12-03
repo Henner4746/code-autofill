@@ -240,7 +240,8 @@ Nein. Banken, Zahlungsdienste und Krypto-Börsen sind als „nie automatisch“ 
 - [x] Herkunftsbindung, DMARC/DKIM-Prüfung, Schutz für Finanzdienste und TANs
 - [x] DPAPI-verschlüsselte Zugangsdaten und Autostart unter Windows
 - [ ] Android-App als Release (APK auf GitHub Releases)
-- [ ] Englische Oberfläche für Einrichtung, Erweiterung und App (i18n)
+- [x] Android-App auf Englisch und Deutsch
+- [ ] Englische Oberfläche für Einrichtungsassistent und Chrome-Erweiterung (i18n)
 - [ ] Kopplung per QR-Code statt `adb` oder Abtippen
 - [ ] Beliebige IMAP-Anbieter (GMX, WEB.DE, Yahoo, Proton Bridge, …)
 - [ ] Microsoft-365-Geschäfts- und Schulkonten

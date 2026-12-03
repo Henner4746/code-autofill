@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- Store feature graphic 1024x500 (same style as social-preview.html). Render: node assets/src/render-store.js feature -->
+<script src="phone-i18n.js"></script>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;width:1024px;height:500px;overflow:hidden}
+  html:not(.lang-de) .de, html.lang-de .en{display:none !important}
+  body{
+    font-family:"Segoe UI Variable Display","Segoe UI",-apple-system,Roboto,Helvetica,Arial,sans-serif;
+    color:#e6edf3;
+    background:
+      radial-gradient(620px 380px at 800px 250px, rgba(79,70,229,.35), transparent 70%),
+      radial-gradient(480px 340px at 80px 500px, rgba(59,130,246,.22), transparent 70%),
+      #0b1020;
+    position:relative;
+  }
+  .grid{position:absolute;inset:0;
+    background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+    background-size:40px 40px;mask-image:radial-gradient(900px 500px at 70% 50%,#000,transparent 80%)}
+  .left{position:absolute;left:58px;top:0;bottom:0;width:520px;display:flex;flex-direction:column;justify-content:center}
+  .brand{display:flex;align-items:center;gap:22px}
+  .brand img{width:80px;height:80px;filter:drop-shadow(0 10px 30px rgba(59,130,246,.45))}
+  h1{margin:0;font-size:54px;font-weight:700;letter-spacing:-.02em;line-height:1}
+  .tag{margin:28px 0 0;font-size:25px;white-space:nowrap;line-height:1.3;font-weight:500;color:#c9d4e3;letter-spacing:-.005em}
+  .tag b{color:#fff;font-weight:650}
+  .tag .local{color:#4ade80;font-weight:650}
+  .pills{display:flex;gap:9px;margin-top:28px;flex-wrap:wrap}
+  .pill{font-size:15px;font-weight:600;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#c9d4e3}
+
+  /* illustration */
+  .art{position:absolute;left:552px;top:46px;width:570px;height:500px;transform:scale(.8);transform-origin:0 0}
+  .phone{position:absolute;left:0;top:40px;width:184px;height:420px;border-radius:34px;background:#11182b;border:2px solid #2a3553;box-shadow:0 30px 60px rgba(0,0,0,.45)}
+  .phone .notch{width:60px;height:8px;border-radius:8px;background:#2a3553;margin:14px auto 0}
+  .sms{margin:34px 12px 0;padding:12px 14px;border-radius:16px 16px 16px 4px;background:#1e293b;font-size:14px;line-height:1.35;color:#cbd5e1}
+  .sms .from{font-size:11.5px;color:#94a3b8;font-weight:600;margin-bottom:4px;text-transform:uppercase;letter-spacing:.06em}
+  .sms b{color:#fff;font-family:"Cascadia Mono",Consolas,monospace;letter-spacing:.06em}
+  .mail{margin:10px 12px 0;white-space:nowrap;padding:8px 12px !important;padding:10px 12px;border-radius:12px;background:#172033;font-size:12.5px;color:#94a3b8;display:flex;gap:10px;align-items:center}
+  .dot{width:26px;height:26px;border-radius:8px;flex:none;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff}
+  .kb{position:absolute;left:10px;right:10px;bottom:16px;height:96px;border-radius:14px;background:#0d1322;border:1px solid #1f2940;padding:8px}
+  .kb .strip{display:flex;gap:6px}
+  .kb .chip{flex:1;height:28px;border-radius:14px;background:#1b3a5c;display:grid;place-items:center;font:600 13px "Cascadia Mono",Consolas,monospace;letter-spacing:.08em;color:#fff}
+  .kb .keys{margin-top:8px;display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+  .kb .keys i{height:16px;border-radius:4px;background:#1b2336}
+
+  .hub{position:absolute;left:202px;top:205px;width:96px;height:70px;border-radius:16px;background:#141c31;border:1.5px solid #3b4a75;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;box-shadow:0 0 0 6px rgba(79,70,229,.12)}
+  .hub .t{font-size:12px;font-weight:700;color:#e2e8f0}
+  .hub .s{font:11px "Cascadia Mono",Consolas,monospace;color:#8ea3c7}
+  svg.wires{position:absolute;inset:0;overflow:visible}
+
+  .browser{position:absolute;left:318px;top:70px;width:250px;height:340px;border-radius:16px;background:#f8fafc;box-shadow:0 30px 70px rgba(0,0,0,.5);overflow:hidden;color:#1f2937}
+  .chrome{height:34px;background:#e2e8f0;display:flex;align-items:center;gap:6px;padding:0 12px}
+  .chrome i{width:10px;height:10px;border-radius:50%;background:#cbd5e1}
+  .url{margin-left:8px;flex:1;height:20px;border-radius:10px;background:#fff;font-size:11px;color:#475569;display:flex;align-items:center;padding-left:10px}
+  .page{padding:24px 20px}
+  .page .logo{font-weight:700;font-size:15px;color:#334155;display:flex;align-items:center;gap:7px}
+  .page .logo span{width:16px;height:16px;border-radius:4px;background:linear-gradient(135deg,#0ea5e9,#6366f1)}
+  .page h3{margin:18px 0 6px;font-size:20px;font-weight:650}
+  .page p{margin:0 0 16px;font-size:12.5px;color:#64748b}
+  .field{height:40px;border-bottom:2px solid #2563eb;font:600 20px "Cascadia Mono",Consolas,monospace;letter-spacing:.18em;display:flex;align-items:center;padding-left:4px;color:#111827}
+  .bar{margin-top:8px;display:inline-flex;gap:6px;align-items:center;padding:6px;border-radius:12px;background:#1f1f1f;color:#fff;box-shadow:0 6px 24px rgba(0,0,0,.28);font:500 13px system-ui,"Segoe UI",sans-serif}
+  .bar .toast{padding:6px 10px;white-space:nowrap;font-size:12px}
+  .bar .ok{color:#4ade80}
+  .btn{position:absolute;right:20px;bottom:22px;background:#2563eb;color:#fff;font-size:13px;font-weight:600;padding:8px 20px;border-radius:4px}
+</style></head>
+<body>
+  <div class="grid"></div>
+  <div class="left">
+    <div class="brand"><img src="../logo.svg" alt=""><h1>Code Autofill</h1></div>
+    <p class="tag en"><b>2FA codes</b> from SMS, Gmail &amp; Outlook —<br>right above your keyboard. <span class="local">100% local.</span></p>
+    <p class="tag de"><b>2FA-Codes</b> aus SMS, Gmail &amp; Outlook –<br>direkt über der Tastatur. <span class="local">100 % lokal.</span></p>
+    <div class="pills">
+      <span class="pill">Android</span>
+      <span class="pill"><span class="en">Anti-phishing</span><span class="de">Anti-Phishing</span></span>
+      <span class="pill"><span class="en">No cloud</span><span class="de">Keine Cloud</span></span>
+      <span class="pill">Open Source</span>
+    </div>
+  </div>
+
+  <div class="art">
+    <svg class="wires" width="540" height="500">
+      <defs>
+        <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#6d83c9"/></marker>
+      </defs>
+      <path d="M184 200 C196 200 192 226 202 232" stroke="#6d83c9" stroke-width="2" fill="none" stroke-dasharray="5 5" marker-end="url(#a)"/>
+      <path d="M298 240 C306 240 306 232 316 232" stroke="#6d83c9" stroke-width="2" fill="none" stroke-dasharray="5 5" marker-end="url(#a)"/>
+      <path d="M250 276 C250 330 220 360 188 376" stroke="#6d83c9" stroke-width="2" fill="none" stroke-dasharray="5 5" marker-end="url(#a)"/>
+    </svg>
+
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="sms"><div class="from">Contoso</div><span class="en">Your Contoso code is</span><span class="de">Dein Contoso-Code:</span> <b>482913</b></div>
+      <div class="mail"><span class="dot" style="background:#ea4335">G</span>Gmail · 771204</div>
+      <div class="mail"><span class="dot" style="background:#0a64ad">O</span>Outlook · 395108</div>
+      <div class="kb">
+        <div class="strip"><span class="chip">482913</span></div>
+        <div class="keys"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+
+    <div class="hub"><span class="t"><span class="en">Companion</span><span class="de">Dein PC</span></span><span class="s">localhost</span></div>
+
+    <div class="browser">
+      <div class="chrome"><i></i><i></i><i></i><div class="url">🔒 login.contoso.com</div></div>
+      <div class="page">
+        <div class="logo"><span></span>Contoso</div>
+        <h3><span class="en">Enter code</span><span class="de">Code eingeben</span></h3>
+        <p><span class="en">We sent a code to your phone.</span><span class="de">Wir haben dir einen Code gesendet.</span></p>
+        <div class="field">482913</div>
+        <div class="bar"><div class="toast"><span class="ok">✓</span> <span class="en">Code filled &amp; submitted</span><span class="de">Code eingefüllt &amp; gesendet</span></div></div>
+      </div>
+      <div class="btn"><span class="en">Verify</span><span class="de">Weiter</span></div>
+    </div>
+  </div>
+</body></html>

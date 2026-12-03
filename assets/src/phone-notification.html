@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- Store screenshot 3: code notification with the Copy action, as built in Notifier.kt. Render: node assets/src/render-store.js phone3 -->
+<script src="phone-i18n.js"></script>
+<link rel="stylesheet" href="phone.css">
+<style>
+  .screen{background:
+    radial-gradient(420px 380px at 20% 85%, #c7d2fe, transparent 70%),
+    radial-gradient(380px 420px at 90% 30%, #e9d5ff, transparent 70%),
+    #eef0fb}
+  .shade{position:absolute;inset:0;background:rgba(246,243,250,.86)}
+  .top{position:relative;padding:44px 24px 0;display:flex;justify-content:space-between;align-items:flex-end}
+  .clock{font-size:46px;font-weight:400;letter-spacing:-.01em;line-height:1}
+  .date{font-size:15px;color:#49454f;margin-top:6px}
+  .top .r{display:flex;gap:7px;align-items:center;padding-bottom:4px}
+  .qs{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:18px 16px 0}
+  .tile{height:62px;border-radius:31px;background:#e7e0ec;display:flex;align-items:center;gap:12px;padding:0 16px;font-size:14px;font-weight:500;color:#1d1b20}
+  .tile small{display:block;font-size:12px;font-weight:400;color:#49454f}
+  .tile.on{background:#d8d0f4}
+  .tile .ic{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.6);flex:none}
+  .bright{position:relative;margin:10px 16px 0;height:44px;border-radius:22px;background:#e7e0ec;overflow:hidden}
+  .bright::before{content:"";position:absolute;left:0;top:0;bottom:0;width:62%;background:#65558f;border-radius:22px}
+  .list{position:relative;padding:18px 12px 0;display:flex;flex-direction:column;gap:3px}
+  .n{background:#fff;border-radius:8px;padding:14px 16px 12px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+  .n.first{border-radius:24px 24px 8px 8px}
+  .n.last{border-radius:8px 8px 24px 24px}
+  .n.solo{border-radius:24px}
+  .nh{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#49454f}
+  .si{width:26px;height:26px;border-radius:50%;background:#0b57d0;display:grid;place-items:center;flex:none}
+  .nh .chev{margin-left:auto}
+  .nt{margin:8px 0 0 34px;font-size:15.5px;font-weight:500;color:#1d1b20}
+  .nt b{font:700 17px "Cascadia Mono","Roboto Mono",Consolas,monospace;letter-spacing:.06em}
+  .nx{margin:3px 0 0 34px;font-size:14px;color:#49454f}
+  .na{margin:10px 0 0 26px;display:flex;gap:8px}
+  .na span{font-size:14px;font-weight:500;color:#0b57d0;padding:8px 14px;border-radius:18px}
+  .na span.hi{background:#d3e3fd;color:#041e49;box-shadow:0 0 0 2px #8ab4f8}
+  .sec{font-size:13px;font-weight:500;color:#49454f;padding:14px 12px 6px}
+  .foot{display:flex;justify-content:space-between;padding:14px 8px 0}
+  .foot span{font-size:14px;font-weight:500;color:#1d1b20;background:#e7e0ec;padding:9px 18px;border-radius:18px}
+</style></head>
+<body>
+<div class="grid"></div>
+<div class="head">
+  <div class="eyebrow"><img src="../logo.svg" alt="">Code Autofill</div>
+  <h1 class="en">Copy it straight from<br>the <em>notification</em></h1>
+  <h1 class="de">Direkt aus der<br><em>Benachrichtigung</em> kopieren</h1>
+  <p class="sub en">Fresh codes are already on the clipboard, too.</p>
+  <p class="sub de">Frische Codes liegen auch schon in der Zwischenablage.</p>
+</div>
+
+<div class="phone"><div class="screen">
+  <div class="cam"></div>
+  <div class="shade"></div>
+
+  <div class="top">
+    <div><div class="clock">12:04</div><div class="date"><span class="en">Thu, Dec 3</span><span class="de">Do., 3. Dez.</span></div></div>
+    <div class="r">
+      <svg width="17" height="13" viewBox="0 0 17 13"><path d="M8.5 13 0 3.6A12.4 12.4 0 0 1 17 3.6Z" fill="#1d1b20"/></svg>
+      <svg width="15" height="14" viewBox="0 0 15 14"><path d="M15 0V14H0Z" fill="#1d1b20"/></svg>
+      <svg width="24" height="13" viewBox="0 0 24 13"><rect x=".75" y=".75" width="19.5" height="11.5" rx="3" fill="none" stroke="#1d1b20" stroke-width="1.5"/><rect x="2.5" y="2.5" width="13" height="8" rx="1.5" fill="#1d1b20"/><rect x="21.3" y="4" width="2" height="5" rx="1" fill="#1d1b20"/></svg>
+    </div>
+  </div>
+
+  <div class="qs">
+    <div class="tile on"><span class="ic"><svg width="18" height="14" viewBox="0 0 17 13"><path d="M8.5 13 0 3.6A12.4 12.4 0 0 1 17 3.6Z" fill="#1d1b20"/></svg></span><div><span class="en">Internet</span><span class="de">Internet</span><small><span class="en">Home Wi-Fi</span><span class="de">Heim-WLAN</span></small></div></div>
+    <div class="tile on"><span class="ic"><svg width="16" height="18" viewBox="0 0 16 18"><path d="M3 5l9 8-4 3.5V1.5L12 5 3 13" fill="none" stroke="#1d1b20" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div>Bluetooth<small><span class="en">On</span><span class="de">An</span></small></div></div>
+    <div class="tile"><span class="ic"><svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7.5" fill="none" stroke="#1d1b20" stroke-width="1.8"/><path d="M5 9h8" stroke="#1d1b20" stroke-width="1.8" stroke-linecap="round"/></svg></span><div><span class="en">Do Not Disturb</span><span class="de">Bitte nicht stören</span></div></div>
+    <div class="tile"><span class="ic"><svg width="14" height="18" viewBox="0 0 14 18"><path d="M2 1h10v4l-3 4v8H5V9L2 5Z" fill="none" stroke="#1d1b20" stroke-width="1.8" stroke-linejoin="round"/></svg></span><div><span class="en">Flashlight</span><span class="de">Taschenlampe</span></div></div>
+  </div>
+  <div class="bright"><svg style="position:absolute;left:14px;top:11px" width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" fill="#fff"/><g stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></g></svg></div>
+
+  <div class="list">
+    <div class="n first">
+      <div class="nh"><span class="si"><svg width="13" height="15" viewBox="0 0 13 15"><rect x="1" y="6.5" width="11" height="7.5" rx="1.6" fill="#fff"/><path d="M3.5 6.5V4.6a3 3 0 0 1 6 0v1.9" fill="none" stroke="#fff" stroke-width="1.7"/></svg></span><span>Code Autofill · <span class="en">now</span><span class="de">jetzt</span></span>
+        <svg class="chev" width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#eceef4"/><path d="M8 10.5l4 4 4-4" fill="none" stroke="#49454f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="nt"><b>482913</b>&nbsp; · &nbsp;Contoso</div>
+      <div class="nx">Contoso · Gmail · <span class="de">in Zwischenablage</span><span class="en">in clipboard</span></div>
+      <div class="na"><span class="hi de">Kopieren</span><span class="hi en">Copy</span></div>
+    </div>
+    <div class="n">
+      <div class="nh"><span class="si"><svg width="13" height="15" viewBox="0 0 13 15"><rect x="1" y="6.5" width="11" height="7.5" rx="1.6" fill="#fff"/><path d="M3.5 6.5V4.6a3 3 0 0 1 6 0v1.9" fill="none" stroke="#fff" stroke-width="1.7"/></svg></span>Code Autofill · 2 min
+        <svg class="chev" width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#eceef4"/><path d="M8 10.5l4 4 4-4" fill="none" stroke="#49454f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="nt"><b>771204</b>&nbsp; · &nbsp;Fabrikam</div>
+      <div class="nx">Fabrikam · SMS · <span class="de">in Zwischenablage</span><span class="en">in clipboard</span></div>
+      <div class="na"><span class="de">Kopieren</span><span class="en">Copy</span></div>
+    </div>
+    <div class="n last">
+      <div class="nh"><span class="si"><svg width="13" height="15" viewBox="0 0 13 15"><rect x="1" y="6.5" width="11" height="7.5" rx="1.6" fill="#fff"/><path d="M3.5 6.5V4.6a3 3 0 0 1 6 0v1.9" fill="none" stroke="#fff" stroke-width="1.7"/></svg></span>Code Autofill · 7 min
+        <svg class="chev" width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#eceef4"/><path d="M8 10.5l4 4 4-4" fill="none" stroke="#49454f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="nt"><b>395108</b>&nbsp; · &nbsp;Contoso</div>
+      <div class="nx">Contoso · Outlook · <span class="de">in Zwischenablage</span><span class="en">in clipboard</span></div>
+      <div class="na"><span class="de">Kopieren</span><span class="en">Copy</span></div>
+    </div>
+
+    <div class="sec"><span class="en">Silent</span><span class="de">Lautlos</span></div>
+    <div class="n solo">
+      <div class="nh"><span class="si" style="background:#5f6368"><svg width="13" height="15" viewBox="0 0 13 15"><rect x="1" y="6.5" width="11" height="7.5" rx="1.6" fill="#fff"/><path d="M3.5 6.5V4.6a3 3 0 0 1 6 0v1.9" fill="none" stroke="#fff" stroke-width="1.7"/></svg></span><span>Code Autofill · <span class="de">Verbunden · 12:04</span><span class="en">Connected · 12:04</span></span></div>
+    </div>
+  </div>
+  <div class="handle"></div>
+</div></div>
+</body></html>

@@ -14,12 +14,12 @@ object Notifier {
 
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH_CODES, "Neue Codes", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Zeigt neue Codes aus SMS, Gmail und Outlook"
+        nm.createNotificationChannel(NotificationChannel(CH_CODES, ctx.getString(R.string.ch_codes_name), NotificationManager.IMPORTANCE_HIGH).apply {
+            description = ctx.getString(R.string.ch_codes_desc)
             setShowBadge(false)
         })
-        nm.createNotificationChannel(NotificationChannel(CH_SYNC, "Verbindung zum PC", NotificationManager.IMPORTANCE_MIN).apply {
-            description = "Dauerhafte Benachrichtigung, solange die App auf Codes vom PC wartet"
+        nm.createNotificationChannel(NotificationChannel(CH_SYNC, ctx.getString(R.string.ch_sync_name), NotificationManager.IMPORTANCE_MIN).apply {
+            description = ctx.getString(R.string.ch_sync_desc)
             setShowBadge(false)
         })
     }
@@ -28,8 +28,8 @@ object Notifier {
         channels(ctx)
         val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(ctx, CH_SYNC)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-            .setContentTitle("Code Autofill")
+            .setSmallIcon(R.drawable.ic_stat_code)
+            .setContentTitle(ctx.getString(R.string.app_name))
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
@@ -49,13 +49,13 @@ object Notifier {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = Notification.Builder(ctx, CH_CODES)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+            .setSmallIcon(R.drawable.ic_stat_code)
             .setContentTitle("${c.code}  ·  ${c.service ?: "Code"}")
-            .setContentText(c.label + if (Prefs(ctx).clipboard) " · in Zwischenablage" else "")
+            .setContentText(c.label + if (Prefs(ctx).clipboard) ctx.getString(R.string.notif_in_clipboard) else "")
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setTimeoutAfter(c.expiresAt - System.currentTimeMillis())
             .setAutoCancel(true)
-            .addAction(Notification.Action.Builder(null, "Kopieren", copy).build())
+            .addAction(Notification.Action.Builder(null, ctx.getString(R.string.notif_copy), copy).build())
             .build()
         ctx.getSystemService(NotificationManager::class.java).notify(nid, n)
     }
