@@ -124,6 +124,9 @@
       serviceName: origin.service ? origin.service.name : null,
       domains: origin.domains,
       autoSubmit,
+      // Trust flags for the OS notification: spam or unverified codes are shown masked there
+      spam: !!msg.spam,
+      verified: trusted,
       confidence: found.confidence,
       preview: (msg.subject || msg.text || '').replace(/\s+/g, ' ').slice(0, 80),
       receivedAt,

@@ -130,6 +130,8 @@ test('Pipeline: echte Microsoft-Mail -> automatisch absenden, Microsoft-Login-Do
   assert.equal(c.autoSubmit, true);
   assert.ok(c.domains.includes('live.com') && c.domains.includes('microsoftonline.com'));
   assert.equal(c.id, 'gmail:g1');
+  assert.equal(c.verified, true);
+  assert.equal(c.spam, false);
   assert.ok(c.expiresAt > c.receivedAt);
 });
 
@@ -145,6 +147,8 @@ test('Pipeline: Spam -> kein automatisches Absenden', () => {
   const c = P.buildCode(services, M.parseGmailMessage(gmailMsg({ labelIds: ['SPAM'] })));
   assert.equal(c.code, '482913');
   assert.equal(c.autoSubmit, false);
+  assert.equal(c.spam, true); // masked in the OS notification
+  assert.equal(c.verified, false);
 });
 
 test('Pipeline: TAN/Überweisung -> kein automatisches Absenden', () => {

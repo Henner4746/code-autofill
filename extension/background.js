@@ -6,18 +6,33 @@
 //  2. Optional der Code-Dienst auf dem PC (Companion) per WebSocket – liefert u. a. SMS-Codes vom Handy.
 // Seit Chrome 116 hält eine aktive WebSocket-Verbindung mit Verkehr alle < 30 s den Service Worker wach.
 
-importScripts('config.js', 'lib/extract.js', 'lib/pipeline.js', 'lib/mail.js', 'auth.js');
+importScripts('config.js', 'lib/extract.js', 'lib/pipeline.js', 'lib/burst.js', 'lib/mail.js', 'auth.js');
 
 const DEFAULTS = { port: 47823, token: '', autoSubmit: true };
 const BURST_MS = 180_000; // so lange nach dem Erscheinen eines Code-Felds abfragen
 const BURST_INTERVAL_MS = 3_000;
 const LOOKBACK_MS = 5 * 60_000; // Mails der letzten 5 Minuten beim Start mitnehmen
+const CODE_MAX_AGE_MS = 10 * 60_000; // codes live in RAM for at most 10 minutes
+const CODES_KEY = 'codes'; // key in chrome.storage.session
 
 let ws = null;
 let codes = []; // neueste zuerst
 let connected = false;
 let retry = 0;
 const otpTabs = new Map(); // tabId -> Set(frameId) mit erkanntem Code-Feld
+
+// Codes survive service-worker restarts: they are mirrored into chrome.storage.session, which lives in
+// RAM and is cleared when the browser closes. Its access level stays at the default TRUSTED_CONTEXTS,
+// so content scripts cannot read it. Nothing code-related is written to storage.local or storage.sync.
+const ready = chrome.storage.session
+  .get(CODES_KEY)
+  .then((stored) => {
+    const saved = stored && Array.isArray(stored[CODES_KEY]) ? stored[CODES_KEY] : [];
+    for (const c of saved) if (c && c.id && !codes.some((x) => x.id === c.id)) codes.push(c);
+    codes.sort((a, b) => b.receivedAt - a.receivedAt);
+    prune(true);
+  })
+  .catch((e) => console.warn('[state]', e && e.message));
 
 const servicesPromise = fetch(chrome.runtime.getURL('lib/services.json'))
   .then((r) => r.json())
@@ -31,20 +46,49 @@ async function settings() {
   return { ...DEFAULTS, ...(await chrome.storage.local.get(['port', 'token', 'autoSubmit'])) };
 }
 
-function prune() {
+function persist() {
+  chrome.storage.session.set({ [CODES_KEY]: codes }).catch((e) => console.warn('[state]', e && e.message));
+}
+
+function alive(c, now) {
+  // Expired by its own deadline, or older than 10 minutes, whichever comes first
+  return c.expiresAt > now && !(now - c.receivedAt >= CODE_MAX_AGE_MS);
+}
+
+/** Drop expired codes (and their notifications); `force` writes the mirror even if nothing changed */
+function prune(force = false) {
   const now = Date.now();
-  codes = codes.filter((c) => c.expiresAt > now);
+  const gone = codes.filter((c) => !alive(c, now));
+  if (gone.length) {
+    codes = codes.filter((c) => alive(c, now));
+    for (const c of gone) clearNotification(c.id);
+  }
+  if (gone.length || force) persist();
 }
 
 function upsert(code) {
-  codes = [code, ...codes.filter((c) => c.id !== code.id)].sort((a, b) => b.receivedAt - a.receivedAt).slice(0, 20);
+  const all = [code, ...codes.filter((c) => c.id !== code.id)].sort((a, b) => b.receivedAt - a.receivedAt);
+  for (const c of all.slice(20)) clearNotification(c.id);
+  codes = all.slice(0, 20);
+  persist();
+}
+
+function markUsed(id) {
+  const c = codes.find((x) => x.id === id);
+  if (c && !c.used) {
+    c.used = true;
+    persist();
+  }
+  clearNotification(id);
 }
 
 // ------------------------------------------------------------------ optional: Code-Dienst auf dem PC
 
 async function connect() {
+  await ready; // restore saved codes before new ones arrive
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
   const s = await settings();
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
   if (!s.token) return; // Companion ist optional
   try {
     ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws?token=${encodeURIComponent(s.token)}`);
@@ -68,11 +112,11 @@ async function connect() {
       broadcastCodes();
     } else if (msg.type === 'code') {
       upsert(msg.code);
+      noteArrival(msg.code);
       broadcastCodes(msg.code);
       notify(msg.code);
     } else if (msg.type === 'used') {
-      const c = codes.find((x) => x.id === msg.id);
-      if (c) c.used = true;
+      markUsed(msg.id);
     }
   };
   ws.onclose = () => {
@@ -90,14 +134,17 @@ function scheduleReconnect() {
 // Herzschlag: hält Verbindung + Service Worker am Leben
 setInterval(() => {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping' }));
-  prune();
+  ready.then(() => prune());
 }, 20_000);
 
 chrome.alarms.create('keepalive', { periodInMinutes: 0.5 });
 chrome.alarms.create('ms-renew', { periodInMinutes: 120 });
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === 'ms-renew') self.CAAuth.maintain();
-  else connect();
+  else {
+    ready.then(() => prune()); // expiry purge, also after the worker was asleep
+    connect();
+  }
 });
 chrome.runtime.onStartup.addListener(() => {
   connect();
@@ -122,12 +169,12 @@ chrome.notifications.onClicked.addListener((id) => {
 
 // ------------------------------------------------------------------ Postfächer abfragen (Burst)
 
-const burst = { until: 0, since: 0, timer: null, found: false, gmail: null, skip: new Set() };
+const burst = { until: 0, since: 0, timer: null, found: false, gmail: null, skip: new Set(), gen: 0 };
 const seenMail = new Set();
 
 function startMailBurst() {
   const now = Date.now();
-  if (burst.until > now) {
+  if (burst.until > now && !burst.found) {
     burst.until = now + BURST_MS; // läuft schon -> verlängern
     return;
   }
@@ -137,11 +184,28 @@ function startMailBurst() {
   burst.gmail = { historyId: null }; // erster Abruf per Liste (after:), danach per History
   burst.skip = new Set();
   clearTimeout(burst.timer);
-  pollLoop();
+  pollLoop(++burst.gen); // a loop of an earlier burst that is still mid-poll stops by itself
 }
 
-async function pollLoop() {
-  if (Date.now() > burst.until || burst.found) {
+async function waitingHosts() {
+  const hosts = [];
+  for (const tabId of otpTabs.keys()) {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (tab) hosts.push(hostOf(tab.url));
+  }
+  return hosts;
+}
+
+/** A code arrived: end the burst only if it belongs to a waiting tab's site (lib/burst.js decides) */
+async function noteArrival(code) {
+  if (!burst.until || burst.found) return;
+  const domains = self.CABurst.waitingDomains(await waitingHosts());
+  if (self.CABurst.endsBurst(code, domains)) burst.found = true;
+}
+
+async function pollLoop(gen) {
+  if (gen !== burst.gen) return;
+  if (!self.CABurst.shouldPoll(burst, Date.now())) {
     burst.until = 0;
     return;
   }
@@ -150,7 +214,7 @@ async function pollLoop() {
   } catch (e) {
     console.warn('[mail]', e.message);
   }
-  burst.timer = setTimeout(pollLoop, BURST_INTERVAL_MS);
+  if (gen === burst.gen) burst.timer = setTimeout(pollLoop, BURST_INTERVAL_MS, gen);
 }
 
 async function pollOnce() {
@@ -187,7 +251,7 @@ async function pollGmail(services) {
     const msg = await M.gmailMessage(api, id);
     if (msg.skip || msg.receivedAt < burst.since) continue;
     const found = self.CAPipeline.findCode(msg);
-    if (found) addMailCode(self.CAPipeline.buildCode(services, msg, found));
+    if (found) await addMailCode(self.CAPipeline.buildCode(services, msg, found));
   }
 }
 
@@ -204,27 +268,48 @@ async function pollOutlook(services) {
     if (!found) continue;
     // Kopfzeilen für die Absenderprüfung nur bei Mails mit Code nachladen
     msg.authResults = await M.graphAuthResults(M.makeApi(token), msg.id).catch(() => []);
-    addMailCode(self.CAPipeline.buildCode(services, msg, found));
+    await addMailCode(self.CAPipeline.buildCode(services, msg, found));
   }
 }
 
-function addMailCode(code) {
+async function addMailCode(code) {
   if (!code || codes.some((c) => c.id === code.id)) return;
   if (seenMail.size > 2000) seenMail.clear();
   upsert(code);
-  burst.found = true;
+  await noteArrival(code); // an unrelated code no longer ends the burst
   broadcastCodes(code);
   notify(code);
 }
 
 // ------------------------------------------------------------------ Verteilung an die Seiten
 
+/** Spam or unverified codes: the OS notification shows only the first two digits ("12••••") */
+function shouldMask(code) {
+  if (code.spam || code.verified === false) return true;
+  // Codes from the PC companion carry no trust flags; there the auto-submit decision is the closest signal
+  if (code.verified === undefined) return !code.autoSubmit;
+  return false;
+}
+
+function maskDigits(value) {
+  const s = String(value || '');
+  return s.slice(0, 2) + '•'.repeat(Math.max(0, s.length - 2));
+}
+
+function notificationId(codeId) {
+  return `code-${codeId}`;
+}
+
+function clearNotification(codeId) {
+  Promise.resolve(chrome.notifications.clear(notificationId(codeId))).catch(() => {});
+}
+
 function notify(code) {
   // Kleine Systembenachrichtigung – praktisch, wenn gerade kein Code-Feld offen ist
-  chrome.notifications.create(`code-${code.id}`, {
+  chrome.notifications.create(notificationId(code.id), {
     type: 'basic',
     iconUrl: 'icon128.png',
-    title: `${code.serviceName || 'Code'}: ${code.code}`,
+    title: `${code.serviceName || 'Code'}: ${shouldMask(code) ? maskDigits(code.code) : code.code}`,
     message: `${sourceLabel(code.source)} · ${code.from}`,
     priority: 0,
     silent: true,
@@ -270,6 +355,7 @@ chrome.tabs.onRemoved.addListener((tabId) => otpTabs.delete(tabId));
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
+    await ready; // answer from the restored codes, not an empty list
     const tabId = sender.tab && sender.tab.id;
     if (msg.type === 'otp-field') {
       // Inhalt meldet: Hier gibt es ein Code-Feld -> Postfächer jetzt abfragen
@@ -289,8 +375,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const s = await settings();
       sendResponse({ codes, autoSubmit: s.autoSubmit, connected, topHost: hostOf(sender.tab && sender.tab.url) });
     } else if (msg.type === 'used') {
-      const c = codes.find((x) => x.id === msg.id);
-      if (c) c.used = true;
+      markUsed(msg.id);
       if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'used', id: msg.id }));
       sendResponse({ ok: true });
     } else if (msg.type === 'status') {

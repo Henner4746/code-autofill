@@ -9,5 +9,5 @@
 // In den Einstellungen kann unter "Erweitert" eine eigene Client-ID eingetragen werden.
 self.CA_CONFIG = {
   googleWebClientId: '',
-  microsoftClientId: '',
+  microsoftClientId: '503a5aa6-0d2d-43f5-a77a-74fdbd074b6b', // Entra app 'Codehop'
 };

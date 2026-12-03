@@ -253,7 +253,7 @@
     chrome.notifications.create(`reauth-${provider}`, {
       type: 'basic',
       iconUrl: 'icon128.png',
-      title: 'Code Autofill: Anmeldung erneuern',
+      title: 'Codehop: Anmeldung erneuern',
       message: `Die Verbindung zu ${provider === 'google' ? 'Gmail' : 'Outlook'} ist abgelaufen. Zum erneuten Anmelden hier klicken.`,
       priority: 1,
     });
