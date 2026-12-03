@@ -1,0 +1,1 @@
+2FA-Codes aus SMS, Gmail & Outlook in der Tastatur. Selbst gehostet, ohne Cloud.

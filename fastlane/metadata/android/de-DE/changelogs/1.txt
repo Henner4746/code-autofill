@@ -1,0 +1,8 @@
+Erste Version.
+• Leitet SMS an den Code-Autofill-Begleitdienst auf deinem PC weiter
+• Empfängt Gmail- und Outlook-Codes in Sekunden vom PC
+• Legt frische Codes in die Zwischenablage, Gboard zeigt sie über der Tastatur
+• Benachrichtigung mit „Kopieren“
+• Optionaler Autofill-Dienst mit Vorschlägen in der Tastaturleiste
+• Kopplung per USB-Link oder von Hand; im Heimnetz und über Tailscale
+• Zielt auf Android 16 (API 36), damit normale Code-SMS auch unter Android 17 sofort ankommen

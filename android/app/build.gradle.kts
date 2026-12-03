@@ -1,6 +1,16 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
 }
+
+// Release-Signatur: Schlüssel liegt NICHT im Repo, sondern unter ~/.code-autofill/signing/keystore.properties
+// (oder Pfad per -PsigningProps=...). Fehlt die Datei (CI, F-Droid), wird unsigniert bzw. mit Debug-Schlüssel gebaut.
+val signingProps: Properties? = (findProperty("signingProps") as String?
+    ?: "${System.getProperty("user.home")}/.code-autofill/signing/keystore.properties")
+    .let { file(it) }
+    .takeIf { it.exists() }
+    ?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
 
 android {
     namespace = "click.henrik.codeautofill"
@@ -15,14 +25,30 @@ android {
         versionName = "1.0.0"
     }
 
+    signingConfigs {
+        if (signingProps != null) {
+            create("release") {
+                storeFile = file(signingProps.getProperty("storeFile"))
+                storePassword = signingProps.getProperty("storePassword")
+                keyAlias = signingProps.getProperty("keyAlias")
+                keyPassword = signingProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Zum Selbstinstallieren reicht die Debug-Signatur dieses PCs; Updates müssen mit demselben Schlüssel kommen.
-            signingConfig = signingConfigs.getByName("debug")
+            if (signingProps != null) signingConfig = signingConfigs.getByName("release")
         }
+    }
+
+    // F-Droid/IzzyOnDroid: keine Google-Abhängigkeitsinfos im APK (nicht lesbar ohne Google-Schlüssel)
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 
     compileOptions {

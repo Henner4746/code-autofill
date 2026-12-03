@@ -1,0 +1,43 @@
+Code Autofill puts one-time codes (2FA / OTP) from SMS, Gmail and Outlook right where you need them: in the suggestion strip above your keyboard, and on your PC straight into Chrome.
+
+IMPORTANT: this app needs the free, open-source Code Autofill companion running on your own Windows PC. Without it, the app can only offer codes from SMS that arrive on the phone itself. There is no cloud service and no account.
+
+WHAT IT DOES
+• Forwards incoming SMS to the companion on your PC, which finds the code and fills it in Chrome.
+• Receives codes from your Gmail and Outlook inboxes through your PC, usually within seconds.
+• Copies a fresh code to the clipboard, so Gboard shows it as a chip above the keyboard. One tap inserts it.
+• Shows a notification with a "Copy" action.
+• Optional Android Autofill service: codes appear as inline keyboard suggestions in code fields.
+• Lists the codes of the last 10 minutes. Tap one to copy it.
+
+PRIVACY
+• SMS go only to your own PC, on your home network or through your own Tailscale network. No third-party servers.
+• No ads, no analytics, no trackers, no Google Play Services, no Firebase.
+• Codes are kept only in memory and expire after 10 minutes. They are never written to disk.
+• Every request to the PC needs a random phone token. You pair over USB or by typing the address and token.
+
+ANTI-PHISHING
+The companion and the Chrome extension fill and submit a code automatically only if it belongs to the website that is open, the mail sender passed DMARC/DKIM and the mail was not in spam. Codes for a different service are masked and need two deliberate clicks. Banking, payment and TAN codes are never submitted automatically.
+
+PERMISSIONS AND WHY THEY ARE NEEDED
+• Receive SMS: to read incoming code messages and forward them to your PC.
+• Internet and network state: to talk to the companion on your own PC (LAN or Tailscale). Plain HTTP is allowed because the PC is on your own network; use Tailscale outside your home.
+• Notifications: to show the code with its "Copy" action.
+• Foreground service (special use): keeps the connection to your PC open so mail codes arrive immediately. A silent ongoing notification shows the status.
+• Run at startup: reconnects after a reboot or update.
+• Ignore battery optimizations: asks you to exempt the app so Android does not stop the connection in the background.
+• Autofill service (optional, you enable it in Settings): shows codes as keyboard suggestions.
+
+GOOD TO KNOW
+• Android 11 or newer.
+• On Android 13+ and 15+, sideloaded apps may need "Allow restricted settings" in the app info before the SMS permission can be granted.
+• Codes sent over RCS chat are not delivered to apps as SMS. Turn off RCS chats in Google Messages if codes are missing.
+• Android allows only one Autofill service. If you use a password manager's autofill, skip that step; clipboard suggestions still work.
+• The app interface is currently in German.
+
+SETUP
+Install the companion on your PC, then run "npm run setup -- phone" to pair. Step-by-step guide:
+https://github.com/Henner4746/code-autofill/blob/main/docs/setup-android.md
+
+Source code and the companion (MIT license):
+https://github.com/Henner4746/code-autofill

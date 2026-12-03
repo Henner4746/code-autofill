@@ -1,0 +1,8 @@
+First release.
+• Forwards SMS to the Code Autofill companion on your own PC
+• Receives Gmail and Outlook codes from the PC within seconds
+• Copies fresh codes so Gboard offers them above the keyboard
+• Notification with a Copy action
+• Optional Autofill service with inline keyboard suggestions
+• Pairing via USB link or manual entry; works on LAN and Tailscale
+• Targets Android 16 (API 36), so ordinary code SMS still arrive instantly on Android 17

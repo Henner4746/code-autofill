@@ -1,0 +1,74 @@
+/* Shared styles for the store screenshots (phone-*.html), 1080x1920 (9:16).
+   Locale: add ?lang=de to the URL; elements with class "en" / "de" are shown per locale. */
+*{box-sizing:border-box}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden}
+html:not(.lang-de) .de, html.lang-de .en{display:none !important}
+
+body{
+  font-family:"Segoe UI Variable Display","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color:#e6edf3;
+  background:
+    radial-gradient(900px 700px at 900px 1150px, rgba(79,70,229,.38), transparent 70%),
+    radial-gradient(800px 600px at 80px 1900px, rgba(59,130,246,.24), transparent 70%),
+    radial-gradient(700px 400px at 200px 0px, rgba(59,130,246,.16), transparent 70%),
+    #0b1020;
+  position:relative;
+}
+.grid{position:absolute;inset:0;
+  background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+  background-size:48px 48px;mask-image:radial-gradient(1100px 1200px at 50% 60%,#000,transparent 80%)}
+
+/* headline block */
+.head{position:absolute;left:84px;right:84px;top:92px;text-align:center}
+.eyebrow{display:inline-flex;align-items:center;gap:12px;font-size:25px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#93b4ff}
+.eyebrow img{width:38px;height:38px}
+h1{margin:22px 0 0;font-size:70px;line-height:1.08;font-weight:700;letter-spacing:-.022em;color:#fff}
+h1 em{font-style:normal;color:#7dd3fc}
+.sub{margin:22px auto 0;font-size:31px;line-height:1.38;color:#c9d4e3;font-weight:500;max-width:860px}
+
+/* phone frame: designed at 412 CSS px (Pixel logical width) and scaled up */
+.phone{position:absolute;left:50%;bottom:60px;width:432px;height:916px;margin-left:-216px;
+  transform:scale(1.56);transform-origin:50% 100%;
+  border-radius:52px;background:#0c0c0e;padding:10px;
+  box-shadow:0 40px 90px rgba(0,0,0,.55),0 0 0 1.5px #2c3142,inset 0 0 0 2px #2a2a2e}
+.screen{position:relative;width:412px;height:896px;border-radius:43px;overflow:hidden;background:#fff;
+  font-family:Roboto,"Segoe UI",Arial,sans-serif;color:#1d1b20}
+.cam{position:absolute;left:50%;top:13px;width:13px;height:13px;margin-left:-6.5px;border-radius:50%;background:#0c0c0e;z-index:20}
+
+/* Android status bar */
+.sb{position:relative;z-index:10;height:40px;display:flex;align-items:center;justify-content:space-between;padding:4px 26px 0 28px;font-size:14px;font-weight:500;color:#1d1b20}
+.sb .l,.sb .r{display:flex;align-items:center;gap:7px}
+.sb svg{display:block}
+.sb.dark{color:#fff}
+
+/* gesture handle */
+.handle{position:absolute;left:50%;bottom:9px;width:118px;height:4.5px;margin-left:-59px;border-radius:4px;background:#1d1b20;z-index:20;opacity:.85}
+.handle.light{background:#fff}
+
+/* Chrome for Android (light) */
+.ctop{background:#fff;padding:6px 12px 10px;display:flex;align-items:center;gap:10px}
+.omni{flex:1;height:44px;border-radius:22px;background:#eff1f6;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:15.5px;color:#1f1f1f}
+.omni .dim{color:#5f6368}
+.tabs{width:24px;height:24px;border:2.2px solid #444;border-radius:6px;font-size:12px;font-weight:700;display:grid;place-items:center;color:#444}
+
+/* Gboard (light, Material You) - modelled on assets/screenshot-gboard.png */
+.kb{position:absolute;left:0;right:0;bottom:0;background:#ecebf3;padding:0 4px 26px}
+.kb .strip{height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 10px}
+.kb .chips{display:flex;gap:8px;align-items:center}
+.kb .ico{width:38px;height:38px;display:grid;place-items:center}
+.kb .mic{width:38px;height:38px;border-radius:50%;background:#fff;display:grid;place-items:center}
+.chip{display:flex;align-items:center;gap:8px;height:36px;border-radius:18px;padding:0 15px 0 11px;background:#fff;color:#1d1b20;font-size:14.5px;white-space:nowrap}
+.chip .c{font-size:16px;font-weight:500;letter-spacing:.04em}
+.chip .s{font-size:12.5px;color:#5f6070}
+.chip img{width:22px;height:22px}
+.rows{display:flex;flex-direction:column;gap:9px;padding:4px 0 0}
+.row{display:flex;gap:5px;justify-content:center}
+.k{position:relative;width:35.5px;height:46px;border-radius:7px;background:#fff;display:grid;place-items:center;font-size:21px;color:#2a2b33}
+.k sup{position:absolute;right:4px;top:3px;font-size:9.5px;color:#5f6070}
+.k.m{background:#dde1f6;width:54px}
+.k.p{background:#dde1f6;width:54px;border-radius:23px;font-size:14.5px;font-weight:500}
+.k.sp{width:153px}
+.k.cm{background:#dde1f6}
+
+/* small helper icons */
+.applogo{width:20px;height:20px;border-radius:5px;display:block}

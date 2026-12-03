@@ -12,14 +12,12 @@ if ($Remove) {
 }
 
 $dir = Split-Path -Parent $PSScriptRoot
-$node = (Get-Command node).Source
-$logDir = Join-Path $env:USERPROFILE '.code-autofill'
-New-Item -ItemType Directory -Force $logDir | Out-Null
-$log = Join-Path $logDir 'companion.log'
+$log = Join-Path (Join-Path $env:USERPROFILE '.code-autofill') 'companion.log'
 
-# conhost --headless: ohne sichtbares Konsolenfenster
-$cmd = "`"$node`" `"$dir\src\index.js`" >> `"$log`" 2>&1"
-$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless cmd.exe /d /c `"$cmd`"" -WorkingDirectory $dir
+# Verstecktes PowerShell-Fenster, das Node startet und die Ausgabe protokolliert
+$runner = Join-Path $PSScriptRoot 'run-hidden.ps1'
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' `
+    -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$runner`"" -WorkingDirectory $dir
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
