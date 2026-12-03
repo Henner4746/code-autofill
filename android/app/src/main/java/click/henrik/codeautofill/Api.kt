@@ -9,9 +9,9 @@ import java.net.URL
 class Api(private val ctx: Context) {
     private val prefs = Prefs(ctx)
 
-    private fun open(path: String, readTimeoutMs: Int): HttpURLConnection {
+    private fun open(path: String, readTimeoutMs: Int, connectTimeoutMs: Int = 8_000): HttpURLConnection {
         val c = URL(prefs.url + path).openConnection() as HttpURLConnection
-        c.connectTimeout = 8_000
+        c.connectTimeout = connectTimeoutMs
         c.readTimeout = readTimeoutMs
         c.setRequestProperty("Authorization", "Bearer ${prefs.token}")
         c.setRequestProperty("Accept", "application/json")
@@ -29,8 +29,8 @@ class Api(private val ctx: Context) {
     }
 
     /** SMS an den PC schicken; Antwort enthält den erkannten Code (oder null). */
-    fun postSms(from: String, text: String, receivedAt: Long): Code? {
-        val c = open("/api/sms", 15_000)
+    fun postSms(from: String, text: String, receivedAt: Long, connectTimeoutMs: Int = 8_000, readTimeoutMs: Int = 15_000): Code? {
+        val c = open("/api/sms", readTimeoutMs, connectTimeoutMs)
         try {
             c.requestMethod = "POST"
             c.doOutput = true

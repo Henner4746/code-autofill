@@ -8,44 +8,47 @@ import android.provider.Telephony
 import java.util.UUID
 import kotlin.concurrent.thread
 
-/** Eingehende SMS: an den PC weiterleiten; ist der PC nicht erreichbar, Code direkt auf dem Handy anbieten. */
+/**
+ * Incoming SMS: the code is found on the phone and offered right away (notification, clipboard,
+ * keyboard strip). Only afterwards, and only if a code was found, the SMS is forwarded once to the
+ * paired PC so Chrome there gets it too. An SMS without a code never leaves the phone.
+ */
 class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
-        // Mehrteilige SMS nach Absender zusammensetzen
+        // Reassemble multipart SMS per sender
         val bySender = parts.groupBy { it.displayOriginatingAddress ?: it.originatingAddress ?: "" }
+        val toForward = mutableListOf<Triple<String, String, Long>>()
+        for ((from, msgs) in bySender) {
+            val text = msgs.joinToString("") { it.displayMessageBody ?: it.messageBody ?: "" }
+            val ts = msgs.first().timestampMillis.takeIf { it > 0 } ?: System.currentTimeMillis()
+            val found = Extract.find(text) ?: continue
+            CodeRepo.add(ctx, Code(UUID.randomUUID().toString(), found.code, "sms", null, from, ts, ts + CODE_TTL_MS))
+            toForward += Triple(from, text, ts)
+        }
+        if (toForward.isEmpty() || !Prefs(ctx).configured) return
         val pending = goAsync()
         thread(name = "sms-forward") {
             try {
-                for ((from, msgs) in bySender) {
-                    val text = msgs.joinToString("") { it.displayMessageBody ?: it.messageBody ?: "" }
-                    val ts = msgs.first().timestampMillis.takeIf { it > 0 } ?: System.currentTimeMillis()
-                    handle(ctx, from, text, ts)
-                }
+                for ((from, text, ts) in toForward) forward(ctx, from, text, ts)
             } finally {
                 pending.finish()
             }
         }
     }
 
-    private fun handle(ctx: Context, from: String, text: String, ts: Long) {
-        val prefs = Prefs(ctx)
-        if (prefs.configured) {
-            repeat(3) { attempt ->
-                try {
-                    Api(ctx).postSms(from, text, ts)?.let { CodeRepo.add(ctx, it) }
-                    return
-                } catch (e: Exception) {
-                    prefs.lastError = ctx.getString(R.string.err_sms_forward, e.message ?: "")
-                    Thread.sleep(1500L * (attempt + 1))
-                }
-            }
+    /** Single attempt with short timeouts (3 s connect, 5 s read): the code is already on the phone. */
+    private fun forward(ctx: Context, from: String, text: String, ts: Long) {
+        try {
+            Api(ctx).postSms(from, text, ts, connectTimeoutMs = 3_000, readTimeoutMs = 5_000)
+        } catch (e: Exception) {
+            Prefs(ctx).lastError = ctx.getString(R.string.err_sms_forward, e.message ?: e.javaClass.simpleName)
         }
-        // Fallback: lokal erkennen, damit der Code trotzdem in der Tastaturleiste landet
-        LocalExtract.extract(text)?.let { code ->
-            CodeRepo.add(ctx, Code(UUID.randomUUID().toString(), code, "sms", null, from, ts, ts + 10 * 60_000))
-        }
+    }
+
+    private companion object {
+        const val CODE_TTL_MS = 10 * 60_000L
     }
 }
 
@@ -59,7 +62,8 @@ class BootReceiver : BroadcastReceiver() {
 class CopyReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val code = intent.getStringExtra("code") ?: return
-        CodeRepo.copy(ctx, code)
+        val expiresAt = intent.getLongExtra("expiresAt", System.currentTimeMillis() + 10 * 60_000L)
+        CodeRepo.copy(ctx, code, expiresAt)
         ctx.getSystemService(NotificationManager::class.java).cancel(intent.getIntExtra("nid", 0))
     }
 }

@@ -14,7 +14,13 @@
     <string name="token_hint">Handy-Token</string>
     <string name="save_connect">Speichern &amp; verbinden</string>
     <string name="saved">Gespeichert</string>
-    <string name="pair_invalid">Kopplungsdaten ungültig</string>
+    <string name="pair_invalid">Der Kopplungslink enthält keine gültige http- oder https-Adresse. Starte die Kopplung am PC noch einmal.</string>
+    <string name="pair_confirm_title">Mit %1$s koppeln?</string>
+    <string name="pair_confirm_text">Codehop schickt SMS-Codes an den Dienst unter %1$s und empfängt Codes von dort. Nur fortfahren, wenn du die Kopplung gerade an deinem eigenen PC gestartet hast.</string>
+    <string name="pair_confirm_button">Koppeln</string>
+    <string name="pair_rejected_title">Kopplung abgelehnt</string>
+    <string name="pair_rejected_host">Dieser Kopplungslink zeigt auf %1$s. Codehop koppelt nur mit einem PC im eigenen Heimnetz oder im eigenen Tailscale-Netz, deshalb wurde nichts gespeichert.</string>
+    <string name="pair_rejected_token">Der Kopplungslink enthält kein gültiges Token (mindestens 16 Zeichen). Starte die Kopplung am PC noch einmal.</string>
     <string name="paired">Mit dem PC gekoppelt</string>
 
     <string name="status_unpaired">Noch nicht mit dem PC gekoppelt</string>
@@ -36,7 +42,8 @@
     <string name="ch_codes_desc">Zeigt neue Codes aus SMS, Gmail und Outlook</string>
     <string name="ch_sync_name">Verbindung zum PC</string>
     <string name="ch_sync_desc">Dauerhafte Benachrichtigung, solange die App auf Codes vom PC wartet</string>
-    <string name="notif_copy">Kopieren</string>
+    <string name="notif_copy">%1$s kopieren</string>
+    <string name="notif_public_title">Code von %1$s</string>
     <string name="notif_in_clipboard"> · in Zwischenablage</string>
 
     <string name="sync_connecting">Verbinde mit dem PC …</string>
@@ -46,7 +53,7 @@
     <string name="sync_unreachable">PC nicht erreichbar – neuer Versuch …</string>
 
     <string name="section_accounts">Konten</string>
-    <string name="accounts_hint">Einmal anmelden. Code Autofill liest neue Mails nur lesend und nur auf diesem Gerät.</string>
+    <string name="accounts_hint">Einmal anmelden. Codehop liest neue Mails nur lesend und nur auf diesem Gerät.</string>
     <string name="signin_with">Mit %1$s anmelden</string>
     <string name="signed_in_as">%1$s: %2$s</string>
     <string name="signed_in">angemeldet</string>
@@ -55,11 +62,11 @@
     <string name="signin_ok">Bei %1$s angemeldet</string>
     <string name="signin_failed">Anmeldung bei %1$s fehlgeschlagen: %2$s</string>
     <string name="signin_cancelled">abgebrochen</string>
-    <string name="google_unverified_hint">Google zeigt eventuell „Google hat diese App nicht überprüft“. Dann auf „Erweitert“ und „Weiter zu Code Autofill“ tippen.</string>
+    <string name="google_unverified_hint">Google zeigt eventuell „Google hat diese App nicht überprüft“. Dann auf „Erweitert“ und „Weiter zu …“ (mit dem dort angezeigten App-Namen) tippen.</string>
     <string name="section_advanced">Erweitert</string>
     <string name="advanced_show">Erweiterte Einstellungen anzeigen</string>
     <string name="advanced_hide">Erweiterte Einstellungen ausblenden</string>
-    <string name="pc_hint">Optional: Verbindung zum Code-Autofill-Dienst am PC, damit SMS-Codes auch im Chrome am PC ankommen.</string>
+    <string name="pc_hint">Optional: Verbindung zum Codehop-Dienst am PC, damit SMS-Codes auch im Chrome am PC ankommen.</string>
     <string name="client_id_google">Eigene Google-Client-ID (optional)</string>
     <string name="client_id_microsoft">Eigene Microsoft-Client-ID (optional)</string>
 

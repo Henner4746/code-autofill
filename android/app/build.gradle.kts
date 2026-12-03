@@ -21,8 +21,8 @@ android {
         minSdk = 30 // Android 11: Inline-Vorschläge in der Tastaturleiste
         // Bewusst nicht 37: Ab targetSdk 37 hält Android 17 normale Code-SMS drei Stunden zurück.
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         // AppAuth fängt die Rückkehr aus dem Browser über dieses Schema ab (Google und Microsoft)
         manifestPlaceholders["appAuthRedirectScheme"] = "click.henrik.codeautofill"
     }
@@ -51,6 +51,11 @@ android {
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
+    }
+
+    // Existing lint findings are recorded in lint-baseline.xml; new ones fail the build.
+    lint {
+        baseline = file("lint-baseline.xml")
     }
 
     compileOptions {

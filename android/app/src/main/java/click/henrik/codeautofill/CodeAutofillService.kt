@@ -24,7 +24,7 @@ import androidx.autofill.inline.v1.InlineSuggestionUi
 /**
  * Optionaler Android-Autofill-Dienst: Frische Codes erscheinen als Vorschlag direkt in der Leiste
  * über der Tastatur (Gboard & Co. unterstützen Inline-Vorschläge seit Android 11).
- * Aktivieren: Einstellungen > System > Sprachen & Eingabe > Autofill-Dienst > Code Autofill.
+ * Aktivieren: Einstellungen > System > Sprachen & Eingabe > Autofill-Dienst > Codehop.
  */
 class CodeAutofillService : AutofillService() {
 

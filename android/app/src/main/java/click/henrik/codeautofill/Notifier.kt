@@ -10,7 +10,7 @@ import android.content.Intent
 object Notifier {
     const val CH_CODES = "codes"
     const val CH_SYNC = "sync"
-    const val SYNC_ID = 1
+    const val SYNC_ID = NotificationIds.SYNC
 
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -44,7 +44,7 @@ object Notifier {
     fun showReauth(ctx: Context, p: Provider) {
         channels(ctx)
         val open = PendingIntent.getActivity(
-            ctx, 2000 + p.ordinal, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+            ctx, NotificationIds.REAUTH_BASE + p.ordinal, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         val n = Notification.Builder(ctx, CH_CODES)
             .setSmallIcon(R.drawable.ic_stat_code)
@@ -53,25 +53,41 @@ object Notifier {
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        ctx.getSystemService(NotificationManager::class.java).notify(2000 + p.ordinal, n)
+        ctx.getSystemService(NotificationManager::class.java).notify(NotificationIds.REAUTH_BASE + p.ordinal, n)
     }
 
     fun showCode(ctx: Context, c: Code) {
         channels(ctx)
-        val nid = 1000 + (c.id.hashCode() and 0xffff)
+        val nid = NotificationIds.forCode(c.id)
         val copy = PendingIntent.getBroadcast(
             ctx, nid,
-            Intent(ctx, CopyReceiver::class.java).putExtra("code", c.code).putExtra("nid", nid),
+            Intent(ctx, CopyReceiver::class.java)
+                .putExtra("code", c.code)
+                .putExtra("expiresAt", c.expiresAt)
+                .putExtra("nid", nid),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val timeout = c.expiresAt - System.currentTimeMillis()
+        // Lock screen: only "Code from <service>", never the digits or the sender's number.
+        val publicVersion = Notification.Builder(ctx, CH_CODES)
+            .setSmallIcon(R.drawable.ic_stat_code)
+            .setContentTitle(ctx.getString(R.string.notif_public_title, Format.publicName(c.service, c.source)))
+            .setCategory(Notification.CATEGORY_MESSAGE)
+            .build()
         val n = Notification.Builder(ctx, CH_CODES)
             .setSmallIcon(R.drawable.ic_stat_code)
-            .setContentTitle("${c.code}  ·  ${c.service ?: "Code"}")
+            .setContentTitle("${Format.groupCode(c.code)}  ·  ${c.service ?: "Code"}")
             .setContentText(c.label + if (Prefs(ctx).clipboard) ctx.getString(R.string.notif_in_clipboard) else "")
             .setCategory(Notification.CATEGORY_MESSAGE)
-            .setTimeoutAfter(c.expiresAt - System.currentTimeMillis())
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
+            .setTimeoutAfter(timeout)
             .setAutoCancel(true)
-            .addAction(Notification.Action.Builder(null, ctx.getString(R.string.notif_copy), copy).build())
+            // Tapping the body copies the code, same as the action button.
+            .setContentIntent(copy)
+            .addAction(
+                Notification.Action.Builder(null, ctx.getString(R.string.notif_copy, Format.groupCode(c.code)), copy).build(),
+            )
             .build()
         ctx.getSystemService(NotificationManager::class.java).notify(nid, n)
     }

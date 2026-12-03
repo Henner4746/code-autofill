@@ -3,6 +3,7 @@ package click.henrik.codeautofill
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
@@ -41,7 +42,8 @@ class MainActivity : Activity() {
         prefs = Prefs(this)
         Notifier.channels(this)
         buildUi()
-        handlePairing(intent)
+        // Only for a fresh start: after a rotation the same intent must not ask again.
+        if (savedInstanceState == null) handlePairing(intent)
         if (SyncService.shouldRun(this)) SyncService.start(this)
     }
 
@@ -80,18 +82,40 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
-    /** codeautofill://pair?url=http://192.168.x.x:47823&token=… (vom PC per adb geschickt) */
+    /**
+     * codeautofill://pair?url=http://192.168.x.x:47823&token=... (sent from the PC via adb).
+     * Any app or web page can fire this link, so nothing is stored until the user confirms, and
+     * only hosts on the local network or Tailscale are accepted (see [Pairing]).
+     */
     private fun handlePairing(intent: Intent?) {
         val uri = intent?.data ?: return
         if (uri.scheme != "codeautofill" || uri.host != "pair") return
         val url = uri.getQueryParameter("url").orEmpty()
         val token = uri.getQueryParameter("token").orEmpty()
-        if (!url.startsWith("http") || token.length < 16) {
-            toast(getString(R.string.pair_invalid))
-            return
+        when (val check = Pairing.check(url, token)) {
+            is Pairing.Check.Ok -> AlertDialog.Builder(this)
+                .setTitle(getString(R.string.pair_confirm_title, check.display))
+                .setMessage(getString(R.string.pair_confirm_text, check.display))
+                .setPositiveButton(R.string.pair_confirm_button) { _, _ -> applyPairing(check) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            is Pairing.Check.Rejected -> AlertDialog.Builder(this)
+                .setTitle(R.string.pair_rejected_title)
+                .setMessage(
+                    when (check.reason) {
+                        Pairing.Reason.HOST_NOT_ALLOWED -> getString(R.string.pair_rejected_host, check.display ?: "")
+                        Pairing.Reason.BAD_TOKEN -> getString(R.string.pair_rejected_token)
+                        Pairing.Reason.BAD_URL -> getString(R.string.pair_invalid)
+                    },
+                )
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
         }
-        prefs.url = url
-        prefs.token = token
+    }
+
+    private fun applyPairing(ok: Pairing.Check.Ok) {
+        prefs.url = ok.url
+        prefs.token = ok.token
         urlField.setText(prefs.url)
         tokenField.setText(prefs.token)
         SyncService.start(this)
@@ -305,7 +329,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 isClickable = true
-                setOnClickListener { CodeRepo.copy(this@MainActivity, c.code) }
+                setOnClickListener { CodeRepo.copy(this@MainActivity, c.code, c.expiresAt) }
                 addView(TextView(this@MainActivity).apply {
                     text = c.code
                     textSize = 24f

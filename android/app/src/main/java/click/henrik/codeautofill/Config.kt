@@ -8,7 +8,8 @@ package click.henrik.codeautofill
  */
 object Config {
     const val GOOGLE_CLIENT_ID = ""
-    const val MICROSOFT_CLIENT_ID = ""
+    // Entra app registration "Codehop" (personal Microsoft accounts only, Mail.Read delegated)
+    const val MICROSOFT_CLIENT_ID = "503a5aa6-0d2d-43f5-a77a-74fdbd074b6b"
 
     const val GOOGLE_REDIRECT = "click.henrik.codeautofill:/oauth2redirect"
     const val MICROSOFT_REDIRECT = "click.henrik.codeautofill://auth"

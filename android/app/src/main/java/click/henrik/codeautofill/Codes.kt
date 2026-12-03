@@ -1,10 +1,13 @@
 package click.henrik.codeautofill
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import org.json.JSONObject
 
 /** Ein empfangener Einmal-Code (nur im Arbeitsspeicher, verfällt nach 10 Minuten). */
@@ -62,17 +65,44 @@ object CodeRepo {
         }
         val app = ctx.applicationContext
         main.post {
-            if (Prefs(app).clipboard) copy(app, c.code, silent = true)
+            if (Prefs(app).clipboard) copy(app, c.code, c.expiresAt, silent = true)
             Notifier.showCode(app, c)
             listeners.toList().forEach { it() }
         }
     }
 
-    fun copy(ctx: Context, code: String, silent: Boolean = false) {
+    /** Sequence number of the clip we set last; a scheduled clear only runs if it still matches. */
+    private var lastClipSeq = 0L
+
+    /**
+     * Puts [code] on the clipboard, marked as sensitive (keyboards and the clipboard preview then
+     * hide it), and clears it again when the code expires.
+     *
+     * The clear runs only if this is still the newest clip we set. We cannot check whether the user
+     * copied something else in the meantime: since Android 10 a background app cannot read the
+     * clipboard. So in the rare case that the user copies their own text after our code and before
+     * the code expires, that text is cleared too. We accept this small risk because a code left on
+     * the clipboard for hours is the bigger one. If the process dies first, the clip is not cleared.
+     */
+    fun copy(ctx: Context, code: String, expiresAt: Long, silent: Boolean = false) {
         val cm = ctx.getSystemService(ClipboardManager::class.java) ?: return
-        cm.setPrimaryClip(ClipData.newPlainText("Code", code))
+        val clip = ClipData.newPlainText("Code", code)
+        clip.description.extras = PersistableBundle().apply { putBoolean(EXTRA_IS_SENSITIVE, true) }
+        cm.setPrimaryClip(clip)
         if (!silent) android.widget.Toast.makeText(ctx, ctx.getString(R.string.copied, code), android.widget.Toast.LENGTH_SHORT).show()
+
+        val seq = synchronized(this) { ++lastClipSeq }
+        val app = ctx.applicationContext
+        main.postDelayed({
+            if (synchronized(this) { lastClipSeq == seq }) {
+                runCatching { app.getSystemService(ClipboardManager::class.java)?.clearPrimaryClip() }
+            }
+        }, (expiresAt - System.currentTimeMillis()).coerceAtLeast(0))
     }
+
+    /** ClipDescription.EXTRA_IS_SENSITIVE exists from API 33; older versions honour the same literal key. */
+    private val EXTRA_IS_SENSITIVE =
+        if (Build.VERSION.SDK_INT >= 33) ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE"
 
     fun listen(l: () -> Unit) = synchronized(this) { listeners.add(l) }
     fun unlisten(l: () -> Unit) = synchronized(this) { listeners.remove(l) }
