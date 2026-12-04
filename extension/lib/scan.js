@@ -18,6 +18,8 @@
   // Defined custom elements without a shadow root may attach one a moment later (after a timeout or an async
   // import), which no observer reports: a few of them are checked again on each look for a few seconds
   const MAX_WATCH = 32;
+  // Per tag, so a list of one light-DOM component (rows, cards) cannot take every slot from the code component
+  const MAX_WATCH_PER_TAG = 3;
   const WATCH_MS = 8000;
   // Elements with a hyphen in their tag name: custom elements (and a few SVG elements, which the walk counts too)
   const CUSTOM_XPATH = "//*[contains(local-name(), '-')]";
@@ -76,6 +78,7 @@
     const customTags = new Set(); // custom tag names seen (for the busy page's query)
     const watched = new Map(); // defined custom element without a shadow root yet -> {tag, until}
     const lightTags = new Set(); // tags whose watched element got no shadow root in time: not watched again
+    const perTag = new Map(); // tag -> elements of it being watched now
     let candidates = null; // ':not(:defined),x-a,x-b', rebuilt when a tag was added
     let young = []; // hosts not walked and observed yet
     let queued = [];
@@ -102,7 +105,7 @@
       }
       if (hosts.has(el)) return false;
       hosts.add(el);
-      watched.delete(el);
+      unwatch(el);
       lightTags.delete(tag);
       young.push(el);
       newFields(sr); // counted as seen; a new host means a rescan anyway
@@ -112,7 +115,18 @@
     /** A defined custom element without a shadow root: checked again on the next looks (see checkWatched) */
     function watch(el, tag) {
       if (watched.size >= MAX_WATCH || lightTags.has(tag) || watched.has(el)) return;
+      if ((perTag.get(tag) || 0) >= MAX_WATCH_PER_TAG) return;
+      perTag.set(tag, (perTag.get(tag) || 0) + 1);
       watched.set(el, { tag, until: now() + WATCH_MS });
+    }
+
+    function unwatch(el) {
+      const w = watched.get(el);
+      if (!w) return;
+      watched.delete(el);
+      const n = (perTag.get(w.tag) || 1) - 1;
+      if (n > 0) perTag.set(w.tag, n);
+      else perTag.delete(w.tag);
     }
 
     /** Watched elements that attached a shadow root since become hosts; elements gone or out of time are dropped */
@@ -120,12 +134,12 @@
       let found = false;
       const t = now();
       for (const [el, w] of watched) {
-        if (!el.isConnected) watched.delete(el);
+        if (!el.isConnected) unwatch(el);
         else if (el.shadowRoot) {
-          watched.delete(el);
+          unwatch(el);
           if (checkCustom(el, w.tag)) found = true;
         } else if (t >= w.until) {
-          watched.delete(el);
+          unwatch(el);
           if (lightTags.size < MAX_TAGS) lightTags.add(w.tag);
         }
       }

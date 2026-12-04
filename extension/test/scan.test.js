@@ -637,3 +637,17 @@ test('adopt: a focused host not known yet is tracked and its shadow tree observe
   assert.equal(t.adopt(el('x-plain')), false);
   assert.equal(t.adopt(host(el('div'), el('input'))), false);
 });
+
+test('a list of one light-DOM component cannot take every watch slot from a late-shadow component', () => {
+  let clock = 0;
+  const t = S.createShadowTracker({ now: () => clock });
+  const rows = Array.from({ length: 40 }, () => el('x-row'));
+  const otp = el('x-otp');
+  t.note([added(el('div', ...rows, otp))]);
+  t.look();
+  assert.ok(t.stats().watched <= 4, `watched ${t.stats().watched}`);
+  clock += 500;
+  host(otp, el('input'));
+  assert.equal(t.look(), true);
+  assert.equal(t.roots().length, 1);
+});
