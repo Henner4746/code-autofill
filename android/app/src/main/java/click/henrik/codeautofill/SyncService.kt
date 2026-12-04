@@ -13,17 +13,18 @@ import android.os.IBinder
 import android.os.PowerManager
 import net.openid.appauth.AuthorizationService
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
- * Holt Codes im Hintergrund:
- *  - direkt aus Gmail / Outlook (nach Anmeldung in der App), mostly in bursts: every 3 s for 2 minutes once an
+ * Fetches codes in the background:
+ *  - directly from Gmail / Outlook (after signing in in the app), mostly in bursts: every 3 s for 2 minutes once an
  *    OTP field asks for autofill or the app is opened, otherwise every 20 s while the screen is on (see [PollSchedule]);
- *  - optional vom eigenen PC (Long-Polling), falls die App mit dem PC-Dienst gekoppelt ist; the same poll brings
+ *  - optionally from the user's own PC (long polling) if the app is paired with the companion; the same poll brings
  *    `used` events, so a code entered on the PC is greyed out here and its notification removed.
- * Kein Server eines Dritten: Mails werden direkt bei Google/Microsoft gelesen und nur auf dem Gerät ausgewertet.
+ * No third-party server: mail is read directly from Google/Microsoft and only evaluated on the device.
  * Stops itself when no account is usable and no PC is paired.
  */
 class SyncService : Service() {
@@ -54,13 +55,31 @@ class SyncService : Service() {
         override fun onReceive(context: Context, intent: Intent) = wake()
     }
 
-    /** The network came back (or the app may use it again): the PC loop, waiting while offline, connects at once. */
+    /**
+     * The default network as the callback last reported it, and whether this app is blocked from using it: both
+     * loops ask [online] before every poll, which then costs no binder call.
+     */
+    @Volatile private var defaultNetwork: Network? = null
+    @Volatile private var networkBlocked = false
+
+    /**
+     * Keeps [defaultNetwork] and [networkBlocked] current. When the network comes back (or the app may use it again)
+     * the PC loop, waiting while offline, connects at once.
+     */
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            pcWakeups.release()
+            // Always followed right away by onBlockedStatusChanged, which wakes the PC loop once the blocked state of
+            // this network is known (waking it here could let it try a network it may not use)
+            defaultNetwork = network
+        }
+
+        override fun onLost(network: Network) {
+            // A switch to another network reports that one in onAvailable; only the current one going away counts
+            if (defaultNetwork == network) defaultNetwork = null
         }
 
         override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
+            networkBlocked = blocked
             if (!blocked) pcWakeups.release()
         }
     }
@@ -72,7 +91,10 @@ class SyncService : Service() {
         auth = AuthorizationService(applicationContext)
         // A protected system broadcast: no export flag needed
         registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON))
-        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
+        val cm = getSystemService(ConnectivityManager::class.java)
+        // Read once (null also when the network is blocked for this app); the callback keeps it current from here on
+        defaultNetwork = cm.activeNetwork
+        cm.registerDefaultNetworkCallback(network)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -132,17 +154,20 @@ class SyncService : Service() {
                 try {
                     pollProvider(p, prefs)
                     ok += p.label
-                    failing -= p
+                    setFailing(p, false)
                 } catch (e: Accounts.ReauthRequired) {
                     // Polling for this account stops; the notification is posted only when the flag is newly set
-                    failing -= p
-                    if (Accounts.persist(this).markNeedsReauth(p.id, e.generation)) Notifier.showReauth(this, p)
+                    setFailing(p, false)
+                    if (Accounts.persist(this).markNeedsReauth(p.id, e.generation)) {
+                        Notifier.showReauth(this, p)
+                        StatusEvents.changed()
+                    }
                 } catch (e: HttpError) {
-                    failing += p
+                    setFailing(p, true)
                     if (e.status == 429) rateLimitedUntil[p] = now + RATE_LIMIT_PAUSE_MS
                 } catch (e: Exception) {
-                    // Netzfehler: beim nächsten Durchlauf erneut versuchen
-                    failing += p
+                    // Network error: try again on the next round
+                    setFailing(p, true)
                 }
             }
             // A burst keeps running after a code was found: a resend or the next login step often brings another one
@@ -157,7 +182,7 @@ class SyncService : Service() {
         val mem = cursors[p]?.takeIf { it.generation == generation && it.written == stored }
             ?: MailCursor(generation, stored, stored).also { cursors[p] = it }
         val cursor = mem.value
-        val since = maxOf(cursor, now - CODE_TTL_MS) - 60_000 // 1 Min. Überlappung
+        val since = maxOf(cursor, now - CODE_TTL_MS) - 60_000 // 1 min overlap
         var historyId: String? = null
         val messages = withFreshToken(p, generation) { token ->
             when (p) {
@@ -294,6 +319,12 @@ class SyncService : Service() {
 
     // ------------------------------------------------------------------ Status
 
+    /** The main screen shows an account whose last poll failed; it is told only when that changes. */
+    private fun setFailing(p: Provider, value: Boolean) {
+        val changed = if (value) failing.add(p) else failing.remove(p)
+        if (changed) StatusEvents.changed()
+    }
+
     private fun setMail(s: String) {
         mailStatus = s
         render()
@@ -317,7 +348,8 @@ class SyncService : Service() {
         }
     }
 
-    private fun online(): Boolean = getSystemService(ConnectivityManager::class.java).activeNetwork != null
+    /** Same answer as ConnectivityManager.activeNetwork != null, from what [network] reported. */
+    private fun online(): Boolean = defaultNetwork != null && !networkBlocked
 
     private fun sleep(ms: Long) {
         try {
@@ -398,4 +430,23 @@ class SyncService : Service() {
 
         fun shouldRun(ctx: Context) = Accounts.anyActive(ctx) || Prefs(ctx).configured
     }
+}
+
+/**
+ * Tells the main screen that background state it shows has changed: the PC link came back or failed, a mail account
+ * started or stopped failing, or a sign-in expired. Listeners run on the thread that made the change. New and used
+ * codes have their own listeners ([CodeRepo.listen]).
+ */
+object StatusEvents {
+    private val listeners = CopyOnWriteArraySet<() -> Unit>()
+
+    fun listen(l: () -> Unit) {
+        listeners += l
+    }
+
+    fun unlisten(l: () -> Unit) {
+        listeners -= l
+    }
+
+    fun changed() = listeners.forEach { it() }
 }

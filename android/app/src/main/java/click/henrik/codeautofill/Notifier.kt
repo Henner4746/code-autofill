@@ -65,7 +65,7 @@ object Notifier {
     }
 
     /**
-     * Anmeldung bei Google/Microsoft abgelaufen oder widerrufen: einmal antippen, neu anmelden.
+     * The sign-in at Google/Microsoft expired or was revoked: one tap opens the app to sign in again.
      * Posted once per expiry (see [AuthPersist.markNeedsReauth]); cancelled by a new sign-in or sign-out.
      */
     fun showReauth(ctx: Context, p: Provider) {

@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Verbindung zum Code-Dienst auf dem PC (companion). */
+/** Connection to the code service on the PC (the companion). */
 class Api(private val ctx: Context) {
     private val prefs = Prefs(ctx)
 
@@ -42,7 +42,7 @@ class Api(private val ctx: Context) {
         return text
     }
 
-    /** SMS an den PC schicken; Antwort enthält den erkannten Code (oder null). */
+    /** Sends an SMS to the PC; the answer holds the code the companion found, or null. */
     fun postSms(from: String, text: String, receivedAt: Long, connectTimeoutMs: Int = 8_000, readTimeoutMs: Int = 15_000): Code? {
         val c = open("/api/sms", readTimeoutMs, connectTimeoutMs)
         try {
@@ -58,7 +58,7 @@ class Api(private val ctx: Context) {
         }
     }
 
-    /** Schneller Verbindungstest (liefert die aktuellen Codes). */
+    /** Quick connection check (returns the current codes). */
     fun recent(): List<Code> {
         val c = open("/api/codes", 10_000)
         try {
@@ -72,7 +72,7 @@ class Api(private val ctx: Context) {
     /** One answer of [waitCodes]: new codes, PC ids of codes marked used meanwhile, and the next `since`. */
     class Wait(val codes: List<Code>, val used: List<String>, val now: Long)
 
-    /** Long-Polling: wartet bis zu 45 s auf neue Codes (Gmail/Outlook/SMS) oder `used`-Ereignisse. */
+    /** Long poll: waits up to 45 s for new codes (Gmail/Outlook/SMS) or `used` events. */
     fun waitCodes(since: Long): Wait {
         val c = open("/api/wait?since=$since", 60_000)
         try {

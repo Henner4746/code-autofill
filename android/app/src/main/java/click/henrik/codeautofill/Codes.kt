@@ -13,7 +13,7 @@ import org.json.JSONObject
 import java.util.UUID
 import kotlin.concurrent.thread
 
-/** Ein empfangener Einmal-Code (nur im Arbeitsspeicher, verfällt nach 10 Minuten). */
+/** A received one-time code (kept in memory only, expires at [expiresAt], normally 10 minutes after it arrived). */
 data class Code(
     val id: String,
     val code: String,
@@ -123,7 +123,7 @@ object CodeRepo {
     fun add(ctx: Context, c: Code) {
         synchronized(this) {
             if (codes.containsKey(c.id)) return
-            // gleicher Code über zwei Wege (SMS + Server) -> nur einmal
+            // The same code by two routes (e.g. SMS here and from the PC) within 2 minutes: kept once
             val twin = codes.values.firstOrNull { it.code == c.code && kotlin.math.abs(it.receivedAt - c.receivedAt) < 120_000 }
             if (twin != null) {
                 // An SMS found here came back from the PC: remember the PC's id, so "used" works in both directions

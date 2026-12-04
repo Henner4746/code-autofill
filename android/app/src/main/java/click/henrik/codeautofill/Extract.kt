@@ -6,12 +6,12 @@ import kotlin.math.min
 import kotlin.math.round
 
 /**
- * Findet Einmal-Codes in SMS- oder Mail-Text. Kotlin-Fassung von companion/src/extract.js –
- * gleiche Regeln, gleiche Testfälle (siehe ExtractTest).
+ * Finds one-time codes in SMS or mail text. Kotlin port of companion/src/extract.js:
+ * same rules, same test cases (see ExtractTest).
  *
- * 1. WebOTP-Format in der letzten Zeile: "@example.com #123456"
- * 2. Kandidaten in der Nähe von Wörtern wie "Code", "Bestätigungscode", "verification" …
- * 3. Fallback: genau ein eindeutiger Zahlenblock in einer kurzen Nachricht
+ * 1. WebOTP format in the last line: "@example.com #123456"
+ * 2. Candidates near words like "Code", "Bestätigungscode", "verification" ...
+ * 3. Fallback: exactly one unambiguous block of digits in a short message
  */
 object Extract {
     data class Result(val code: String, val confidence: Double, val kind: String, val originDomain: String? = null)

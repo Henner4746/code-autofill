@@ -67,6 +67,18 @@ class BookkeepingTest {
     }
 
     @Test
+    fun pcCountsAsConnectedFor90SecondsAfterItsLastAnswer() {
+        assertFalse("never answered", PcLinkBook.connected(0, t0))
+        assertTrue(PcLinkBook.connected(t0, t0))
+        assertTrue(PcLinkBook.connected(t0, t0 + PcLinkBook.CONNECTED_MS - 1))
+        assertFalse(PcLinkBook.connected(t0, t0 + PcLinkBook.CONNECTED_MS))
+        val book = PcLinkBook(lastSync = 0, lastError = "")
+        book.synced(t0)
+        assertTrue(book.connected(t0 + 45_000))
+        assertFalse(book.connected(t0 + 90_000))
+    }
+
+    @Test
     fun smsForwardFitsInTheReceiverBudget() {
         assertEquals(SmsBudget.CONNECT_MS to SmsBudget.READ_MS, SmsBudget.forwardTimeouts(SmsBudget.TOTAL_MS))
         assertEquals(SmsBudget.CONNECT_MS to SmsBudget.READ_MS, SmsBudget.forwardTimeouts(8_000))

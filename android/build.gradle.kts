@@ -1,10 +1,10 @@
-// AGP 9 bringt Kotlin eingebaut mit; ein eigenes Kotlin-Plugin ist nicht nötig.
+// AGP 9 has Kotlin built in; no separate Kotlin plugin is needed.
 plugins {
     alias(libs.plugins.android.application) apply false
 }
 
-// Build-Ausgaben unter %LOCALAPPDATA% (synchronisierte Ordner wie Google Drive halten sonst Dateien fest).
-// In CI (kein LOCALAPPDATA) bleibt alles im normalen build-Ordner.
+// Build output goes to %LOCALAPPDATA% (synced folders such as Google Drive otherwise hold files open).
+// In CI (no LOCALAPPDATA) everything stays in the usual build folder.
 val buildRoot = (findProperty("buildRoot") as String?)
     ?: System.getenv("LOCALAPPDATA")?.let { "$it/Builds/code-autofill" }
 if (buildRoot != null) {

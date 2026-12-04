@@ -45,11 +45,13 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The main screen (layout in res/layout/activity_main.xml): the latest code first, then earlier codes, setup,
- * accounts, the clipboard switch, advanced settings and privacy. A one-second tick keeps the expiry, the ages
- * and the status current while the screen is visible; sections are rebuilt only when their content changed,
- * so TalkBack focus and typed text are not lost. The tick itself stays cheap: texts are built only when their
- * inputs change (see [PcInputs]) and set only when they differ, and permissions and system settings are read
- * again when the screen comes back or gets focus, otherwise every few seconds (see [readSystem]).
+ * accounts, the clipboard switch, advanced settings and privacy. While a code is shown, a one-second tick keeps
+ * its expiry countdown and the ages current; without one the screen wakes only for the next real deadline (see
+ * [nextTickMs]), and new codes and background status changes refresh it through their listeners. Sections are
+ * rebuilt only when their content changed, so TalkBack focus and typed text are not lost. A refresh stays cheap:
+ * texts are built only when their inputs change (see [PcInputs]) and set only when they differ, and permissions
+ * and system settings are read again when the screen comes back or gets focus, otherwise at most every 30 s
+ * (see [readSystem]).
  */
 class MainActivity : Activity() {
     /** First used after the layout is inflated, by when [onCreate]'s background task has opened the file. */
@@ -87,13 +89,19 @@ class MainActivity : Activity() {
     private lateinit var clientFields: Map<Provider, EditText>
 
     private val main = Handler(Looper.getMainLooper())
-    private val tick = object : Runnable {
-        override fun run() {
-            refresh()
-            main.postDelayed(this, 1_000)
-        }
-    }
+
+    /** [refresh] schedules the next tick itself (see [scheduleTick]). */
+    private val tick = Runnable { refresh() }
+
+    /** New or used codes ([CodeRepo]) and background status changes ([StatusEvents]). */
     private val onCodes: () -> Unit = { runOnUiThread { refresh() } }
+
+    /** Between onResume and onPause: only then does [refresh] schedule the next tick. */
+    private var resumed = false
+
+    /** Until when (wall clock) the PC counts as connected unless it answers again; 0 when it is not connected. */
+    private var pcConnectedUntil = 0L
+
     private val resetCopyLabel = Runnable { setCopyLabel(copied = false) }
 
     /** What is on screen now; a section is rebuilt only when its key changes. */
@@ -137,8 +145,8 @@ class MainActivity : Activity() {
     private class PcState(val icon: Int, val tint: Int, val text: String, val connected: Boolean)
 
     /**
-     * What the PC status, the header, the checklist and the empty state are built from. The tick compares these
-     * small values every second and builds texts and views again only when one of them changed.
+     * What the PC status, the header, the checklist and the empty state are built from. Every refresh compares
+     * these small values and builds texts and views again only when one of them changed.
      */
     private data class PcInputs(val configured: Boolean, val url: String, val error: String, val connected: Boolean)
     private data class HeaderInputs(
@@ -192,7 +200,7 @@ class MainActivity : Activity() {
         if (savedInstanceState == null) handlePairing(intent)
     }
 
-    @Deprecated("Activity-Ergebnis der Browser-Anmeldung (AppAuth)")
+    @Deprecated("Result of the browser sign-in (AppAuth)")
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -216,8 +224,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         CodeRepo.listen(onCodes)
-        // App geöffnet: wahrscheinlich wird gleich ein Code gebraucht -> kurz schneller abfragen
+        StatusEvents.listen(onCodes)
+        // App opened: a code is probably about to be needed, so poll faster for a short while
         val app = applicationContext
         background.execute { SyncService.burst(app) }
         // Back from the system settings or a permission dialog: read them again
@@ -237,7 +247,9 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        resumed = false
         CodeRepo.unlisten(onCodes)
+        StatusEvents.unlisten(onCodes)
         main.removeCallbacks(tick)
         super.onPause()
     }
@@ -456,6 +468,26 @@ class MainActivity : Activity() {
         renderAccounts(acc)
         renderPc(pc)
         if (codes.isEmpty()) renderSources(acc, pc, sys)
+        scheduleTick(codes.isNotEmpty())
+    }
+
+    private fun scheduleTick(codeShown: Boolean) {
+        main.removeCallbacks(tick)
+        if (resumed) main.postDelayed(tick, nextTickMs(codeShown))
+    }
+
+    /**
+     * Time until something on screen changes by itself. A shown code has a countdown and a drain bar that move
+     * every second (the ages of earlier codes and their expiry are covered by the same tick). Without a code only
+     * two deadlines remain: the PC stops counting as connected 90 s after its last answer, and permissions and
+     * system settings are due to be read again. Everything else that changes (codes, the PC link coming back or
+     * failing, mail errors, an expired sign-in) refreshes the screen through [onCodes].
+     */
+    private fun nextTickMs(codeShown: Boolean): Long {
+        if (codeShown) return 1_000
+        var delay = systemReadAt + SYSTEM_RECHECK_MS - SystemClock.uptimeMillis()
+        if (pcConnectedUntil > 0) delay = minOf(delay, pcConnectedUntil - System.currentTimeMillis())
+        return delay.coerceIn(1, SYSTEM_RECHECK_MS)
     }
 
     /**
@@ -856,15 +888,19 @@ class MainActivity : Activity() {
     private fun pcState(): PcState {
         val last = PcLink.lastSync(this)
         val url = prefs.url
-        val inputs = PcInputs(prefs.configured, url, PcLink.lastError(this), last > 0 && System.currentTimeMillis() - last < 90_000)
-        pcCached?.takeIf { inputs == pcInputs }?.let { return it }
-        pcInputs = inputs
-        return when {
+        val inputs = PcInputs(prefs.configured, url, PcLink.lastError(this), PcLinkBook.connected(last, System.currentTimeMillis()))
+        val state = pcCached?.takeIf { inputs == pcInputs } ?: when {
             !inputs.configured -> PcState(R.drawable.ic_todo, R.color.on_surface_variant, getString(R.string.status_unpaired), false)
             inputs.error.isNotEmpty() -> PcState(R.drawable.ic_error, R.color.error, getString(R.string.status_error, inputs.error), false)
             inputs.connected -> PcState(R.drawable.ic_check, R.color.primary, getString(R.string.status_connected, url), true)
             else -> PcState(R.drawable.ic_warning, R.color.warning, getString(R.string.status_connecting, url), false)
-        }.also { pcCached = it }
+        }.also {
+            pcInputs = inputs
+            pcCached = it
+        }
+        // A later answer moves this on; the tick looks again at this time (see [nextTickMs])
+        pcConnectedUntil = if (state.connected) last + PcLinkBook.CONNECTED_MS else 0L
+        return state
     }
 
     private fun renderPc(pc: PcState) {
@@ -934,8 +970,11 @@ class MainActivity : Activity() {
         /** Alpha of a used code (Material's disabled-content emphasis). */
         const val USED_ALPHA = 0.38f
 
-        /** How often the tick reads permissions and system settings again while the window keeps its focus. */
-        const val SYSTEM_RECHECK_MS = 5_000L
+        /**
+         * How often permissions and system settings are read again while the window keeps its focus. Changes made in
+         * other screens are read at once when this one resumes or gets its focus back.
+         */
+        const val SYSTEM_RECHECK_MS = 30_000L
 
         /** Startup and resume work that must not hold up the first frame; its thread ends when idle. */
         val background = ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS, LinkedBlockingQueue())

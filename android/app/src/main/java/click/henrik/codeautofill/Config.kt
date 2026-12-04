@@ -1,10 +1,10 @@
 package click.henrik.codeautofill
 
 /**
- * Öffentliche OAuth-Client-IDs (keine Geheimnisse – bei Apps ohne Server sind sie per Definition öffentlich).
- * Leer = noch nicht eingerichtet; die Anmelde-Knöpfe weisen dann darauf hin.
- * Eigene IDs (z. B. ein persönliches Google-Projekt ohne Warnhinweis) lassen sich in der App unter
- * "Erweitert" eintragen und haben Vorrang.
+ * Public OAuth client IDs (not secrets: for apps without a server they are public by definition).
+ * Empty = not set up yet; the sign-in buttons then say so.
+ * Own IDs (e.g. a personal Google project without the warning screen) can be entered in the app under
+ * "Advanced" and take precedence.
  */
 object Config {
     // Google Cloud project "Codehop" (mail-sorter-501915), Android client bound to the release key, custom URI scheme enabled

@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.io.File
+import java.io.FileOutputStream
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -12,8 +13,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Speichert die Anmeldedaten (AppAuth-AuthState als JSON) verschlüsselt im App-eigenen Speicher.
- * Der AES-256-GCM-Schlüssel liegt im Android-Keystore und verlässt das Gerät nie.
+ * Stores the sign-ins (the AppAuth AuthState as JSON) encrypted in the app's private storage.
+ * The AES-256-GCM key lives in the Android Keystore and never leaves the device.
  */
 class TokenStore(ctx: Context) {
     private val dir = File(ctx.applicationContext.filesDir, "accounts").apply { mkdirs() }
@@ -43,9 +44,7 @@ class TokenStore(ctx: Context) {
         c.init(Cipher.ENCRYPT_MODE, key())
         val enc = c.doFinal(plain.toByteArray(Charsets.UTF_8))
         val data = Base64.encodeToString(c.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(enc, Base64.NO_WRAP)
-        val tmp = File(dir, "$name.tmp")
-        tmp.writeText(data)
-        tmp.renameTo(File(dir, "$name.bin"))
+        replaceFile(File(dir, "$name.bin"), File(dir, "$name.tmp"), data.toByteArray(Charsets.UTF_8))
     }
 
     @Synchronized
@@ -58,7 +57,7 @@ class TokenStore(ctx: Context) {
             c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
             String(c.doFinal(Base64.decode(enc, Base64.NO_WRAP)), Charsets.UTF_8)
         } catch (e: Exception) {
-            null // z. B. nach Wiederherstellung auf einem anderen Gerät: neu anmelden
+            null // e.g. after a restore on another device (the Keystore key is not there): sign in again
         }
     }
 
@@ -70,5 +69,25 @@ class TokenStore(ctx: Context) {
     private companion object {
         const val ALIAS = "code-autofill-tokens"
         const val TRANSFORM = "AES/GCM/NoPadding"
+    }
+}
+
+/**
+ * Replaces [target] with [bytes]: written to [tmp] and synced first, then renamed over [target], so a crash leaves
+ * either the old or the new file. Should the rename fail, [target] is overwritten in place rather than left as it
+ * was: the caller keeps the new value in memory, and an old sign-in on disk (with a refresh token that may have
+ * been rotated since) would only show up after the next restart. Throws if neither works.
+ */
+internal fun replaceFile(target: File, tmp: File, bytes: ByteArray, rename: (File, File) -> Boolean = File::renameTo) {
+    writeSynced(tmp, bytes)
+    if (rename(tmp, target)) return
+    writeSynced(target, bytes)
+    tmp.delete()
+}
+
+private fun writeSynced(f: File, bytes: ByteArray) {
+    FileOutputStream(f).use {
+        it.write(bytes)
+        it.fd.sync()
     }
 }

@@ -13,7 +13,7 @@ class Prefs(ctx: Context) {
         get() = p.getString("token", "") ?: ""
         set(v) = p.edit().putString("token", v.trim()).apply()
 
-    /** Neue Codes automatisch in die Zwischenablage legen (Gboard zeigt sie dann über der Tastatur). */
+    /** Put new codes on the clipboard automatically (Gboard then shows them above the keyboard). */
     var clipboard: Boolean
         get() = p.getBoolean("clipboard", true)
         set(v) = p.edit().putBoolean("clipboard", v).apply()
@@ -40,18 +40,18 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("smsAsked", false)
         set(v) = p.edit().putBoolean("smsAsked", v).apply()
 
-    /** PC-Kopplung (optional): nur nötig, um SMS-Codes auch im Chrome am PC zu haben */
+    /** Paired with a PC (optional): only needed to get SMS codes in Chrome on the PC as well. */
     val configured get() = url.isNotEmpty() && token.isNotEmpty()
 
-    /** Eigene OAuth-Client-ID (z. B. persönliches Google-Projekt) statt der eingebauten */
+    /** Own OAuth client ID (e.g. a personal Google project) instead of the built-in one; empty = built-in. */
     fun clientIdOverride(p: Provider): String = p_.getString("clientId_${p.id}", "") ?: ""
     fun setClientIdOverride(p: Provider, v: String) = p_.edit().putString("clientId_${p.id}", v.trim()).apply()
 
-    /** Ab wann (ms) neue Mails dieses Kontos gelesen werden */
+    /** Time (ms) from which new mail of this account is read. */
     fun mailCursor(p: Provider): Long = p_.getLong("cursor_${p.id}", 0)
     fun setMailCursor(p: Provider, v: Long) = p_.edit().putLong("cursor_${p.id}", v).apply()
 
-    /** Gmail history ID to continue from (history.list); empty = search by time first */
+    /** Gmail history ID to continue from (history.list); empty = search by time first. */
     var gmailHistoryId: String
         get() = p.getString("gmailHistoryId", "") ?: ""
         set(v) = p.edit().putString("gmailHistoryId", v).apply()
@@ -63,7 +63,7 @@ class Prefs(ctx: Context) {
         e.apply()
     }
 
-    /** Sign-in expired or was revoked: polling for this account stops until the user signs in again */
+    /** Sign-in expired or was revoked: polling for this account stops until the user signs in again. */
     fun needsReauth(accountId: String): Boolean = p_.getBoolean("needsReauth_$accountId", false)
     fun setNeedsReauth(accountId: String, v: Boolean) = p_.edit().putBoolean("needsReauth_$accountId", v).apply()
 
@@ -86,15 +86,28 @@ object PcLink {
     @Synchronized
     fun lastError(ctx: Context): String = book(ctx).lastError
 
-    /** The PC answered. Written under the lock, so the settings never end up older than a later decision. */
-    @Synchronized
+    /**
+     * The PC answered. Written under the lock, so the settings never end up older than a later decision. The main
+     * screen is told only when what it shows changes: the link came back or an error was cleared.
+     */
     fun synced(ctx: Context, now: Long = System.currentTimeMillis()) {
-        book(ctx).synced(now)?.let { Prefs(ctx).writeLink(it) }
+        val shownChanges = synchronized(this) {
+            val b = book(ctx)
+            val changes = !b.connected(now) || b.lastError.isNotEmpty()
+            b.synced(now)?.let { Prefs(ctx).writeLink(it) }
+            changes
+        }
+        if (shownChanges) StatusEvents.changed()
     }
 
     /** The PC could not be reached, or an SMS could not be forwarded to it. */
-    @Synchronized
     fun failed(ctx: Context, error: String) {
-        book(ctx).failed(error)?.let { Prefs(ctx).writeLink(it) }
+        val shownChanges = synchronized(this) {
+            val b = book(ctx)
+            val changes = b.lastError != error
+            b.failed(error)?.let { Prefs(ctx).writeLink(it) }
+            changes
+        }
+        if (shownChanges) StatusEvents.changed()
     }
 }

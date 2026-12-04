@@ -22,16 +22,17 @@ import androidx.autofill.inline.UiVersions
 import androidx.autofill.inline.v1.InlineSuggestionUi
 
 /**
- * Optionaler Android-Autofill-Dienst: Frische Codes erscheinen als Vorschlag direkt in der Leiste
- * über der Tastatur (Gboard & Co. unterstützen Inline-Vorschläge seit Android 11).
- * Aktivieren: Einstellungen > System > Sprachen & Eingabe > Autofill-Dienst > Codehop.
+ * Optional Android autofill service: fresh codes appear as suggestions right in the strip above the keyboard
+ * (Gboard and others support inline suggestions since Android 11).
+ * Enabled from the setup checklist, which opens the system's autofill service picker (on many devices Settings >
+ * System > Languages & input > Autofill service > Codehop).
  */
 class CodeAutofillService : AutofillService() {
 
     private val otpHints = listOf("otp", "one-time-code", "smsotpcode", "2fa", "code", "verification", "pin", "tan")
 
-    // Content.getSlice() ist der dokumentierte Weg für Inline-Vorschläge (androidx.autofill-Beispiele);
-    // die RestrictedApi-Warnung von Lint ist hier ein bekannter Fehlalarm.
+    // Content.getSlice() is the documented way to build inline suggestions (androidx.autofill samples);
+    // Lint's RestrictedApi warning is a known false positive here.
     @SuppressLint("RestrictedApi")
     override fun onFillRequest(request: FillRequest, cancellationSignal: CancellationSignal, callback: FillCallback) {
         val structure = request.fillContexts.lastOrNull()?.structure
@@ -76,9 +77,10 @@ class CodeAutofillService : AutofillService() {
 
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) = callback.onSuccess()
 
-    /** Fokussiertes Textfeld finden; sonst ein Feld, das nach Code-Eingabe aussieht. */
+    /** Whether the field the last [findTarget] returned looks like a code field (hints, id, HTML attributes). */
     @Volatile private var lastOtpLike = false
 
+    /** The focused text field, otherwise a field that looks like a code field. */
     private fun findTarget(structure: AssistStructure): AutofillId? {
         var focused: AutofillId? = null
         var hinted: AutofillId? = null

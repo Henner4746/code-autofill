@@ -6,7 +6,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-/** Eine Mail, wie sie die Code-Erkennung braucht. */
+/** A mail as the code detection needs it. */
 data class MailMessage(
     val id: String,
     val from: String,
@@ -40,7 +40,7 @@ private fun get(url: String, token: String, headers: Map<String, String> = empty
 
 private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-/** HTML grob in lesbaren Text umwandeln (für Mails ohne Textteil). */
+/** Turns HTML roughly into readable text (for mails without a plain-text part). */
 internal fun htmlToText(html: String): String = html
     .replace(Regex("(?is)<(script|style)[^>]*>.*?</\\1>"), " ")
     .replace(Regex("(?i)<br\\s*/?>|</p>|</div>|</tr>|</h\\d>"), "\n")
@@ -50,11 +50,11 @@ internal fun htmlToText(html: String): String = html
     .replace(Regex("\\n\\s*\\n+"), "\n")
     .trim()
 
-/** Gmail REST-API (nur Lesen, Scope gmail.readonly). */
+/** Gmail REST API (read only, scope gmail.readonly). */
 object GmailClient {
     private const val BASE = "https://gmail.googleapis.com/gmail/v1/users/me"
 
-    /** IDs neuer Mails seit [sinceMs] in allen Ordnern inklusive Spam. */
+    /** IDs of mails received since [sinceMs] in all folders, spam included (at most 15). */
     fun newMessageIds(token: String, sinceMs: Long): List<String> {
         val q = enc("after:${sinceMs / 1000}")
         val o = get("$BASE/messages?q=$q&includeSpamTrash=true&maxResults=15&fields=messages(id)", token)
@@ -150,7 +150,7 @@ object GmailClient {
     }
 }
 
-/** Microsoft Graph (Outlook.com/Hotmail, nur Lesen, Scope Mail.Read). */
+/** Microsoft Graph (Outlook.com/Hotmail, read only, scope Mail.Read): inbox and junk folder. */
 object GraphClient {
     private const val BASE = "https://graph.microsoft.com/v1.0/me/mailFolders"
 

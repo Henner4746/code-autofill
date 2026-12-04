@@ -21,13 +21,16 @@ object PersistPolicy {
 /**
  * Connection to the paired PC as the main screen shows it: time of the last answer and the last error. Current in
  * memory after every long poll; [synced] and [failed] return what has to be written to SharedPreferences, or null.
- * The screen calls the PC connected while the last answer is younger than 90 s, so a value written up to
+ * The screen calls the PC connected while the last answer is younger than [CONNECTED_MS], so a value written up to
  * [PersistPolicy.MAX_AGE_MS] ago only matters after the process was restarted, and then the link has to be
  * established again anyway.
  */
 class PcLinkBook(lastSync: Long, lastError: String) {
     /** What to write: null fields stay as they are. */
     data class Write(val lastSync: Long?, val lastError: String?)
+
+    /** Whether the main screen shows the PC as connected at [now], leaving errors aside. */
+    fun connected(now: Long): Boolean = connected(lastSync, now)
 
     var lastSync = lastSync
         private set
@@ -55,6 +58,13 @@ class PcLinkBook(lastSync: Long, lastError: String) {
         if (error == writtenError) return null
         writtenError = error
         return Write(null, error)
+    }
+
+    companion object {
+        /** The PC counts as connected for this long after its last answer (a long poll ends every 45 s). */
+        const val CONNECTED_MS = 90_000L
+
+        fun connected(lastSync: Long, now: Long): Boolean = lastSync > 0 && now - lastSync < CONNECTED_MS
     }
 }
 

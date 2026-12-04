@@ -18,7 +18,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-/** Die beiden Mail-Anbieter, bei denen man sich direkt in der App anmeldet. */
+/** The two mail providers the user signs in to directly in the app. */
 enum class Provider(val id: String, val label: String) {
     GOOGLE("google", "Google"),
     MICROSOFT("microsoft", "Microsoft");
@@ -43,8 +43,8 @@ enum class Provider(val id: String, val label: String) {
 }
 
 /**
- * Anmeldung per OAuth 2.0 (Autorisierungscode + PKCE) im Browser über AppAuth.
- * Die App bekommt nur Lesezugriff auf Mails; Passwörter sieht sie nie.
+ * Sign-in with OAuth 2.0 (authorization code + PKCE) in the browser through AppAuth.
+ * The app only gets read access to mail; it never sees passwords.
  *
  * All reads and writes of the stored sign-in go through [AuthPersist], which keeps sign-out final while a
  * background poll is still running and writes only when something changed.
@@ -64,7 +64,7 @@ object Accounts {
 
     /**
      * What the screen and the mail loop ask about an account (signed in, e-mail), parsed once per stored JSON.
-     * The main screen asks every second and the mail loop every few seconds; [AuthPersist] hands out the same
+     * The main screen asks on every refresh and the mail loop every few seconds; [AuthPersist] hands out the same
      * String until the sign-in changes, so an identity check is enough to know the parse is still current.
      */
     private class Info(val json: String?) {
@@ -101,7 +101,7 @@ object Accounts {
 
     fun anyActive(ctx: Context) = Provider.entries.any { isActive(ctx, it) }
 
-    /** Startet die Anmeldung im Browser; das Ergebnis kommt in [handleResult] an. */
+    /** Starts the sign-in in the browser; the result arrives in [handleResult]. */
     @Suppress("DEPRECATION")
     fun signIn(activity: Activity, p: Provider) {
         val req = AuthorizationRequest.Builder(p.serviceConfig, p.clientId(activity), ResponseTypeValues.CODE, p.redirect)
@@ -112,7 +112,10 @@ object Accounts {
         activity.startActivityForResult(service.getAuthorizationRequestIntent(req), p.requestCode)
     }
 
-    /** Wertet die Rückkehr aus dem Browser aus und tauscht den Code gegen Tokens. */
+    /**
+     * Handles the return from the browser and exchanges the code for tokens. [done] gets null on success, otherwise
+     * an error text.
+     */
     fun handleResult(activity: Activity, requestCode: Int, data: Intent?, done: (Provider, String?) -> Unit): Boolean {
         val p = Provider.entries.firstOrNull { it.requestCode == requestCode } ?: return false
         if (data == null) {
@@ -131,8 +134,13 @@ object Accounts {
             st.update(tokenResp, tokenEx)
             service.dispose()
             if (tokenResp != null && st.refreshToken != null) {
-                // A new sign-in starts a new generation: a poll of the previous sign-in can no longer write
-                persist(activity).signIn(p.id, st.jsonSerializeString())
+                // A new sign-in starts a new generation: a poll of the previous sign-in can no longer write.
+                // Storing it can fail (storage full, Keystore error): reported like a failed sign-in, not a crash.
+                val stored = runCatching { persist(activity).signIn(p.id, st.jsonSerializeString()) }
+                stored.exceptionOrNull()?.let {
+                    done(p, it.message ?: it.javaClass.simpleName)
+                    return@performTokenRequest
+                }
                 Prefs(activity).resetMailState(p)
                 Notifier.cancelReauth(activity, p)
                 done(p, null)
@@ -181,10 +189,10 @@ object Accounts {
     }
 
     /**
-     * Liefert ein gültiges Zugriffstoken (erneuert es bei Bedarf). Nur aus Hintergrund-Threads aufrufen.
+     * Returns a valid access token (refreshing it if needed). Call from background threads only.
      * [forceRefresh] fetches a new access token even if the stored one has not expired yet (used once after a 401).
      * The state is written back only if it changed and the account was not signed out meanwhile.
-     * Wirft [ReauthRequired], wenn der Nutzer sich neu anmelden muss.
+     * Throws [ReauthRequired] when the user has to sign in again.
      */
     fun accessToken(ctx: Context, p: Provider, service: AuthorizationService, forceRefresh: Boolean = false): String {
         val persist = persist(ctx)

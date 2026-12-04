@@ -26,8 +26,8 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
-// Release-Signatur: Schlüssel liegt NICHT im Repo, sondern unter ~/.code-autofill/signing/keystore.properties
-// (oder Pfad per -PsigningProps=...). Fehlt die Datei (CI, F-Droid), wird unsigniert bzw. mit Debug-Schlüssel gebaut.
+// Release signing: the key is NOT in the repo but in ~/.code-autofill/signing/keystore.properties
+// (or a path given with -PsigningProps=...). Without that file (CI, F-Droid) the build is unsigned or debug-signed.
 val signingProps: Properties? = (findProperty("signingProps") as String?
     ?: "${System.getProperty("user.home")}/.code-autofill/signing/keystore.properties")
     .let { file(it) }
@@ -41,11 +41,11 @@ android {
     defaultConfig {
         applicationId = "click.henrik.codeautofill"
         minSdk = 30 // Android 11: Inline-Vorschläge in der Tastaturleiste
-        // Bewusst nicht 37: Ab targetSdk 37 hält Android 17 normale Code-SMS drei Stunden zurück.
+        // Deliberately not 37: from targetSdk 37 on, Android 17 holds back ordinary code SMS for three hours.
         targetSdk = 36
         versionCode = 3
         versionName = "1.2.0"
-        // AppAuth fängt die Rückkehr aus dem Browser über dieses Schema ab (Google und Microsoft)
+        // AppAuth catches the return from the browser through this scheme (Google and Microsoft)
         manifestPlaceholders["appAuthRedirectScheme"] = "click.henrik.codeautofill"
     }
 
@@ -87,7 +87,7 @@ android {
         }
     }
 
-    // F-Droid/IzzyOnDroid: keine Google-Abhängigkeitsinfos im APK (nicht lesbar ohne Google-Schlüssel)
+    // F-Droid/IzzyOnDroid: no Google dependency metadata in the APK (unreadable without Google's key)
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
@@ -127,7 +127,7 @@ tasks.withType<Test>().configureEach {
 
 dependencies {
     implementation(libs.androidx.autofill)
-    // Anmeldung bei Google/Microsoft über den Browser (OAuth 2.0 + PKCE), ohne Google-Play-Dienste
+    // Google/Microsoft sign-in through the browser (OAuth 2.0 + PKCE), without Google Play services
     implementation(libs.appauth)
     implementation(libs.androidx.browser)
     testImplementation(libs.junit)
