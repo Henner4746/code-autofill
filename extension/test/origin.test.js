@@ -1,12 +1,16 @@
 'use strict';
 
-// Tests for lib/origin.js: which page a code belongs to, when it is filled in and submitted on its own,
-// and when it is masked. Runs without a browser: node --test (in the extension folder).
+// Origin binding as the extension gets it from codehop-core (wasm/, through lib/core.js): which page a code
+// belongs to, when it is filled in and submitted on its own, and when it is masked. These were the tests of
+// lib/origin.js; they now check the bindings and the extension's code objects against the core's rules.
+// Runs without a browser: node --test (in the extension folder).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const O = require('../lib/origin.js');
+const core = require('./core-node.js').loadCore();
+
+const O = { ...core, registrableDomain: core.registrable };
 
 const NOW = 1_800_000_000_000;
 const MIN = 60_000;

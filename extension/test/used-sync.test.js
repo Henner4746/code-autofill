@@ -171,18 +171,23 @@ test('hello with an already used code clears its notification', async () => {
 test('"don\'t auto-submit on this site" stores the registrable domain of the tab in storage.local', async () => {
   const clock = { now: 18_000_000_000 };
   const local = area();
-  const w = startWorker({ local, clock, tabs: { [TAB.id]: TAB.url } });
+  const session = area({ codes: [code('sms:1', {}, clock.now - MIN)] });
+  const w = startWorker({ local, session, clock, tabs: { [TAB.id]: TAB.url } });
   await w.ready();
 
   const r = await w.send({ type: 'no-auto-submit', site: 'evil.example' }, { tab: TAB, frameId: 0 });
   assert.deepEqual(r, { ok: true, site: 'contoso.test' }, 'the site comes from the tab URL, not from the message');
   assert.deepEqual(local.data.noAutoSubmitSites, ['contoso.test']);
 
-  // Adding it twice keeps one entry; the list reaches the content scripts with the codes
+  // Adding it twice keeps one entry; the codes reach the content scripts as filled in, but not submitted, here
   await w.send({ type: 'no-auto-submit' }, { tab: { id: 7, url: 'https://www.contoso.test/' } });
   assert.deepEqual(local.data.noAutoSubmitSites, ['contoso.test']);
   const codes = await w.send({ type: 'get-codes' }, { tab: TAB });
-  assert.deepEqual(codes.noAutoSubmitSites, ['contoso.test']);
+  assert.equal(codes.site, 'contoso.test');
+  assert.equal(codes.codes[0].view.autoFill, true);
+  assert.equal(codes.codes[0].view.autoSubmit, false);
+  const elsewhere = await w.send({ type: 'get-codes' }, { tab: { id: 8, url: 'https://contoso.example/' } });
+  assert.equal(elsewhere.codes[0].view.foreign, true);
   assertNoCodesOutsideSession(w);
 });
 

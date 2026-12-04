@@ -58,6 +58,7 @@ test('the renewal alarm is not pushed back by a worker restart', async () => {
 });
 
 test('settings are read from storage.local once until they change', async () => {
+  const now = 4_000_000_000;
   const local = area({ autoSubmit: false });
   let reads = 0;
   const get = local.get.bind(local);
@@ -65,18 +66,21 @@ test('settings are read from storage.local once until they change', async () => 
     reads++;
     return get(keys);
   };
-  const w = startWorker({ local, clock: { now: 4_000_000_000 } });
+  // A fresh, trusted code for the page: whether it is submitted on its own follows the setting
+  const session = area({ codes: [code('sms:1', { domains: ['example.test'] }, now - MIN)] });
+  const w = startWorker({ local, session, clock: { now } });
   await w.ready();
   const sender = { tab: { id: 9, url: 'https://example.test/' }, frameId: 0 };
   const r1 = await w.send({ type: 'get-codes' }, sender);
   const r2 = await w.send({ type: 'get-codes' }, sender);
-  assert.equal(r1.autoSubmit, false);
-  assert.equal(r2.autoSubmit, false);
+  assert.equal(r1.codes[0].view.autoFill, true);
+  assert.equal(r1.codes[0].view.autoSubmit, false);
+  assert.equal(r2.codes[0].view.autoSubmit, false);
   assert.equal(reads, 1);
 
   local.data.autoSubmit = true;
   for (const fn of w.ctx.chrome.storage.onChanged.listeners) fn({ autoSubmit: { newValue: true } }, 'local');
   const r3 = await w.send({ type: 'get-codes' }, sender);
-  assert.equal(r3.autoSubmit, true);
+  assert.equal(r3.codes[0].view.autoSubmit, true);
   assert.equal(reads, 2);
 });

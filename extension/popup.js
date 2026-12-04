@@ -1,12 +1,11 @@
 'use strict';
 
 // Popup: recent codes as buttons (click copies), with grouped digits, the time left, and "Fill on this
-// page" when lib/origin.js says the code belongs to the active tab. Codes of another service than the
-// active page stay masked until a first click reveals them; used codes are greyed out.
+// page" when the code belongs to the active tab. Codes of another service than the active page stay masked
+// until a first click reveals them; used codes are greyed out. Which page a code belongs to, its reading groups,
+// its masked form and its deadline come from the service worker (codehop-core) with each code as `view`.
 
 const { t, apply, ago } = self.CAI18n;
-const OriginRules = self.CAOrigin;
-const CODE_MAX_AGE_MS = 10 * 60_000; // same limit as the service worker
 const src = (s) => (s === 'sms' ? 'SMS' : s === 'gmail' ? 'Gmail' : s === 'outlook' ? 'Outlook' : s);
 const $ = (id) => document.getElementById(id);
 
@@ -18,8 +17,15 @@ function webPage(url) {
   return /^https?:\/\//i.test(url || '');
 }
 
+// A code without the worker's view (should not happen): foreign, masked, expired
+const NO_VIEW = { match: false, foreign: true, masked: '••••••', groups: [], deadline: 0 };
+
+function view(c) {
+  return c.view || NO_VIEW;
+}
+
 function deadline(c) {
-  return Math.min(Number.isFinite(c.expiresAt) ? c.expiresAt : Infinity, (c.receivedAt || 0) + CODE_MAX_AGE_MS);
+  return view(c).deadline;
 }
 
 function expired(c, now = Date.now()) {
@@ -36,7 +42,7 @@ function expiresText(c, now = Date.now()) {
 
 /** Codes of another service than the active web page are masked behind a two-step reveal */
 function masked(c) {
-  return !!tab && webPage(tab.url) && OriginRules.foreignHere(c, tab.url) && !revealed.has(c.id);
+  return !!tab && webPage(tab.url) && view(c).foreign && !revealed.has(c.id);
 }
 
 function say(text) {
@@ -48,7 +54,7 @@ function say(text) {
 function codeNode(c) {
   const box = document.createElement('span');
   box.className = 'code';
-  const parts = masked(c) ? [OriginRules.maskCode(c.code)] : OriginRules.groupCode(c.code);
+  const parts = masked(c) ? [view(c).masked] : view(c).groups;
   for (const part of parts) {
     const g = document.createElement('span');
     g.textContent = part;
@@ -96,7 +102,7 @@ function renderRow(c) {
     const fill = document.createElement('button');
     fill.type = 'button';
     fill.className = 'fill';
-    const ok = OriginRules.matchesHere(c, tab.url) && !expired(c);
+    const ok = view(c).match && !expired(c);
     fill.disabled = !ok;
     const unknown = !(c.domains || []).length;
     fill.textContent = ok ? t('popupFill') : unknown ? t('popupFillUnknown') : t('popupFillNotHere');
@@ -141,10 +147,9 @@ async function onItem(c, li) {
 
 async function onFill(c, button) {
   button.disabled = true;
-  // Same fill path as a click in the suggestion bar; only frames with a code field answer
-  const r = await chrome.tabs
-    .sendMessage(tab.id, { type: 'fill', code: c, topHost: OriginRules.hostOf(tab.url) })
-    .catch(() => null);
+  // Same fill path as a click in the suggestion bar; only frames with a code field answer, and they get the code
+  // from the service worker only if it belongs to the tab's page
+  const r = await chrome.tabs.sendMessage(tab.id, { type: 'fill', id: c.id }).catch(() => null);
   if (r && r.ok) {
     button.textContent = t('popupFilled');
     say(t('popupFilled'));

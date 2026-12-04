@@ -126,9 +126,9 @@ function startWorker({ session = area(), local = area(), sync = area(), alarms =
     chrome,
     console: { log() {}, warn() {}, error() {} },
     WebSocket: FakeWebSocket,
-    // Extension files (lib/services.json) are read from disk; anything else goes to the test's fetch stub
+    // Extension files (the WebAssembly module) are read from disk; anything else goes to the test's fetch stub
     fetch: async (url, opts) => {
-      if (!/^https?:/.test(String(url))) return { json: async () => JSON.parse(fs.readFileSync(url, 'utf8')) };
+      if (!/^https?:/.test(String(url))) return new Response(fs.readFileSync(url), { headers: { 'content-type': 'application/wasm' } });
       if (!fetchStub) throw new TypeError('fetch failed (no stub)');
       return fetchStub(String(url), opts);
     },
@@ -139,6 +139,9 @@ function startWorker({ session = area(), local = area(), sync = area(), alarms =
     URL,
     URLSearchParams,
     TextEncoder,
+    TextDecoder,
+    Response,
+    performance,
     btoa,
     atob,
     crypto: globalThis.crypto,
