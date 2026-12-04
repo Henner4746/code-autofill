@@ -1,0 +1,8 @@
+# Kotlin bindings for the Android app; see docs/maintainers/rust.md ("codehop-android")
+[bindings.kotlin]
+package_name = "click.henrik.codeautofill.core"
+cdylib_name = "codehop_android"
+# Records as data classes with val properties
+generate_immutable_records = true
+# android.system.SystemCleaner from API 34 instead of a thread of JNA's own
+android = true
