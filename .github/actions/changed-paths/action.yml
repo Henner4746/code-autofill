@@ -1,0 +1,61 @@
+name: Changed paths
+description: >-
+  Says whether a pull request changes a file under any of the given paths.
+  Every other event (push to main, schedule, manual run) counts as changed,
+  so those runs always do the full work. Jobs use the answer to skip their
+  steps, not the job itself: the job still reports under its own name, so a
+  required status check never waits for a job that was skipped.
+  Needs actions/checkout with fetch-depth 2 before it.
+
+inputs:
+  paths:
+    description: >-
+      Path prefixes relative to the repository root, one per line.
+      End a directory with a slash (android/); a file is matched exactly.
+    required: true
+
+outputs:
+  changed:
+    description: "'true' when the pull request touches one of the paths or the event is not a pull request, otherwise 'false'."
+    value: ${{ steps.diff.outputs.changed }}
+
+runs:
+  using: composite
+  steps:
+    - id: diff
+      shell: bash
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        PATHS: ${{ inputs.paths }}
+      run: |
+        if [ "$EVENT_NAME" != "pull_request" ]; then
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        # The pull_request checkout is the merge commit refs/pull/N/merge. Its first
+        # parent is the tip of the base branch, so this lists every file the whole
+        # pull request changes, not only the latest push.
+        if ! files=$(git diff --name-only HEAD^1 HEAD); then
+          echo "::warning::Could not list the files this pull request changes; running everything."
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        changed=false
+        while IFS= read -r prefix; do
+          prefix="${prefix#"${prefix%%[![:space:]]*}"}"
+          prefix="${prefix%"${prefix##*[![:space:]]}"}"
+          [ -n "$prefix" ] || continue
+          while IFS= read -r file; do
+            case "$file" in
+              "$prefix"*)
+                echo "Changed: $file (matches $prefix)"
+                changed=true
+                break 2
+                ;;
+            esac
+          done <<< "$files"
+        done <<< "$PATHS"
+        if [ "$changed" = "false" ]; then
+          echo "::notice::This pull request changes nothing under the watched paths, so the remaining steps are skipped."
+        fi
+        echo "changed=$changed" >> "$GITHUB_OUTPUT"

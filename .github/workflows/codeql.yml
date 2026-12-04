@@ -13,15 +13,18 @@ on:
 # Nothing at the top level; each job asks for what it needs.
 permissions: {}
 
+# A new push to a pull request cancels its older run. Runs on main are never
+# cancelled: main's analysis is the baseline that pull requests are compared with.
 concurrency:
   group: codeql-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The Kotlin leg takes about 4 minutes cold, plus up to 3 minutes of retry waits.
+    timeout-minutes: 30
     permissions:
       contents: read
       security-events: write
@@ -39,21 +42,43 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The merge commit and the base branch tip, for changed-paths.
+          fetch-depth: 2
+
+      # The Kotlin leg is the slowest check of a pull request. A pull request
+      # that changes no file under android/ cannot change its result, so the
+      # leg skips its steps there; pushes to main and the weekly run always
+      # analyze. The JavaScript and Actions legs always run (under a minute).
+      - name: Does the pull request touch the Android app?
+        id: changes
+        if: ${{ matrix.language == 'java-kotlin' }}
+        uses: ./.github/actions/changed-paths
+        with:
+          paths: |
+            android/
+            .github/workflows/codeql.yml
+            .github/actions/changed-paths/
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        if: ${{ matrix.language == 'java-kotlin' }}
+        if: ${{ matrix.language == 'java-kotlin' && steps.changes.outputs.changed == 'true' }}
         with:
           distribution: temurin
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        if: ${{ matrix.language == 'java-kotlin' }}
+        if: ${{ matrix.language == 'java-kotlin' && steps.changes.outputs.changed == 'true' }}
         with:
           cache-provider: basic
+          # Reads the dependency cache that the CI workflow's Android job writes
+          # (on main, and on this pull request from its previous push), so the
+          # build no longer fetches everything from Maven Central. Only downloaded
+          # jars and the Gradle distribution come from it; the build below still
+          # compiles every source file (--no-build-cache --rerun-tasks).
           # CodeQL must see every compilation, so this job never writes to the cache.
           cache-read-only: true
 
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: ${{ matrix.language != 'java-kotlin' || steps.changes.outputs.changed == 'true' }}
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
@@ -63,7 +88,7 @@ jobs:
       # Maven Central sometimes answers runners with HTTP 429; dependencies already
       # downloaded stay in ~/.gradle, so a later attempt only fetches what is missing.
       - name: Build debug APK for analysis
-        if: ${{ matrix.build-mode == 'manual' }}
+        if: ${{ matrix.build-mode == 'manual' && steps.changes.outputs.changed == 'true' }}
         working-directory: android
         shell: bash
         run: |
@@ -79,5 +104,6 @@ jobs:
           exit 1
 
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: ${{ matrix.language != 'java-kotlin' || steps.changes.outputs.changed == 'true' }}
         with:
           category: /language:${{ matrix.language }}

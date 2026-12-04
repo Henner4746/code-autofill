@@ -10,9 +10,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run. Runs on main are never
+# cancelled: every main commit gets a full result and writes the Gradle cache.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   consistency:
@@ -54,7 +56,7 @@ jobs:
 
       # The lint toolchain lives in tools/lint, so companion/ and extension/ gain no dependency.
       - name: Install ESLint
-        run: npm ci --prefix tools/lint
+        run: npm ci --prefix tools/lint --no-audit --no-fund
 
       - name: Lint companion, extension and scripts
         run: npx --prefix tools/lint eslint -c tools/lint/eslint.config.js .
@@ -75,17 +77,32 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The merge commit and the base branch tip, for changed-paths.
+          fetch-depth: 2
+
+      # Pull requests that leave the companion alone skip the remaining steps.
+      - name: Does the pull request touch the companion?
+        id: changes
+        uses: ./.github/actions/changed-paths
+        with:
+          paths: |
+            companion/
+            .github/workflows/ci.yml
+            .github/actions/changed-paths/
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ steps.changes.outputs.changed == 'true' }}
         with:
           node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: companion/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        run: npm ci --no-audit --no-fund
 
       - name: Validate services.json
+        if: ${{ steps.changes.outputs.changed == 'true' }}
         shell: bash
         run: |
           node -e '
@@ -101,16 +118,17 @@ jobs:
           '
 
       - name: Syntax check
+        if: ${{ steps.changes.outputs.changed == 'true' }}
         shell: bash
         run: find src -name '*.js' -print0 | xargs -0 -n1 node --check
 
       - name: Test
-        if: ${{ !(matrix.os == 'ubuntu-latest' && matrix.node == 24) }}
+        if: ${{ steps.changes.outputs.changed == 'true' && !(matrix.os == 'ubuntu-latest' && matrix.node == 24) }}
         run: npm test
 
       # One leg reports coverage; it runs the same tests as `npm test`.
       - name: Test with coverage
-        if: ${{ matrix.os == 'ubuntu-latest' && matrix.node == 24 }}
+        if: ${{ steps.changes.outputs.changed == 'true' && matrix.os == 'ubuntu-latest' && matrix.node == 24 }}
         run: node --test --experimental-test-coverage
 
   extension:
@@ -160,7 +178,8 @@ jobs:
   android:
     name: Android
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A cold build takes about 3.5 minutes; this only stops a hung one.
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: android
@@ -168,27 +187,56 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The merge commit and the base branch tip, for changed-paths.
+          fetch-depth: 2
+
+      # Pull requests that touch neither the app nor the companion files it
+      # builds and tests with (services.json, test fixtures) skip the remaining steps.
+      - name: Does the pull request touch the Android app?
+        id: changes
+        uses: ./.github/actions/changed-paths
+        with:
+          paths: |
+            android/
+            companion/src/services.json
+            companion/test/fixtures/
+            .github/workflows/ci.yml
+            .github/actions/changed-paths/
 
       # Fails the job if android/gradle/wrapper/gradle-wrapper.jar is not an official Gradle release.
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        if: ${{ steps.changes.outputs.changed == 'true' }}
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: ${{ steps.changes.outputs.changed == 'true' }}
         with:
           distribution: temurin
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        if: ${{ steps.changes.outputs.changed == 'true' }}
         with:
           # Open-source GitHub Actions cache; no commercial caching service.
           cache-provider: basic
           # Already done by the wrapper-validation step above.
           validate-wrappers: false
+          # The basic provider has one entry per hash of the Gradle build files and
+          # no fallback, and by default only main writes it. Pull requests write too,
+          # so the next push to the same pull request (CI and the CodeQL Kotlin build)
+          # starts with the dependencies instead of fetching them from Maven Central,
+          # which answers runners with HTTP 429. A pull request's entry is only
+          # visible to that pull request, never to main or to other branches.
+          cache-read-only: false
 
+      # Configuration cache: lets Gradle run the tasks of the one :app project in
+      # parallel (lint, unit tests and packaging overlap). Not used by the CodeQL
+      # build, which must compile everything in one traced, serial run.
       - name: Lint, unit tests and debug APK
-        run: ./gradlew lintDebug testDebugUnitTest assembleDebug --stacktrace
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        run: ./gradlew lintDebug testDebugUnitTest assembleDebug --configuration-cache --parallel --stacktrace
 
       - name: Upload lint and test reports
-        if: ${{ failure() }}
+        if: ${{ failure() && steps.changes.outputs.changed == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-reports
@@ -199,6 +247,7 @@ jobs:
           retention-days: 14
 
       - name: Upload debug APK
+        if: ${{ steps.changes.outputs.changed == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: codehop-debug-apk
