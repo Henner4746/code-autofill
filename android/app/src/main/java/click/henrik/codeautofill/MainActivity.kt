@@ -567,6 +567,10 @@ class MainActivity : Activity() {
             if (caution != null) {
                 heroCaution.text = Notifier.cautionText(this, caution)
                 setIcon(heroCaution, cautionIcon(caution), cautionColor(caution))
+                // The hint lines up with the caution words; the icon grows with the font size
+                val lp = heroCautionHint.layoutParams as ViewGroup.MarginLayoutParams
+                lp.marginStart = (heroCaution.compoundDrawablesRelative[0]?.bounds?.width() ?: 0) + heroCaution.compoundDrawablePadding
+                heroCautionHint.layoutParams = lp
                 heroCautionHint.setText(if (caution == Caution.FINANCE) R.string.caution_hint_finance else R.string.caution_hint_sender)
             }
             // Used on another device (or here): greyed out, still copyable
@@ -967,8 +971,11 @@ class MainActivity : Activity() {
         const val STATE_SETUP = "setupOpen"
         const val STATE_SMS_DENIED = "smsDenied"
 
-        /** Alpha of a used code (Material's disabled-content emphasis). */
-        const val USED_ALPHA = 0.38f
+        /**
+         * Alpha of a used code: visibly greyed out, but still at least 3:1 against the hero and the card in light and
+         * dark mode (WCAG AA for large text); Material's 0.38 disabled emphasis fell to about 2:1 there.
+         */
+        const val USED_ALPHA = 0.6f
 
         /**
          * How often permissions and system settings are read again while the window keeps its focus. Changes made in

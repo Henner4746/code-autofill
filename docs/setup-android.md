@@ -75,7 +75,7 @@ Spam is checked as well (Gmail *Spam*, Outlook *Junk Email*).
 > **Google verification is pending.** From version 1.2.0, the app uses the project's own public OAuth clients for Google and Microsoft. Read access to Gmail is a restricted scope, and Google has not yet verified the app. Until it has:
 >
 > - Google shows *"Google hasn't verified this app"*. Tap **Advanced** and then **Go to …** followed by the app name shown there.
-> - Google limits how many accounts can sign in. If Google refuses the sign-in, enter your own client ID under **Advanced > Own Google client ID** (see [Use your own OAuth client IDs](own-oauth-client.md)), or use the [PC companion](#add-your-pc-pair-with-the-companion), which reads Gmail with an app password and delivers the codes to the phone.
+> - Google limits how many accounts can sign in. If Google refuses the sign-in, enter your own client ID under **Advanced > Own client IDs > Google client ID** (see [Use your own OAuth client IDs](own-oauth-client.md)), or use the [PC companion](#add-your-pc-pair-with-the-companion), which reads Gmail with an app password and delivers the codes to the phone.
 >
 > A client ID entered under **Advanced** takes precedence over the built-in one, for Google and for Microsoft.
 

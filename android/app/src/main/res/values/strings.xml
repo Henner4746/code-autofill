@@ -57,7 +57,7 @@
     <string name="check_autofill">Suggestions in the keyboard strip</string>
     <string name="check_autofill_reason">Optional. Offers codes right above the keyboard and replaces your current autofill service.</string>
     <string name="check_test">Send test code</string>
-    <string name="check_test_reason">Shows the dummy code 000 000 the way a real code arrives: notification, keyboard strip and Quick Settings tile. It never leaves this phone.</string>
+    <string name="check_test_reason">Shows the test code 000 000 the way a real code arrives: notification, keyboard strip and Quick Settings tile. It never leaves this phone.</string>
     <string name="check_test_sent">Test code sent. Check the notification and the keyboard strip.</string>
     <string name="send_test">Send</string>
     <!-- Service name of the dummy code -->
@@ -84,7 +84,7 @@
     <string name="signin_ok">Signed in with %1$s</string>
     <string name="signin_failed">Sign-in with %1$s failed: %2$s</string>
     <string name="signin_cancelled">cancelled</string>
-    <string name="google_unverified_hint">Google may show \"Google hasn\'t verified this app\". Tap \"Advanced\" and then \"Go to …\" (followed by the app name shown there).</string>
+    <string name="google_unverified_hint">Google may show “Google hasn’t verified this app”. Tap “Advanced” and then “Go to …” (followed by the app name shown there).</string>
 
     <!-- Clipboard -->
     <string name="clipboard_title">Copy new codes to the clipboard</string>
@@ -98,9 +98,9 @@
     <string name="token_hint">Phone token</string>
     <string name="save_connect">Save &amp; connect</string>
     <string name="saved">Saved</string>
-    <string name="section_client_ids">Own client IDs</string>
-    <string name="client_id_google">Own Google client ID (optional)</string>
-    <string name="client_id_microsoft">Own Microsoft client ID (optional)</string>
+    <string name="section_client_ids">Own client IDs (optional)</string>
+    <string name="client_id_google">Google client ID</string>
+    <string name="client_id_microsoft">Microsoft client ID</string>
     <string name="status_unpaired">Not paired with your PC yet</string>
     <string name="status_error">Error: %1$s</string>
     <string name="status_connected">Connected to %1$s</string>

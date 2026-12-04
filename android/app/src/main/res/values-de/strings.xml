@@ -48,7 +48,7 @@
     <string name="check_autofill">Vorschläge in der Tastaturleiste</string>
     <string name="check_autofill_reason">Optional. Zeigt Codes direkt über der Tastatur und ersetzt den bisherigen Autofill-Dienst.</string>
     <string name="check_test">Testcode senden</string>
-    <string name="check_test_reason">Zeigt den Probe-Code 000 000 so, wie ein echter Code ankommt: Benachrichtigung, Tastaturleiste und Schnelleinstellungen-Kachel. Er verlässt dieses Handy nie.</string>
+    <string name="check_test_reason">Zeigt den Testcode 000 000 so, wie ein echter Code ankommt: Benachrichtigung, Tastaturleiste und Schnelleinstellungen-Kachel. Er verlässt dieses Handy nie.</string>
     <string name="check_test_sent">Testcode gesendet. Sieh in der Benachrichtigung und in der Tastaturleiste nach.</string>
     <string name="send_test">Senden</string>
     <string name="test_service">Test</string>
@@ -77,20 +77,20 @@
     <string name="google_unverified_hint">Google zeigt eventuell „Google hat diese App nicht überprüft“. Dann auf „Erweitert“ und „Weiter zu …“ (mit dem dort angezeigten App-Namen) tippen.</string>
 
     <!-- Zwischenablage -->
-    <string name="clipboard_title">Neue Codes in die Zwischenablage</string>
+    <string name="clipboard_title">Neue Codes in die Zwischenablage kopieren</string>
     <string name="clipboard_summary">Gboard zeigt sie dann über der Tastatur. Bank-, Zahlungs-, Spam- und unbestätigte Codes werden nie automatisch kopiert.</string>
 
     <!-- Erweitert -->
     <string name="section_advanced">Erweitert</string>
     <string name="section_connection">Verbindung zum PC</string>
-    <string name="pc_hint">Optional: Verbindung zum Codehop-Dienst am PC, damit SMS-Codes auch im Chrome am PC ankommen.</string>
+    <string name="pc_hint">Optional: Verbindung zum Codehop-Dienst am PC, damit SMS-Codes auch in Chrome am PC ankommen.</string>
     <string name="connection_hint">Am PC: npm run setup -- phone (koppelt automatisch per USB) – oder hier eintragen:</string>
     <string name="token_hint">Handy-Token</string>
     <string name="save_connect">Speichern &amp; verbinden</string>
     <string name="saved">Gespeichert</string>
-    <string name="section_client_ids">Eigene Client-IDs</string>
-    <string name="client_id_google">Eigene Google-Client-ID (optional)</string>
-    <string name="client_id_microsoft">Eigene Microsoft-Client-ID (optional)</string>
+    <string name="section_client_ids">Eigene Client-IDs (optional)</string>
+    <string name="client_id_google">Google-Client-ID</string>
+    <string name="client_id_microsoft">Microsoft-Client-ID</string>
     <string name="status_unpaired">Noch nicht mit dem PC gekoppelt</string>
     <string name="status_error">Fehler: %1$s</string>
     <string name="status_connected">Verbunden mit %1$s</string>
@@ -109,7 +109,7 @@
     <!-- Datenschutz (gleiche Erklärung wie docs/privacy.md) -->
     <string name="privacy_title">Datenschutz</string>
     <string name="privacy_summary">Kein Codehop-Server, kein Tracking. Codes bleiben 10 Minuten im Arbeitsspeicher.</string>
-    <string name="privacy_text">Codehop hat keinen eigenen Server: kein Codehop-Konto, keine Statistik, keine Werbung. Die App liest eingehende SMS und liest Mails direkt bei Google oder Microsoft, nur lesend und nur, um Einmal-Codes zu finden. Alles wird auf deinem Gerät verarbeitet oder, mit dem optionalen Companion, auf deinem eigenen PC. Codes bleiben höchstens 10 Minuten im Arbeitsspeicher und werden nie gespeichert oder an jemanden gesendet. Die Nutzung und Weitergabe von Informationen aus Google-APIs durch Codehop hält sich an die Google API Services User Data Policy, einschließlich der Limited-Use-Anforderungen.</string>
+    <string name="privacy_text">Codehop hat keinen eigenen Server: kein Codehop-Konto, keine Statistik, keine Werbung. Die App liest eingehende SMS und liest Mails direkt bei Google oder Microsoft, nur lesend und nur, um Einmal-Codes zu finden. Alles wird auf deinem Gerät verarbeitet oder, mit dem optionalen Codehop-Dienst, auf deinem eigenen PC. Codes bleiben höchstens 10 Minuten im Arbeitsspeicher und werden nie gespeichert oder an jemanden gesendet. Die Nutzung und Weitergabe von Informationen aus Google-APIs durch Codehop hält sich an die Google API Services User Data Policy, einschließlich der Limited-Use-Anforderungen.</string>
     <string name="privacy_full">Vollständige Erklärung</string>
     <string name="version">Version %1$s</string>
 

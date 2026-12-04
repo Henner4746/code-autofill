@@ -156,7 +156,7 @@ Sign out of the provider first if you are signed in with the built-in client; a 
 **Android app**
 
 1. Open Codehop, scroll down and tap **Advanced** to expand it (German UI: *Erweitert*).
-2. Under **Own client IDs** (*Eigene Client-IDs*), enter the ID in **Own Google client ID (optional)** or **Own Microsoft client ID (optional)** (*Eigene Google-Client-ID*, *Eigene Microsoft-Client-ID*). The ID is saved as you type.
+2. Under **Own client IDs (optional)** (*Eigene Client-IDs (optional)*), enter the ID in **Google client ID** or **Microsoft client ID** (*Google-Client-ID*, *Microsoft-Client-ID*). The ID is saved as you type.
 3. Under **Accounts**, tap **Sign in with Google** or **Sign in with Microsoft**.
 
 **Chrome extension**
