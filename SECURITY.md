@@ -1,17 +1,19 @@
 # Security Policy
 
-Code Autofill handles one-time codes, the second factor that protects your
-accounts. Security is the product, not a feature. This document describes what
-the design protects against, what it does not, and how to report a problem.
+Codehop (formerly Code Autofill) handles one-time codes, the second factor
+that protects your accounts. Security is the product, not a feature. This
+document describes what the design protects against, what it does not, and
+how to report a problem.
 
 ## Supported versions
 
 | Version | Supported |
 | ------- | --------- |
-| 1.x     | Yes       |
-| < 1.0   | No        |
+| 1.2.x   | Yes       |
+| < 1.2   | No        |
 
-Only the latest release receives fixes.
+Only the latest release receives fixes. The Android app, the Chrome extension
+and the companion share one version number.
 
 ## Reporting a vulnerability
 
@@ -38,13 +40,22 @@ report. Redacted samples are enough.
 
 ## Design summary
 
-- Everything runs on your own devices. No cloud service, no telemetry.
+- Everything runs on your own devices. There is no Codehop server, no
+  Codehop account and no telemetry. The app and the extension talk only to
+  Google and Microsoft; the optional companion runs on your own PC.
 - Codes live **only in RAM** and expire after **10 minutes**. They are never
-  written to disk.
-- Secrets (Gmail app password, Microsoft token cache) are encrypted with
-  **Windows DPAPI**, bound to your Windows user.
-- Gmail is opened **read-only** (IMAP `EXAMINE`); Outlook uses the
-  `Mail.Read` scope only. Nothing is marked as read, moved or deleted.
+  written to disk. In the extension, `chrome.storage.session` counts as RAM.
+  Logs show at most the first two characters of a code plus a fixed mask,
+  and never a subject, SMS or mail body.
+- Mail access is **read-only**: direct sign-in requests `gmail.readonly` and
+  `Mail.Read` only; the companion opens Gmail with IMAP `EXAMINE` and uses
+  `Mail.Read` for Outlook. Nothing is marked as read, moved or deleted.
+- Sign-in tokens on the phone are encrypted with **AES-256-GCM** under a key
+  held in the **Android Keystore**. In Chrome, access tokens stay in
+  `chrome.storage.session`; the account and the Microsoft refresh token are
+  kept in `chrome.storage.local`.
+- Companion secrets (Gmail app password, Microsoft token cache) are encrypted
+  with **Windows DPAPI**, bound to your Windows user.
 - Auto-fill **and** auto-submit happen only when every check passes. Anything
   less becomes a suggestion that needs a click.
 
@@ -60,13 +71,16 @@ page.
 
 - Each code is bound to the service it came from: SMS sender ID, verified mail
   domain or WebOTP origin (`@example.com #123456`).
-- Codes are filled and submitted only when the **top-level tab's registrable
-  domain** belongs to that service. Frames cannot claim a different origin; a
-  Microsoft login iframe inside a foreign page does not count as Microsoft.
+- Codes are filled and submitted only when the **top-level tab's host** is one
+  of that service's login domains or a subdomain of one. Frames cannot claim a
+  different origin; a Microsoft login iframe inside a foreign page does not
+  count as Microsoft.
 - Codes for a different service than the current page are **masked** with a
   warning and need two deliberate clicks to reveal.
-- Look-alike domains do not match: comparison uses the public suffix list
-  (`tldts`), not substring matching.
+- Look-alike domains do not match: hosts are compared label by label
+  (`login.live.com` matches `live.com`, `live.com.evil.example` does not), not
+  by substring. Registrable domains come from the Public Suffix List (`tldts`
+  in the companion, a built-in excerpt in the extension).
 
 *Residual risk:* if you click through the warning, the code is filled. A
 phishing page on a domain that legitimately belongs to the service (for
@@ -90,6 +104,12 @@ or from Microsoft, to get a code accepted for the wrong site.
 - **Banking, payment and TAN codes are never auto-submitted.** This applies to
   finance services and to any message containing transaction or payment
   wording.
+- The Android app, the extension and the companion apply the **same rules**:
+  the Android app ports the same `Authentication-Results` parser, the
+  extension's copy is generated from the companion's, and all three run the
+  same shared mail authentication test cases. On the phone, spam, unverified and
+  finance codes are never copied automatically, never shown as heads-up
+  notifications and never offered above the keyboard.
 
 *Residual risk:* SMS sender IDs are not authenticated by the mobile network
 and can be spoofed in many countries. The origin check limits the damage: a
@@ -108,7 +128,9 @@ spoofed code can only be offered on the spoofed service's own domains.
   `chrome-extension://` origin. A web page cannot use it, and neither can a
   device on the LAN.
 - The **phone token** can submit SMS and wait for codes, but cannot read the
-  companion status.
+  companion status. `POST /api/sms` accepts at most 4 KB per request and 30
+  requests per minute per token, and the SMS text is discarded right after
+  the code is extracted.
 - Optional **HMAC-SHA256** signature (`X-Signature` header) for third-party SMS
   forwarder apps.
 - The setup suggests a Windows firewall rule for the **private** network
@@ -126,7 +148,7 @@ not use the Android app, set `"host": "127.0.0.1"` in `config.json`.
 *Not protected.* A process with your user rights can decrypt DPAPI secrets,
 read `config.json` including the tokens, connect to the companion over
 loopback, and read your mail directly. No local tool can defend against that.
-Code Autofill does not make this situation worse in any meaningful way: such
+Codehop does not make this situation worse in any meaningful way: such
 malware already has your mailbox and browser.
 
 ### 5. Malicious websites and browser extensions
@@ -142,11 +164,40 @@ malware already has your mailbox and browser.
 
 ### 6. Android device
 
-- Received SMS are forwarded to your companion only, authenticated with the
-  phone token.
+- Codes in received SMS are recognized on the phone. If you pair the app with
+  the companion, SMS that contain a code are also forwarded to it,
+  authenticated with the phone token, and only to a local, private or
+  Tailscale address that you confirm.
+- Code notifications hide the digits on the lock screen. The Quick Settings
+  tile shows a code's service and age, never its digits.
+- Mail sign-in tokens are encrypted with a key that never leaves the Android
+  Keystore. Signing out deletes them; revoke access at Google or Microsoft as
+  well if the phone is lost.
 - Copying a code to the clipboard makes it visible to the keyboard and to
-  apps that can read the clipboard (restricted on Android 10+).
-- Pairing data is passed via a local `adb` deep link, not over the network.
+  apps that can read the clipboard (restricted on Android 10+). Copied codes
+  are marked as sensitive, so Android hides them in clipboard previews, and
+  are cleared from the clipboard when they expire or are used on another
+  device.
+- Pairing data is passed via a local `adb` deep link or typed in by hand, not
+  over the network. The app shows the target address and asks for
+  confirmation before it pairs. It accepts only loopback, private LAN and
+  Tailscale hosts over http(s), without user info, query or fragment, and a
+  token of at least 16 characters; a link from a web page or another app
+  pointing anywhere else is refused.
+
+### 7. OAuth client IDs
+
+- The app and the extension use public OAuth clients. A public client ID is
+  not a secret; PKCE (app, Microsoft in Chrome) and the fixed redirect URI
+  tied to the package name or the extension ID protect the sign-in.
+- From version 1.2.0, builds contain the maintainer's client IDs: a Google
+  project "Codehop" (an Android client bound to the package name and the
+  release signing key, and a web client for the extension ID) and a Microsoft
+  Entra app "Codehop" for personal accounts. Google has not yet verified the
+  app for the restricted `gmail.readonly` scope, so Google shows an
+  unverified-app warning. A client ID you enter under **Advanced** takes
+  precedence; it belongs to your own Google or Microsoft project, and you
+  control its consent screen and its revocation.
 
 ## What is out of scope
 
@@ -159,10 +210,17 @@ malware already has your mailbox and browser.
 
 ## Hardening checklist
 
-- [ ] Use `"host": "127.0.0.1"` if you only need the Chrome extension.
+- [ ] Prefer direct sign-in over app passwords where you can; read-only
+      OAuth access is revocable per app.
+- [ ] Use `"host": "127.0.0.1"` if you use the companion only for the Chrome
+      extension.
 - [ ] Use Tailscale instead of port forwarding. Never expose port 47823 to
       the internet.
 - [ ] Set `smsHmacSecret` if you use a third-party SMS forwarder.
 - [ ] Use a dedicated Gmail app password and revoke it when you stop using
       the tool.
-- [ ] Keep auto-submit enabled only if you understand the origin check.
+- [ ] Keep auto-submit enabled only if you understand the origin check, and
+      turn it off per site with **Don't auto-submit on this site** where you
+      prefer to press the button yourself.
+- [ ] Run `npm run doctor` in the `companion` folder after changes; it checks
+      the setup without changing anything.

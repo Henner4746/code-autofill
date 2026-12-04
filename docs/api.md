@@ -1,11 +1,11 @@
 # API reference
 
 > [!TIP]
-> **Kurzfassung (DE):** Der Companion lauscht auf Port **47823** (HTTP + WebSocket `/ws`). Jeder Aufruf außer `/health` braucht ein Token (`Authorization: Bearer …`, `X-Token` oder `?token=`). Das **Erweiterungs-Token** gilt nur vom PC selbst und nur mit `chrome-extension://`-Origin; das **Handy-Token** gilt im Netz. SMS-Weiterleitungs-Apps (eigene App, „SMS to URL Forwarder“, Tasker …) schicken an `POST /api/sms`; optional mit HMAC-Signatur im Header `X-Signature` (`smsHmacSecret` in `config.json`).
+> **Kurzfassung (DE):** Der Companion lauscht auf Port **47823** (HTTP + WebSocket `/ws`). Jeder Aufruf außer `/health` braucht ein Token (`Authorization: Bearer …`, `X-Token` oder `?token=`). Das **Erweiterungs-Token** gilt nur vom PC selbst und nur mit `chrome-extension://`-Origin; das **Handy-Token** gilt im Netz. SMS-Weiterleitungs-Apps (eigene App, „SMS to URL Forwarder“, Tasker …) schicken an `POST /api/sms` (höchstens 4 KB, höchstens 30 SMS pro Minute und Token; gespeichert werden nur Code, Absender und Dienst, nie der SMS-Text); optional mit HMAC-Signatur im Header `X-Signature` (`smsHmacSecret` in `config.json`). Wer einen Code benutzt hat, meldet `POST /api/codes/<id>/used`; alle Geräte bekommen dann das Ereignis `{"type":"used","id":…}`. Fehler kommen als `{"error":"<code>","message":"…"}`.
 
 Base URL: `http://<host>:47823` — `127.0.0.1` from the PC, the LAN or Tailscale address from the phone. Port and bind address come from `config.json` (`port`, `host`).
 
-All HTTP responses are JSON (`application/json; charset=utf-8`) with `Cache-Control: no-store`. Request bodies are limited to **64 KB**.
+All HTTP responses are JSON (`application/json; charset=utf-8`) with `Cache-Control: no-store`. Request bodies are limited to **4 KB** for `POST /api/sms` and **64 KB** for everything else.
 
 ## Authentication
 
@@ -31,9 +31,10 @@ Both tokens live in `%USERPROFILE%\.code-autofill\config.json`. Print them with 
 | `GET` | [`/health`](#get-health) | anyone | Liveness check |
 | `POST` | [`/api/sms`](#post-apisms) (alias `/sms`) | phone | Submit an SMS |
 | `GET` | [`/api/codes`](#get-apicodes) | both | Current codes |
-| `GET` | [`/api/wait`](#get-apiwait) | both | Long-poll for new codes |
+| `GET` | [`/api/wait`](#get-apiwait) | both | Long-poll for new codes and `used` events |
+| `POST` | [`/api/codes/{id}/used`](#post-apicodesidused) | both | Mark a code as used |
 | `POST` | [`/api/nudge`](#post-apinudge) | both | "A code field is open" |
-| `POST` | [`/api/used`](#post-apiused) | both | Mark a code as used |
+| `POST` | [`/api/used`](#post-apiused-legacy) | both | Mark a code as used (legacy) |
 | `GET` | [`/api/status`](#get-apistatus) | extension | Source status |
 | `GET` | [`/ws`](#websocket-ws) | both | WebSocket push channel |
 
@@ -51,39 +52,59 @@ Every code returned by the API has this shape:
   "serviceName": "Microsoft",
   "domains": ["microsoft.com", "live.com", "microsoftonline.com", "…"],
   "autoSubmit": true,
+  "finance": false,
   "confidence": 1,
   "receivedAt": 1764795600000,
   "expiresAt": 1764796200000,
-  "used": false,
-  "preview": "Microsoft account security code Please use the following security code for th…"
+  "used": false
 }
 ```
 
 | Field | Type | Meaning |
 |---|---|---|
-| `id` | string (UUID) | Random per code. Use it for `/api/used`. |
+| `id` | string (UUID) | Random per code. Use it for `POST /api/codes/{id}/used`. |
 | `code` | string | The code to enter. |
 | `source` | `"sms"` \| `"gmail"` \| `"outlook"` | Where it came from. |
 | `from` | string | SMS sender, or `Name <address>` for mail. |
 | `serviceId`, `serviceName` | string \| null | Matched service from the [service table](services.md), or `null`. |
 | `domains` | string[] | Login domains where the code may be filled. Empty = unknown origin. |
 | `autoSubmit` | boolean | `true` = trusted for automatic fill + submit on a matching page. See the [decision table](how-it-works.md#auto-submit-decision-table). |
+| `finance` | boolean | `true` = bank/payment service or TAN/payment wording in the message. Such a code is never filled, submitted or copied without a click; `autoSubmit` is then always `false`. Added in 1.2. |
 | `confidence` | number 0–1 | Extraction confidence (`1` for WebOTP format, `0.5` for keyword-less fallback). |
 | `receivedAt`, `expiresAt` | number (ms since epoch) | `expiresAt` = `receivedAt` + 10 min. |
-| `used` | boolean | Set once any client marks it used. |
-| `preview` | string | First 80 characters of subject (mail) or text (SMS), whitespace collapsed. |
+| `used` | boolean | `true` once any client marked it used. A used code is still listed by `/api/codes` and still expires at `expiresAt`; `/api/wait` no longer returns it. |
+
+The code object carries **no message text**: no SMS text, no mail subject or body, no excerpt of them. Of a message the companion keeps only the code, the sender and the matched service, in memory, for 10 minutes.
+
+> [!NOTE]
+> Up to Codehop 1.1 the object had a `preview` field (the first 80 characters of the subject or SMS text). It is gone; use `serviceName` / `from` as the label and `finance` instead of searching the text for TAN wording.
 
 ### Errors
 
-| Status | Body | When |
+Every error response has the same shape:
+
+```json
+{ "error": "invalid_signature", "message": "The X-Signature header is missing or does not match the request body." }
+```
+
+`error` is a stable snake_case code: branch on it (or on the HTTP status). `message` is English text for humans and may change; it is not localized.
+
+| Status | `error` | When |
 |---|---|---|
-| `400` | `{"error":"text fehlt"}` | `/api/sms` without message text (*text missing*). |
-| `401` | `{"error":"unauthorized"}` | Missing/wrong token, or extension token from a non-loopback address / foreign origin. |
-| `401` | `{"error":"Signatur ungültig"}` | HMAC signature missing or wrong (*signature invalid*). |
-| `403` | `{"error":"nur Handy"}` | Extension token on `/api/sms` (*phone only*). |
-| `403` | `{"error":"nur Erweiterung"}` | Phone token on `/api/status` (*extension only*). |
-| `404` | `{"error":"not found"}` | Unknown path or method. |
-| `500` | `{"error":"internal"}` | Unexpected error. Bodies over 64 KB are rejected and the connection is closed. |
+| `400` | `missing_text` | `/api/sms` without message text. |
+| `401` | `unauthorized` | Missing/wrong token, or extension token from a non-loopback address / foreign origin. |
+| `401` | `invalid_signature` | HMAC signature missing or wrong (only when `smsHmacSecret` is set). |
+| `403` | `origin_not_allowed` | Request from a web page `Origin` other than the extension or a loopback page, even with a valid token. |
+| `403` | `phone_only` | Extension token on `/api/sms`. |
+| `403` | `extension_only` | Phone token on `/api/status`. |
+| `404` | `not_found` | Unknown path or method. |
+| `404` | `code_not_found` | `POST /api/codes/{id}/used` with an id that never existed or has expired. |
+| `413` | `too_large` | Request body over 4 KB (`/api/sms`) or 64 KB (other endpoints). The body is read and discarded up to 64 KB past the limit, so the client receives this answer; the connection is then closed (`Connection: close`). Even larger bodies are cut off with a connection reset. |
+| `429` | `rate_limited` | More than 30 `POST /api/sms` within 60 seconds for the same token. `Retry-After` gives the seconds to wait. Other endpoints are not limited. |
+| `500` | `internal` | Unexpected error. |
+
+> [!NOTE]
+> Up to Codehop 1.1 the `error` values were free text, partly German (`"text fehlt"`, `"Signatur ungültig"`, `"nur Handy"`, `"nur Erweiterung"`, `"not found"`, `"origin not allowed"`). The HTTP status codes did not change, except `too_large`, which was `500` and is `413` since 1.2. The Codehop Android app and extension only look at the status (any non-2xx other than `401`/`403` is a generic error for them), so they are not affected.
 
 ---
 
@@ -98,6 +119,13 @@ No authentication.
 ### `POST /api/sms`
 
 Submit one SMS. Phone token only. Alias: `POST /sms`.
+
+Limits and data handling:
+
+- **Phone token only.** No token or a wrong one is `401 unauthorized`; the extension token is `403 phone_only`.
+- **Body at most 4 KB** (a long multi-part SMS is well below that). Larger bodies get `413 too_large`.
+- **At most 30 requests per minute per token** (sliding window). The 31st gets `429 rate_limited` with a `Retry-After` header and is not processed. Requests with a wrong token are `401` and do not count.
+- **The SMS text is discarded right after the code is extracted.** Only the code, the sender and the matched service are kept (in memory, 10 minutes); the raw request body is zeroed. The response and every later API answer contain no part of the text.
 
 The body may be **JSON** or **`application/x-www-form-urlencoded`**. Field names are normalized so most SMS forwarders work without a custom template:
 
@@ -123,7 +151,7 @@ Response — `code` is `null` when the text contains no code, or when it is a du
 
 #### Third-party SMS forwarders
 
-You don't need the Code Autofill Android app to feed SMS codes. Any app that can POST an SMS to a URL works.
+You don't need the Codehop Android app to feed SMS codes. Any app that can POST an SMS to a URL works.
 
 **[SMS to URL Forwarder](https://github.com/bogkonstantin/android_income_sms_gateway_webhook)** (open source, F-Droid / Play)
 
@@ -154,7 +182,7 @@ To make sure only your forwarder can post SMS — even if the phone token leaks 
 { "smsHmacSecret": "<long-random-secret>" }
 ```
 
-Restart the companion. From then on, every `POST /api/sms` (from **any** client, including the Code Autofill app) must carry:
+Restart the companion. From then on, every `POST /api/sms` (from **any** client, including the Codehop app) must carry:
 
 ```text
 X-Signature: hex( HMAC-SHA256( smsHmacSecret, <raw request body bytes> ) )
@@ -162,7 +190,7 @@ X-Signature: hex( HMAC-SHA256( smsHmacSecret, <raw request body bytes> ) )
 
 - Computed over the **exact raw body** as sent — re-serializing JSON changes the bytes.
 - Hex, case-insensitive.
-- A missing or wrong signature returns `401 {"error":"Signatur ungültig"}`.
+- A missing or wrong signature returns `401` with `"error": "invalid_signature"`.
 - The phone token is still required in addition.
 
 Generate a signature for testing:
@@ -200,18 +228,26 @@ Long-poll for new codes — the Android app uses this instead of a WebSocket.
 
 | Query | Meaning |
 |---|---|
-| `since` | Epoch ms. Only codes with `receivedAt > since` and `used == false` are returned. Default `0`. |
+| `after` | Recommended (since 1.2). The `now` of the previous answer. Returns unused codes that reached the companion at or after that time, and `used` events from then on. Default: not set, `since` applies. |
+| `since` | Older cursor, used when `after` is missing. Epoch ms. Only codes with `receivedAt > since` and `used == false` are returned, and only `used` events for codes marked used after `since`. Default `0`. |
 
-- If matching codes already exist, the response is immediate.
-- Otherwise the request is held open for up to **45 seconds** and answered ~50 ms after the next new code (or with an empty list on timeout).
-- Use the returned `now` as the next `since`.
+- If matching codes or events already exist, the response is immediate.
+- Otherwise the request is held open for up to **45 seconds** and answered as soon as the next new code arrives or the next code is marked used (or with empty lists on timeout). Changes from the same event-loop turn, such as a new code and a `used` event, come in one answer.
+- Send the returned `now` as the next `after`. `since` compares the code's own time (`receivedAt` is the time the mail or SMS was received), and a mail can reach the companion seconds later than that; a client that polled in between would not get it with `since`. With `after` nothing is lost; something added in the same millisecond as `now` can come a second time, so keep codes and events by `id`.
+- Clients that must also talk to older companions send both: `?since=…&after=…`.
 
 ```json
-{ "codes": [ { "id": "…", "code": "482913", "…": "…" } ], "now": 1764795612345 }
+{
+  "codes": [ { "id": "…", "code": "482913", "…": "…" } ],
+  "events": [ { "type": "used", "id": "6f1c2a7e-3b0d-4d5e-9a51-2c8f7b4e1d90" } ],
+  "now": 1764795612345
+}
 ```
 
+`events` has the same objects as the WebSocket [`used` message](#websocket-ws); remove or grey out those codes. Clients that only read `codes` and `now` (Codehop Android up to 1.1) keep working: for them a `used` event is just a poll that returns no codes.
+
 ```bash
-curl "http://192.168.1.20:47823/api/wait?since=0" -H "Authorization: Bearer <PHONE_TOKEN>"
+curl "http://192.168.1.20:47823/api/wait?after=0" -H "Authorization: Bearer <PHONE_TOKEN>"
 ```
 
 ### `POST /api/nudge`
@@ -224,15 +260,31 @@ Tell the companion that a code field is open, so mail sources check **now**: Gma
 
 Response: `{ "ok": true }`. `hostname` is only used for the log.
 
-### `POST /api/used`
+### `POST /api/codes/{id}/used`
 
-Mark a code as used. It stays listed until it expires, but `/api/wait` no longer returns it, and every connected WebSocket client gets a `used` event.
+Mark a code as used, so every other device learns it. No body. Both tokens may call it.
+
+```bash
+curl -X POST http://127.0.0.1:47823/api/codes/6f1c2a7e-3b0d-4d5e-9a51-2c8f7b4e1d90/used \
+  -H "Authorization: Bearer <TOKEN>"
+```
+
+```json
+{ "ok": true, "code": { "id": "6f1c2a7e-…", "code": "482913", "used": true, "…": "…" } }
+```
+
+- **Idempotent.** Marking an already used code again returns the same `200` response. Only the first call broadcasts.
+- The first call sends `{ "type": "used", "id": "…" }` to every connected WebSocket client and to every pending or following `/api/wait` poll (in `events`).
+- A used code is still returned by `/api/codes` (with `"used": true`) and still disappears 10 minutes after `receivedAt`. Marking it used does not extend or shorten that.
+- `404` with `"error": "code_not_found"` when the id is unknown or the code has already expired.
+
+### `POST /api/used` (legacy)
+
+Older form of [`POST /api/codes/{id}/used`](#post-apicodesidused), kept for clients up to 1.1. Same effect and broadcast, but it always answers `{ "ok": true }`, also for unknown ids. New clients should use `/api/codes/{id}/used`.
 
 ```json
 { "id": "6f1c2a7e-3b0d-4d5e-9a51-2c8f7b4e1d90" }
 ```
-
-Response: `{ "ok": true }` (also for unknown IDs).
 
 ### `GET /api/status`
 
@@ -241,15 +293,15 @@ Extension token only.
 ```json
 {
   "sources": [
-    { "folder": "gmail/alle", "state": "bereit (IDLE)", "error": null },
-    { "folder": "gmail/spam", "state": "bereit (IDLE)", "error": null },
-    { "folder": "outlook", "state": "bereit", "error": null }
+    { "folder": "gmail/all", "state": "ready (IDLE)", "error": null },
+    { "folder": "gmail/spam", "state": "ready (IDLE)", "error": null },
+    { "folder": "outlook", "state": "ready", "error": null }
   ],
   "codes": 1
 }
 ```
 
-`state` values are German: `startet` (*starting*), `verbindet` (*connecting*), `bereit` / `bereit (IDLE)` (*ready*), `schnell (Code-Feld offen)` (*fast polling*), `getrennt` (*disconnected, retrying*), `fehlt` (*folder not visible via IMAP*), `Fehler` (*error*). `error` carries the last error message or `null`.
+`state` is display text in the companion's language (English by default, German when the system locale is German or `CODEHOP_LANG=de`): `starting`, `connecting`, `ready` / `ready (IDLE)`, `fast (code field open)`, `disconnected` (*retrying*), `missing` (*folder not visible via IMAP*), `error` — in German `startet`, `verbindet`, `bereit` / `bereit (IDLE)`, `schnell (Code-Feld offen)`, `getrennt`, `fehlt`, `Fehler`. Show it, don't branch on it. `error` carries the last error message or `null`.
 
 ## WebSocket `/ws`
 
@@ -265,7 +317,7 @@ Same authentication as HTTP (header or `?token=`; browsers can only use the quer
 |---|---|---|
 | `hello` | `{ "type":"hello", "client":"extension", "codes":[…] }` | Right after connecting; `client` is `"extension"` or `"phone"`. |
 | `code` | `{ "type":"code", "code":{…} }` | A new code was ingested. |
-| `used` | `{ "type":"used", "id":"…" }` | A client marked a code as used. |
+| `used` | `{ "type":"used", "id":"…" }` | A client marked a code as used (first time only). Clients that don't know this type ignore it. |
 | `pong` | `{ "type":"pong" }` | Reply to `ping`. |
 
 **Client to server**
@@ -273,7 +325,7 @@ Same authentication as HTTP (header or `?token=`; browsers can only use the quer
 | `type` | Payload | Effect |
 |---|---|---|
 | `nudge` | `{ "type":"nudge", "hostname":"login.live.com" }` | Same as `POST /api/nudge`. |
-| `used` | `{ "type":"used", "id":"…" }` | Same as `POST /api/used`. |
+| `used` | `{ "type":"used", "id":"…" }` | Same as `POST /api/codes/{id}/used`, without a reply. |
 | `ping` | `{ "type":"ping" }` | Server answers `pong`. |
 
 The server sends a WebSocket-level ping every **20 s** and terminates connections that didn't answer the previous one. The extension additionally sends an application `ping` every 20 s, which keeps Chrome's MV3 service worker alive (Chrome 116+).
@@ -283,7 +335,7 @@ The server sends a WebSocket-level ping every **20 s** and terminates connection
 ```js
 // Prints every new code. Run on the PC with the extension token,
 // or anywhere with the phone token (then use the LAN address).
-const token = process.env.CODE_AUTOFILL_TOKEN;
+const token = process.env.CODEHOP_TOKEN;
 const ws = new WebSocket(`ws://127.0.0.1:47823/ws?token=${encodeURIComponent(token)}`);
 ws.onmessage = (ev) => {
   const msg = JSON.parse(ev.data);

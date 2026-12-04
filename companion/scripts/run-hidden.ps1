@@ -1,15 +1,15 @@
-# Startet den Code-Dienst und schreibt die Ausgabe ins Protokoll. Wird vom Autostart (Aufgabenplanung)
-# in einem versteckten Fenster aufgerufen. Endet Node mit Fehler, startet die Aufgabenplanung neu.
+# Starts the companion and appends its output to the log. Called by the autostart (Task Scheduler)
+# in a hidden window. If Node exits with an error, Task Scheduler restarts it.
 $ErrorActionPreference = 'Continue'
 $dir = Split-Path -Parent $PSScriptRoot
 $logDir = Join-Path $env:USERPROFILE '.code-autofill'
 New-Item -ItemType Directory -Force $logDir | Out-Null
 $log = Join-Path $logDir 'companion.log'
 
-# Protokoll klein halten
+# Keep the log small
 if ((Test-Path $log) -and (Get-Item $log).Length -gt 5MB) { Move-Item $log "$log.1" -Force }
 
 Set-Location $dir
-# Über cmd umleiten: schreibt die UTF-8-Ausgabe von Node unverändert (PowerShell würde sie umkodieren)
+# Redirect through cmd: it writes Node's UTF-8 output unchanged (PowerShell would re-encode it)
 & cmd.exe /d /c "node src\index.js >> `"$log`" 2>&1"
 exit $LASTEXITCODE

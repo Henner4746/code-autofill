@@ -1,23 +1,43 @@
 'use strict';
 
-// Hintergrund der Erweiterung. Zwei Quellen für Codes:
-//  1. Direkt angemeldete Konten (Gmail, Outlook.com): Sobald eine Seite ein Code-Feld zeigt, fragt die
-//     Erweiterung die Postfächer 3 Minuten lang alle 3 Sekunden ab (lib/mail.js, lib/pipeline.js, auth.js).
-//  2. Optional der Code-Dienst auf dem PC (Companion) per WebSocket – liefert u. a. SMS-Codes vom Handy.
-// Seit Chrome 116 hält eine aktive WebSocket-Verbindung mit Verkehr alle < 30 s den Service Worker wach.
+// Service worker of the extension. Two sources of codes:
+//  1. Accounts signed in directly (Gmail, Outlook.com): as soon as a page shows a code field, the extension
+//     polls the mailboxes every 3 seconds for 3 minutes (lib/mail.js, lib/pipeline.js, auth.js).
+//  2. Optionally the code service on the PC (companion) over a WebSocket; it also delivers SMS codes from the phone.
+// Since Chrome 116 an active WebSocket with traffic at least every 30 s keeps the service worker alive.
 
-importScripts('config.js', 'lib/extract.js', 'lib/pipeline.js', 'lib/mail.js', 'auth.js');
+importScripts('config.js', 'lib/i18n.js', 'lib/extract.js', 'lib/origin.js', 'lib/mailauth.js', 'lib/pipeline.js', 'lib/burst.js', 'lib/mail.js', 'auth.js');
 
-const DEFAULTS = { port: 47823, token: '', autoSubmit: true };
-const BURST_MS = 180_000; // so lange nach dem Erscheinen eines Code-Felds abfragen
+const DEFAULTS = { port: 47823, token: '', autoSubmit: true, noAutoSubmitSites: [] };
+const NO_AUTO_SUBMIT_MAX = 200; // cap for the per-site "don't auto-submit" list in storage.local
+const BURST_MS = 180_000; // poll this long after a code field appeared
 const BURST_INTERVAL_MS = 3_000;
-const LOOKBACK_MS = 5 * 60_000; // Mails der letzten 5 Minuten beim Start mitnehmen
+const LOOKBACK_MS = 5 * 60_000; // on start, include mails from the last 5 minutes
+const CODE_MAX_AGE_MS = 10 * 60_000; // codes live in RAM for at most 10 minutes
+const CODES_KEY = 'codes'; // key in chrome.storage.session
 
 let ws = null;
-let codes = []; // neueste zuerst
+let codes = []; // newest first
 let connected = false;
 let retry = 0;
-const otpTabs = new Map(); // tabId -> Set(frameId) mit erkanntem Code-Feld
+const otpTabs = new Map(); // tabId -> Map(frameId -> documentId) of frames with a detected code field
+// tabId -> { site, at } of the last automatic submit in that tab (memory only), so the popup can still
+// offer "Don't auto-submit on this site" after the page has moved on
+const autoSubmitted = new Map();
+const AUTO_SUBMITTED_OFFER_MS = 10 * 60_000;
+
+// Codes survive service-worker restarts: they are mirrored into chrome.storage.session, which lives in
+// RAM and is cleared when the browser closes. Its access level stays at the default TRUSTED_CONTEXTS,
+// so content scripts cannot read it. Nothing code-related is written to storage.local or storage.sync.
+const ready = chrome.storage.session
+  .get(CODES_KEY)
+  .then((stored) => {
+    const saved = stored && Array.isArray(stored[CODES_KEY]) ? stored[CODES_KEY] : [];
+    for (const c of saved) if (c && c.id && !codes.some((x) => x.id === c.id)) codes.push(c);
+    codes.sort((a, b) => b.receivedAt - a.receivedAt);
+    prune(true);
+  })
+  .catch((e) => console.warn('[state]', e && e.message));
 
 const servicesPromise = fetch(chrome.runtime.getURL('lib/services.json'))
   .then((r) => r.json())
@@ -27,25 +47,121 @@ const servicesPromise = fetch(chrome.runtime.getURL('lib/services.json'))
     return [];
   });
 
-async function settings() {
-  return { ...DEFAULTS, ...(await chrome.storage.local.get(['port', 'token', 'autoSubmit'])) };
+// The settings are read from storage.local once and kept until storage.local changes (any context, see
+// storage.onChanged below), so a page with a code field or a code burst does not read storage every time.
+let settingsCache = null;
+
+function dropSettings() {
+  settingsCache = null;
 }
 
-function prune() {
+async function settings() {
+  if (!settingsCache) {
+    const read = chrome.storage.local.get(['port', 'token', 'autoSubmit', 'noAutoSubmitSites']).then((stored) => {
+      const s = { ...DEFAULTS, ...stored };
+      if (!Array.isArray(s.noAutoSubmitSites)) s.noAutoSubmitSites = [];
+      return s;
+    });
+    settingsCache = read;
+    read.catch(() => {
+      if (settingsCache === read) settingsCache = null;
+    });
+  }
+  const s = await settingsCache;
+  return { ...s, noAutoSubmitSites: [...s.noAutoSubmitSites] }; // callers get their own copy
+}
+
+function persist() {
+  chrome.storage.session.set({ [CODES_KEY]: codes }).catch((e) => console.warn('[state]', e && e.message));
+}
+
+function alive(c, now) {
+  // Expired by its own deadline, or older than 10 minutes, whichever comes first
+  return c.expiresAt > now && !(now - c.receivedAt >= CODE_MAX_AGE_MS);
+}
+
+/** Drop expired codes (and their notifications); `force` writes the mirror even if nothing changed */
+function prune(force = false) {
   const now = Date.now();
-  codes = codes.filter((c) => c.expiresAt > now);
+  const gone = codes.filter((c) => !alive(c, now));
+  if (gone.length) {
+    codes = codes.filter((c) => alive(c, now));
+    for (const c of gone) clearNotification(c.id);
+    if (!codes.length) updateKeepalive();
+  }
+  if (gone.length || force) persist();
 }
 
 function upsert(code) {
-  codes = [code, ...codes.filter((c) => c.id !== code.id)].sort((a, b) => b.receivedAt - a.receivedAt).slice(0, 20);
+  const all = [code, ...codes.filter((c) => c.id !== code.id)].sort((a, b) => b.receivedAt - a.receivedAt);
+  for (const c of all.slice(20)) clearNotification(c.id);
+  codes = all.slice(0, 20);
+  persist();
+  if (keepaliveOn !== true) updateKeepalive();
 }
 
-// ------------------------------------------------------------------ optional: Code-Dienst auf dem PC
+/** Mark a code used here: greyed out in the popup, no longer offered on pages, notification gone */
+function markUsed(id) {
+  const c = codes.find((x) => x.id === id);
+  const changed = !!(c && !c.used);
+  if (changed) {
+    c.used = true;
+    persist();
+  }
+  clearNotification(id);
+  return changed;
+}
+
+/**
+ * Tell the companion that a code it sent was used (filled in or copied here), so the phone and other
+ * clients grey it out too: POST /api/codes/:id/used with the extension token. Only while the companion
+ * is connected, and only for codes that came from it (the extension's own mail codes are unknown there).
+ * If the request fails, the same report goes over the WebSocket as a fallback.
+ */
+async function reportUsed(id) {
+  const c = codes.find((x) => x.id === id);
+  if (!c || !c.fromCompanion || !connected || !ws || ws.readyState !== WebSocket.OPEN) return false;
+  const s = await settings();
+  if (!s.token) return false;
+  try {
+    const r = await fetch(`http://127.0.0.1:${s.port}/api/codes/${encodeURIComponent(id)}/used`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${s.token}` },
+      cache: 'no-store',
+    });
+    if (r.ok || r.status === 404) return r.ok; // 404 code_not_found: already expired there, nothing to sync
+  } catch (e) {
+    console.warn('[used]', e && e.message);
+  }
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'used', id }));
+  return false;
+}
+
+/** Codes pushed by the companion are tagged, so a later fill or copy is reported back to it */
+function fromCompanion(code) {
+  return code && typeof code === 'object' ? { ...code, fromCompanion: true } : code;
+}
+
+/** "Don't auto-submit on this site": store the page's registrable domain (a setting, not a code) */
+async function addNoAutoSubmitSite(pageUrl) {
+  const site = self.CAOrigin.siteOf(pageUrl);
+  if (!site) return null;
+  const { noAutoSubmitSites } = await settings();
+  if (!noAutoSubmitSites.includes(site)) {
+    await chrome.storage.local.set({ noAutoSubmitSites: [site, ...noAutoSubmitSites].slice(0, NO_AUTO_SUBMIT_MAX) });
+    dropSettings(); // do not wait for storage.onChanged
+  }
+  return site;
+}
+
+// ------------------------------------------------------------------ optional: code service on the PC
 
 async function connect() {
+  await ready; // restore saved codes before new ones arrive
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
   const s = await settings();
-  if (!s.token) return; // Companion ist optional
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  if (!s.token) return; // the companion is optional
   try {
     ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws?token=${encodeURIComponent(s.token)}`);
   } catch {
@@ -64,15 +180,20 @@ async function connect() {
       return;
     }
     if (msg.type === 'hello') {
-      for (const c of msg.codes || []) upsert(c);
+      for (const c of msg.codes || []) {
+        upsert(fromCompanion(c));
+        if (c && c.used) clearNotification(c.id);
+      }
       broadcastCodes();
     } else if (msg.type === 'code') {
-      upsert(msg.code);
-      broadcastCodes(msg.code);
-      notify(msg.code);
-    } else if (msg.type === 'used') {
-      const c = codes.find((x) => x.id === msg.id);
-      if (c) c.used = true;
+      const code = fromCompanion(msg.code);
+      upsert(code);
+      noteArrival(code);
+      broadcastCodes(code);
+      notify(code);
+    } else if (msg.type === 'used' && typeof msg.id === 'string') {
+      // Another client (phone, second browser) used the code: grey it out and drop its notification
+      if (markUsed(msg.id)) broadcastCodes();
     }
   };
   ws.onclose = () => {
@@ -87,17 +208,50 @@ function scheduleReconnect() {
   setTimeout(connect, Math.min(1000 * 2 ** retry, 30_000));
 }
 
-// Herzschlag: hält Verbindung + Service Worker am Leben
+// Heartbeat: keeps the connection and the service worker alive
 setInterval(() => {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping' }));
-  prune();
+  ready.then(() => prune());
 }, 20_000);
 
-chrome.alarms.create('keepalive', { periodInMinutes: 0.5 });
-chrome.alarms.create('ms-renew', { periodInMinutes: 120 });
+// Keepalive alarm, every 30 s, only while there is something to keep: a companion connection to re-open
+// (token set), codes whose expiry must be purged, tabs waiting for a code, or the popup's "don't auto-submit
+// on this site" offer. Otherwise the worker is left to sleep instead of being woken 120 times an hour.
+const KEEPALIVE = 'keepalive';
+let keepaliveOn = null; // null until the alarm list was checked once
+let keepaliveQueue = Promise.resolve();
+
+function updateKeepalive() {
+  keepaliveQueue = keepaliveQueue
+    .then(async () => {
+      pruneAutoSubmitted();
+      const offer = autoSubmitted.size > 0;
+      const need = codes.length > 0 || otpTabs.size > 0 || offer || !!(await settings()).token;
+      if (keepaliveOn === null) keepaliveOn = !!(await chrome.alarms.get(KEEPALIVE));
+      if (need === keepaliveOn) return;
+      keepaliveOn = need;
+      if (need) await chrome.alarms.create(KEEPALIVE, { periodInMinutes: 0.5 });
+      else await chrome.alarms.clear(KEEPALIVE);
+    })
+    .catch((e) => console.warn('[keepalive]', e && e.message));
+  return keepaliveQueue;
+}
+
+ready.then(updateKeepalive);
+// Created once, not on every start: a worker that starts more often than every 2 h would otherwise push it back forever
+chrome.alarms
+  .get('ms-renew')
+  .then((a) => a || chrome.alarms.create('ms-renew', { periodInMinutes: 120 }))
+  .catch((e) => console.warn('[alarms]', e && e.message));
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === 'ms-renew') self.CAAuth.maintain();
-  else connect();
+  else {
+    ready.then(() => {
+      prune(); // expiry purge, also after the worker was asleep
+      updateKeepalive();
+    });
+    connect();
+  }
 });
 chrome.runtime.onStartup.addListener(() => {
   connect();
@@ -108,8 +262,10 @@ chrome.runtime.onInstalled.addListener((d) => {
   if (d.reason === 'install') chrome.runtime.openOptionsPage();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  // Nur Änderungen an der Companion-Verbindung lösen einen Neuaufbau aus (nicht Tokens/Konten)
+  if (area === 'local' && ['port', 'token', 'autoSubmit', 'noAutoSubmitSites'].some((k) => k in changes)) dropSettings();
+  // Only changes to the companion connection reconnect (not tokens or accounts)
   if (area !== 'local' || !('port' in changes || 'token' in changes)) return;
+  updateKeepalive();
   if (ws) ws.close();
   ws = null;
   connect();
@@ -120,28 +276,45 @@ chrome.notifications.onClicked.addListener((id) => {
   if (m) self.CAAuth.signIn(m[1]).catch((e) => console.warn('[auth]', e.message));
 });
 
-// ------------------------------------------------------------------ Postfächer abfragen (Burst)
+// ------------------------------------------------------------------ polling the mailboxes (burst)
 
-const burst = { until: 0, since: 0, timer: null, found: false, gmail: null, skip: new Set() };
+const burst = { until: 0, since: 0, timer: null, found: false, gmail: null, skip: new Set(), gen: 0 };
 const seenMail = new Set();
 
 function startMailBurst() {
   const now = Date.now();
-  if (burst.until > now) {
-    burst.until = now + BURST_MS; // läuft schon -> verlängern
+  if (burst.until > now && !burst.found) {
+    burst.until = now + BURST_MS; // already running -> extend it
     return;
   }
   burst.until = now + BURST_MS;
   burst.since = now - LOOKBACK_MS;
   burst.found = false;
-  burst.gmail = { historyId: null }; // erster Abruf per Liste (after:), danach per History
+  burst.gmail = { historyId: null }; // first poll by list (after:), then by history
   burst.skip = new Set();
   clearTimeout(burst.timer);
-  pollLoop();
+  pollLoop(++burst.gen); // a loop of an earlier burst that is still mid-poll stops by itself
 }
 
-async function pollLoop() {
-  if (Date.now() > burst.until || burst.found) {
+async function waitingHosts() {
+  const hosts = [];
+  for (const tabId of otpTabs.keys()) {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (tab) hosts.push(hostOf(tab.url));
+  }
+  return hosts;
+}
+
+/** A code arrived: end the burst only if it belongs to a waiting tab's site (lib/burst.js decides) */
+async function noteArrival(code) {
+  if (!burst.until || burst.found) return;
+  const domains = self.CABurst.waitingDomains(await waitingHosts());
+  if (self.CABurst.endsBurst(code, domains)) burst.found = true;
+}
+
+async function pollLoop(gen) {
+  if (gen !== burst.gen) return;
+  if (!self.CABurst.shouldPoll(burst, Date.now())) {
     burst.until = 0;
     return;
   }
@@ -150,7 +323,7 @@ async function pollLoop() {
   } catch (e) {
     console.warn('[mail]', e.message);
   }
-  burst.timer = setTimeout(pollLoop, BURST_INTERVAL_MS);
+  if (gen === burst.gen) burst.timer = setTimeout(pollLoop, BURST_INTERVAL_MS, gen);
 }
 
 async function pollOnce() {
@@ -166,10 +339,14 @@ async function pollOnce() {
 async function pollProvider(provider, fn) {
   try {
     await fn();
+    await self.CAAuth.healthy(provider); // a working call clears this provider's sign-in problem (not the other's)
   } catch (e) {
-    if (e.authNeeded) burst.skip.add(provider); // Nutzer muss klicken -> Benachrichtigung ist schon da
-    else if (e.status === 401) await self.CAAuth.invalidate(provider);
-    else if (e.status === 429 || e.status === 403) burst.skip.add(provider);
+    if (e.authNeeded) burst.skip.add(provider); // the user has to click -> the notification is already there
+    else if (e.status === 401) {
+      // First 401: drop the token and refresh on the next poll. A 401 right after that refresh: sign in again.
+      if (await self.CAAuth.unauthorized(provider)) burst.skip.add(provider);
+    } else if (e.status === 429 || e.status === 403) burst.skip.add(provider);
+    else if (e.transient) console.warn(`[${provider}] transient:`, e.message); // offline, network, 5xx: retry next poll
     else console.warn(`[${provider}]`, e.message);
   }
 }
@@ -187,7 +364,7 @@ async function pollGmail(services) {
     const msg = await M.gmailMessage(api, id);
     if (msg.skip || msg.receivedAt < burst.since) continue;
     const found = self.CAPipeline.findCode(msg);
-    if (found) addMailCode(self.CAPipeline.buildCode(services, msg, found));
+    if (found) await addMailCode(self.CAPipeline.buildCode(services, msg, found));
   }
 }
 
@@ -202,29 +379,50 @@ async function pollOutlook(services) {
     seenMail.add(key);
     const found = self.CAPipeline.findCode(msg);
     if (!found) continue;
-    // Kopfzeilen für die Absenderprüfung nur bei Mails mit Code nachladen
+    // fetch the headers for the sender check only for mails with a code
     msg.authResults = await M.graphAuthResults(M.makeApi(token), msg.id).catch(() => []);
-    addMailCode(self.CAPipeline.buildCode(services, msg, found));
+    await addMailCode(self.CAPipeline.buildCode(services, msg, found));
   }
 }
 
-function addMailCode(code) {
+async function addMailCode(code) {
   if (!code || codes.some((c) => c.id === code.id)) return;
   if (seenMail.size > 2000) seenMail.clear();
   upsert(code);
-  burst.found = true;
+  await noteArrival(code); // an unrelated code no longer ends the burst
   broadcastCodes(code);
   notify(code);
 }
 
-// ------------------------------------------------------------------ Verteilung an die Seiten
+// ------------------------------------------------------------------ delivery to the pages
+
+/** Spam or unverified codes: the OS notification shows only the first two digits ("12••••") */
+function shouldMask(code) {
+  if (code.spam || code.verified === false) return true;
+  // Codes from the PC companion carry no trust flags; there the auto-submit decision is the closest signal
+  if (code.verified === undefined) return !code.autoSubmit;
+  return false;
+}
+
+function maskDigits(value) {
+  const s = String(value || '');
+  return s.slice(0, 2) + '•'.repeat(Math.max(0, s.length - 2));
+}
+
+function notificationId(codeId) {
+  return `code-${codeId}`;
+}
+
+function clearNotification(codeId) {
+  Promise.resolve(chrome.notifications.clear(notificationId(codeId))).catch(() => {});
+}
 
 function notify(code) {
-  // Kleine Systembenachrichtigung – praktisch, wenn gerade kein Code-Feld offen ist
-  chrome.notifications.create(`code-${code.id}`, {
+  // Small OS notification, useful when no code field is open right now
+  chrome.notifications.create(notificationId(code.id), {
     type: 'basic',
-    iconUrl: 'icon128.png',
-    title: `${code.serviceName || 'Code'}: ${code.code}`,
+    iconUrl: 'icons/128.png',
+    title: `${code.serviceName || self.CAI18n.t('codeFallback')}: ${shouldMask(code) ? maskDigits(code.code) : code.code}`,
     message: `${sourceLabel(code.source)} · ${code.from}`,
     priority: 0,
     silent: true,
@@ -247,17 +445,23 @@ async function broadcastCodes(newCode) {
   prune();
   const s = await settings();
   for (const [tabId, frames] of otpTabs) {
-    // Entscheidend ist die Adresse der Hauptseite im Tab – nicht die eines eingebetteten Frames
+    // What counts is the address of the tab's top-level page, not that of an embedded frame
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab) {
-      otpTabs.delete(tabId);
+      forgetTab(tabId);
       continue;
     }
     const topHost = hostOf(tab.url);
-    for (const frameId of frames) {
+    const msg = { type: 'codes', codes, topHost, newCodeId: newCode ? newCode.id : null, autoSubmit: s.autoSubmit, noAutoSubmitSites: s.noAutoSubmitSites };
+    for (const [frameId, documentId] of frames) {
+      // To the registered document, not to whatever the frame shows now; a failed send drops only that
+      // document, not one that registered the frame again meanwhile (as in dropGoneDocuments)
       chrome.tabs
-        .sendMessage(tabId, { type: 'codes', codes, topHost, newCodeId: newCode ? newCode.id : null, autoSubmit: s.autoSubmit }, { frameId })
-        .catch(() => frames.delete(frameId));
+        .sendMessage(tabId, msg, documentId ? { documentId } : { frameId })
+        .catch(() => {
+          const now = otpTabs.get(tabId);
+          if (now && now.get(frameId) === documentId) dropFrame(tabId, frameId, documentId);
+        });
     }
   }
 }
@@ -266,37 +470,153 @@ function nudge(hostname) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'nudge', hostname }));
 }
 
-chrome.tabs.onRemoved.addListener((tabId) => otpTabs.delete(tabId));
+// ------------------------------------------------------------------ tabs waiting for a code
+
+// A tab waits for a code while one of its documents shows a code field. It stops waiting when the tab is
+// closed or discarded, when the content script reports that the field is gone (or the page is left), and when the tab's
+// documents went away: on a top-level update of a waiting tab, each registered document is asked whether it
+// is still there (a ping to its documentId fails once the frame moved on to another document). A same-document
+// navigation (history.pushState, #hash) also reports status "loading" with a new URL, so the status alone
+// cannot tell them apart. Without this, a tab that once showed a code field kept the keepalive alarm running
+// and let a later focus on any field restart the mailbox polling, until it was closed.
+//
+// tabs.onUpdated and tabs.onRemoved fire for every tab of the browser and would wake the sleeping worker on
+// every page load and every closed tab, so their listeners are only registered while they have something to
+// do (the keepalive alarm keeps the worker running then): onUpdated while some tab waits, onRemoved while
+// some tab waits or holds the popup's "don't auto-submit" offer. Both registries live in memory only, so a
+// restarted worker starts with neither listener. A listener still registered when the worker stopped would
+// keep waking it: it is removed at the next start by adding and removing it once (the browser keeps one
+// wake-up registration per event and worker).
+chrome.tabs.onUpdated.addListener(onTabUpdated);
+chrome.tabs.onUpdated.removeListener(onTabUpdated);
+chrome.tabs.onRemoved.addListener(onTabRemoved);
+chrome.tabs.onRemoved.removeListener(onTabRemoved);
+const tabWatch = { updated: false, removed: false };
+
+function watchTabs() {
+  const updated = otpTabs.size > 0;
+  const removed = updated || autoSubmitted.size > 0;
+  if (updated !== tabWatch.updated) {
+    tabWatch.updated = updated;
+    if (updated) chrome.tabs.onUpdated.addListener(onTabUpdated);
+    else chrome.tabs.onUpdated.removeListener(onTabUpdated);
+  }
+  if (removed !== tabWatch.removed) {
+    tabWatch.removed = removed;
+    if (removed) chrome.tabs.onRemoved.addListener(onTabRemoved);
+    else chrome.tabs.onRemoved.removeListener(onTabRemoved);
+  }
+}
+
+/** Forget "don't auto-submit" offers that ran out (the popup no longer shows them) */
+function pruneAutoSubmitted(now = Date.now()) {
+  for (const [tabId, entry] of autoSubmitted) if (now - entry.at > AUTO_SUBMITTED_OFFER_MS) autoSubmitted.delete(tabId);
+  watchTabs();
+}
+
+function registerFrame(tabId, frameId, documentId) {
+  if (!otpTabs.has(tabId)) otpTabs.set(tabId, new Map());
+  otpTabs.get(tabId).set(frameId, documentId || null);
+  watchTabs();
+  if (keepaliveOn !== true) updateKeepalive();
+}
+
+function forgetTab(tabId) {
+  if (!otpTabs.delete(tabId)) return;
+  watchTabs();
+  updateKeepalive();
+}
+
+/** Drop one frame of a waiting tab; with `documentId`, only if that frame still holds this document */
+function dropFrame(tabId, frameId, documentId) {
+  const frames = otpTabs.get(tabId);
+  if (!frames || !frames.has(frameId)) return;
+  if (documentId && frames.get(frameId) && frames.get(frameId) !== documentId) return; // a newer document reported since
+  frames.delete(frameId);
+  if (!frames.size) forgetTab(tabId);
+}
+
+/** Ask each registered document of the tab whether it is still there; drop the ones that are gone */
+async function dropGoneDocuments(tabId) {
+  const frames = otpTabs.get(tabId);
+  if (!frames) return;
+  await Promise.all(
+    [...frames].map(async ([frameId, documentId]) => {
+      if (!documentId) return; // registered without a documentId: left to onTabRemoved and the content script
+      const alive = await chrome.tabs.sendMessage(tabId, { type: 'alive' }, { documentId }).then(() => true, () => false);
+      if (!alive) dropFrame(tabId, frameId, documentId);
+    }),
+  );
+}
+
+function onTabUpdated(tabId, change) {
+  if (!otpTabs.has(tabId)) return;
+  if (change.discarded) forgetTab(tabId);
+  else if (change.status || change.url) dropGoneDocuments(tabId).catch((e) => console.warn('[tabs]', e && e.message));
+}
+
+function onTabRemoved(tabId) {
+  otpTabs.delete(tabId);
+  autoSubmitted.delete(tabId);
+  watchTabs();
+  updateKeepalive();
+}
+
+/** Site of a recent automatic submit in this tab that is not excluded yet, for the popup's offer */
+function autoSubmittedSite(tabId, excluded) {
+  const entry = autoSubmitted.get(tabId);
+  if (!entry || Date.now() - entry.at > AUTO_SUBMITTED_OFFER_MS || excluded.includes(entry.site)) return null;
+  return entry.site;
+}
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
+    await ready; // answer from the restored codes, not an empty list
     const tabId = sender.tab && sender.tab.id;
     if (msg.type === 'otp-field') {
-      // Inhalt meldet: Hier gibt es ein Code-Feld -> Postfächer jetzt abfragen
-      if (tabId != null) {
-        if (!otpTabs.has(tabId)) otpTabs.set(tabId, new Set());
-        otpTabs.get(tabId).add(sender.frameId || 0);
-      }
+      // The content script reports a code field -> poll the mailboxes now
+      if (tabId != null) registerFrame(tabId, sender.frameId || 0, sender.documentId);
       connect();
       nudge(msg.hostname);
       startMailBurst();
       prune();
       const s = await settings();
-      sendResponse({ codes, autoSubmit: s.autoSubmit, connected, topHost: hostOf(sender.tab && sender.tab.url) });
+      sendResponse({ codes, autoSubmit: s.autoSubmit, noAutoSubmitSites: s.noAutoSubmitSites, connected, topHost: hostOf(sender.tab && sender.tab.url) });
+    } else if (msg.type === 'otp-field-gone') {
+      // The frame's code field disappeared, or the page was left: this frame no longer waits for a code
+      if (tabId != null) dropFrame(tabId, sender.frameId || 0, sender.documentId);
+      sendResponse({ ok: true });
     } else if (msg.type === 'get-codes') {
       if (tabId != null && otpTabs.has(tabId)) startMailBurst();
       prune();
       const s = await settings();
-      sendResponse({ codes, autoSubmit: s.autoSubmit, connected, topHost: hostOf(sender.tab && sender.tab.url) });
+      sendResponse({ codes, autoSubmit: s.autoSubmit, noAutoSubmitSites: s.noAutoSubmitSites, connected, topHost: hostOf(sender.tab && sender.tab.url) });
     } else if (msg.type === 'used') {
-      const c = codes.find((x) => x.id === msg.id);
-      if (c) c.used = true;
-      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'used', id: msg.id }));
+      // Filled in on a page (content.js) or copied / filled from the popup
+      const changed = markUsed(msg.id);
       sendResponse({ ok: true });
+      // From the popup: let the pages drop the code from their suggestion bars as well
+      if (changed && tabId == null) broadcastCodes();
+      await reportUsed(msg.id);
+    } else if (msg.type === 'auto-submitted') {
+      const site = tabId != null ? self.CAOrigin.siteOf(sender.tab.url) : null;
+      if (site) {
+        autoSubmitted.set(tabId, { site, at: Date.now() });
+        watchTabs();
+        if (keepaliveOn !== true) updateKeepalive();
+      }
+      sendResponse({ ok: !!site });
+    } else if (msg.type === 'no-auto-submit') {
+      // From the page's toast: the site comes from the tab's top-level URL as Chrome reports it, never
+      // from the page. From the popup (no sender tab): the site of the last automatic submit in that tab.
+      let site = null;
+      if (tabId != null) site = await addNoAutoSubmitSite(sender.tab.url);
+      else if (Number.isInteger(msg.tabId) && autoSubmitted.has(msg.tabId)) site = await addNoAutoSubmitSite(autoSubmitted.get(msg.tabId).site);
+      sendResponse({ ok: !!site, site });
     } else if (msg.type === 'status') {
-      const s = await settings();
-      const auth = await self.CAAuth.status();
-      sendResponse({ connected, codes, port: s.port, hasToken: !!s.token, auth });
+      const [s, auth] = await Promise.all([settings(), self.CAAuth.status()]);
+      const offer = Number.isInteger(msg.tabId) ? autoSubmittedSite(msg.tabId, s.noAutoSubmitSites) : null;
+      sendResponse({ connected, codes, port: s.port, hasToken: !!s.token, auth, autoSubmittedSite: offer });
     } else if (msg.type === 'auth-status') {
       sendResponse(await self.CAAuth.status());
     } else if (msg.type === 'auth-signin') {

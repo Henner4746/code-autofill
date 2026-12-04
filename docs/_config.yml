@@ -1,0 +1,10 @@
+# GitHub Pages site for Codehop, built from /docs with GitHub's default Jekyll setup.
+# No Gemfile and no build dependencies: GitHub Pages uses its default theme (Primer) and its
+# default plugins, including jekyll-relative-links, which turns links to .md files into .html.
+title: Codehop
+description: 2FA code autofill for Android and Chrome. One-time codes from SMS and mail, filled in only on the site that sent them.
+lang: en
+
+relative_links:
+  enabled: true
+  collections: false

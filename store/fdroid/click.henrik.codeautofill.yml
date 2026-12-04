@@ -1,3 +1,12 @@
+# DRAFT - not submitted to fdroiddata yet. See SUBMIT.md.
+# The tag v1.2.0 does not exist yet; the owner creates it with the release.
+# Release assets are named codehop-<version>.apk from 1.2.0 on (see .github/workflows/release.yml);
+# 1.0.0 was published as code-autofill-1.0.0.apk, so that build sets its own binary: URL.
+# Remove these comment lines before copying the file to fdroiddata.
+AntiFeatures:
+  NonFreeNet:
+    en-US: Optional sign-in reads mail from Gmail (Google) and Outlook.com (Microsoft Graph).
+
 Categories:
   - Password & 2FA
   - Phone & SMS
@@ -7,11 +16,11 @@ SourceCode: https://github.com/Henner4746/code-autofill
 IssueTracker: https://github.com/Henner4746/code-autofill/issues
 Changelog: https://github.com/Henner4746/code-autofill/blob/HEAD/CHANGELOG.md
 
-AutoName: Code Autofill
+AutoName: Codehop
 
 RepoType: git
 Repo: https://github.com/Henner4746/code-autofill.git
-Binaries: https://github.com/Henner4746/code-autofill/releases/download/v%v/code-autofill-%v.apk
+Binaries: https://github.com/Henner4746/code-autofill/releases/download/v%v/codehop-%v.apk
 
 Builds:
   - versionName: 1.0.0
@@ -20,10 +29,18 @@ Builds:
     subdir: android/app
     gradle:
       - yes
+    binary: https://github.com/Henner4746/code-autofill/releases/download/v1.0.0/code-autofill-1.0.0.apk
+
+  - versionName: 1.2.0
+    versionCode: 3
+    commit: v1.2.0
+    subdir: android/app
+    gradle:
+      - yes
 
 AllowedAPKSigningKeys: 8340d8a06e699c7bae96b2b749b75f02560ce2c5d91a1ced2c80b2ddf83dc87d
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$
-CurrentVersion: 1.0.0
-CurrentVersionCode: 1
+CurrentVersion: 1.2.0
+CurrentVersionCode: 3

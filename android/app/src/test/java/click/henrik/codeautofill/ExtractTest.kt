@@ -1,37 +1,45 @@
 package click.henrik.codeautofill
 
+import click.henrik.codeautofill.Shared.str
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Dieselben Fälle wie companion/test/extract.test.js – beide Erkennungen müssen gleich arbeiten. */
+/**
+ * Runs every case of companion/test/fixtures/extract-cases.json, the same file companion/test/extract.test.js
+ * uses, so both extractors must agree on every text.
+ */
 class ExtractTest {
-    private val cases = listOf(
-        "G-482913 ist dein Google-Bestätigungscode." to "482913",
-        "Ihr Microsoft-Sicherheitscode lautet 8312" to "8312",
-        "Verwende den Code 274615, um dein Microsoft-Konto zu bestätigen." to "274615",
-        "Your verification code is 739 204. Do not share it." to "739204",
-        "123456 is your Instagram code. Don't share it." to "123456",
-        "Dein WhatsApp-Code: 482-193\nTeile diesen Code nicht" to "482193",
-        "Your Amazon OTP is 556677. Valid for 10 minutes.\n\n@amazon.de #556677" to "556677",
-        "Sicherheitscode\n\nBitte verwenden Sie den folgenden Sicherheitscode für das Microsoft-Konto he*****@outlook.de.\n\nSicherheitscode: 4819263\n\nWenn Sie diesen Code nicht angefordert haben ...\n© 2026 Microsoft" to "4819263",
-        "Dein Anmeldecode für Discord lautet: 905321. Bestellnummer 4455667788" to "905321",
-        "Bestellung 302-1234567-1234567 wurde versandt. Betrag 49,99 €" to null,
-        "Hallo, wir sehen uns um 18:30 am Bahnhof, Gleis 12." to null,
-        "Your Steam Guard code: 4FK9B" to "4FK9B",
-        "Ihre mTAN für die Überweisung von 250,00 EUR an DE89 3704 0044 0532 0130 00 lautet 718293" to "718293",
-    )
+    private val cases = Shared.cases("extract-cases.json")
 
     @Test
-    fun sameResultsAsCompanion() {
-        for ((text, expected) in cases) {
-            assertEquals(text.take(50), expected, Extract.find(text)?.code)
-        }
+    fun fixtureIsComplete() {
+        assertTrue("only ${cases.size} cases", cases.size >= 25)
+        val tags = cases.flatMap { Shared.strings(it.getJSONArray("tags")) }.toSet()
+        for (tag in listOf("de", "en", "webotp", "finance", "tan", "false-positive")) assertTrue("no \"$tag\" case", tag in tags)
+        assertEquals("duplicate case id", cases.size, cases.map { it.getString("id") }.toSet().size)
     }
 
     @Test
-    fun webOtpOrigin() {
-        val r = Extract.find("Code 112233\n\n@login.example.co.uk #112233")!!
-        assertEquals("login.example.co.uk", r.originDomain)
-        assertEquals("112233", r.code)
+    fun sameResultsAsCompanion() {
+        val failures = cases.mapNotNull { c ->
+            val id = c.getString("id")
+            val r = Extract.find(c.getString("text"))
+            val expected = c.str("expected")
+            val expectedOrigin = c.str("originDomain")
+            when {
+                r?.code != expected -> "$id: expected $expected, got ${r?.code}"
+                r != null && r.originDomain != expectedOrigin -> "$id: origin expected $expectedOrigin, got ${r.originDomain}"
+                else -> null
+            }
+        }
+        assertTrue("${failures.size} of ${cases.size} cases differ:\n" + failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    @Test
+    fun internationalPhoneNumberIsNotACode() {
+        assertNull(Extract.find("To verify, call +49 30 1234567."))
+        assertEquals("482913", Extract.find("Your security code is 482913. If this was not you, call +49 30 1234567.")?.code)
     }
 }

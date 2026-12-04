@@ -4,8 +4,13 @@
   if (window.__codeAutofillLoaded) return;
   window.__codeAutofillLoaded = true;
 
+  // lib/origin.js and lib/scan.js are loaded before this file (manifest content_scripts)
+  const Origin = self.CAOrigin;
+  const Scan = self.CAScan;
+  const { t, ago } = self.CAI18n;
+
   // ---------------------------------------------------------------------------
-  // 1) Code-Felder erkennen
+  // 1) Detecting code fields
   // ---------------------------------------------------------------------------
 
   const OTP_HINT = /(one[-_ ]?time|otp|totp|hotp|2fa|mfa|two[-_ ]?factor|verif|passcode|security[-_ ]?code|sicherheits|bestätig|bestaetig|einmal|auth(entication)?[-_ ]?code|login[-_ ]?code|sign[-_ ]?in[-_ ]?code|sms[-_ ]?code|smscode|\btan\b|mtan|pin|\botc\b|_otc|\bott|idvpin|totppin|confirmation[-_ ]?code|access[-_ ]?code|\bcode\b|[-_]code\b|code[-_]|código|codigo|\bkod\b|codice)/i;
@@ -18,9 +23,29 @@
     return parts.filter(Boolean).join(' ');
   }
 
+  // During findOtpTarget: root -> Map(control -> labels), from one pass over the <label>s (label.control is the
+  // inverse of input.labels, which searches the whole document again for every input)
+  let labelIndex = null;
+
+  function labelsOf(el) {
+    if (!labelIndex || !el.isConnected) return el.labels;
+    const root = el.getRootNode();
+    let map = labelIndex.get(root);
+    if (!map) {
+      map = new Map();
+      for (const l of root.querySelectorAll('label')) {
+        const c = l.control;
+        if (c) map.has(c) ? map.get(c).push(l) : map.set(c, [l]);
+      }
+      labelIndex.set(root, map);
+    }
+    return map.get(el) || [];
+  }
+
   function labelText(el) {
     let t = '';
-    if (el.labels) for (const l of el.labels) t += ' ' + l.textContent;
+    const labels = labelsOf(el);
+    if (labels) for (const l of labels) t += ' ' + l.textContent;
     const by = el.getAttribute('aria-labelledby');
     if (by) for (const id of by.split(/\s+/)) {
       const n = el.ownerDocument.getElementById(id);
@@ -29,7 +54,25 @@
     return t.trim().slice(0, 200);
   }
 
+  const NOT_OTP_AUTOCOMPLETE = /(username|email|current-password|new-password|tel|postal|cc-)/;
+  const PAGE_HINT = /(code|bestätig|verif|einmal|sicherheits|security)/i;
+  // Fields need this score to count as code fields (otpScore, findOtpTarget)
+  const MIN_SCORE = 5;
+
+  // During findOtpTarget (the page cannot change meanwhile): visibility once per element, not once per code box
+  let visibleMemo = null;
+
   function isVisible(el) {
+    if (visibleMemo) {
+      const known = visibleMemo.get(el);
+      if (known !== undefined) return known;
+    }
+    const v = computeVisible(el);
+    if (visibleMemo) visibleMemo.set(el, v);
+    return v;
+  }
+
+  function computeVisible(el) {
     if (!el.isConnected || el.disabled || el.readOnly) return false;
     const r = el.getBoundingClientRect();
     if (r.width < 8 || r.height < 8) return false;
@@ -37,13 +80,15 @@
     return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity) > 0.05;
   }
 
-  /** Bewertet ein einzelnes Eingabefeld: 0 = kein Code-Feld, höher = sicherer. */
+  /**
+   * Scores one input field: 0 = no code field, higher = more certain. Only scores >= MIN_SCORE are
+   * used, so a field that cannot reach it (even with the page-text bonus) returns 0 before layout is read.
+   */
   function otpScore(el) {
     if (!(el instanceof HTMLInputElement)) return 0;
     if (!FIELD_TYPES.has((el.getAttribute('type') || '').toLowerCase())) return 0;
-    if (!isVisible(el)) return 0;
     const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
-    if (ac.includes('one-time-code')) return 10;
+    if (ac.includes('one-time-code')) return isVisible(el) ? 10 : 0;
     const text = attrText(el);
     const max = el.maxLength > 0 ? el.maxLength : 0;
     let score = 0;
@@ -52,10 +97,11 @@
     if (max >= 4 && max <= 10) score += 2;
     const im = (el.getAttribute('inputmode') || '').toLowerCase();
     if (im === 'numeric' || im === 'decimal' || el.type === 'tel' || el.type === 'number') score += 1;
-    if (el.type === 'password' && !OTP_HINT.test(text)) return 0; // normales Passwortfeld
-    if (ac && /(username|email|current-password|new-password|tel|postal|cc-)/.test(ac)) score -= 6;
-    // Seitentext als Hinweis (z. B. "Code eingeben" als Überschrift)
-    if (score >= 2 && score < 5 && /(code|bestätig|verif|einmal|sicherheits|security)/i.test(document.title + ' ' + nearbyText(el))) score += 2;
+    if (el.type === 'password' && !OTP_HINT.test(text)) return 0; // ordinary password field
+    if (ac && NOT_OTP_AUTOCOMPLETE.test(ac)) score -= 6;
+    if (score + 2 < MIN_SCORE || !isVisible(el)) return 0;
+    // Page text as a hint (e.g. "Enter code" as a heading)
+    if (score < MIN_SCORE && PAGE_HINT.test(document.title + ' ' + nearbyText(el))) score += 2;
     return score;
   }
 
@@ -65,7 +111,7 @@
     return (n.innerText || '').slice(0, 400);
   }
 
-  /** Mehrere Einzel-Ziffern-Felder nebeneinander (z. B. 6 Kästchen) */
+  /** Several single-digit fields side by side (e.g. 6 boxes) */
   function findSplitGroup(el) {
     if (!(el instanceof HTMLInputElement) || el.maxLength !== 1 || !isVisible(el)) return null;
     let container = el.parentElement;
@@ -78,20 +124,45 @@
     return null;
   }
 
-  function* allInputs(root) {
-    yield* root.querySelectorAll('input');
-    // offene Shadow-DOMs mit durchsuchen
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
-    let n;
-    while ((n = walker.nextNode())) if (n.shadowRoot) yield* allInputs(n.shadowRoot);
+  // Open shadow roots of custom elements, found once when they are added (lib/scan.js) instead of walking
+  // every element of the page on each scan. Each one is observed like the page (by its own observer, so the
+  // tracker can tell its changes from the page's), so changes inside it count.
+  const OBSERVE = { childList: true, subtree: true, attributes: true, attributeFilter: [...Scan.FIELD_ATTRIBUTES] };
+  let shadowObserver = null;
+  const shadows = Scan.createShadowTracker({ onRoot: (root) => shadowObserver && shadowObserver.observe(root, OBSERVE) });
+
+  function* allInputs() {
+    yield* document.querySelectorAll('input');
+    // search open shadow roots too
+    // (most component shadow roots hold no input: one query without a list for those)
+    for (const root of shadows.roots()) if (root.querySelector('input')) yield* root.querySelectorAll('input');
   }
 
-  /** @returns {{kind:'single', el:HTMLInputElement} | {kind:'split', els:HTMLInputElement[]} | null} */
-  function findOtpTarget() {
+  /**
+   * @param {Element} [preferred] the field that has focus: if it is a code field itself (or one of a group of
+   *   code boxes), it wins over a higher-scoring field elsewhere on the page
+   * @returns {{kind:'single', el:HTMLInputElement} | {kind:'split', els:HTMLInputElement[]} | null}
+   */
+  function findOtpTarget(preferred) {
+    visibleMemo = new Map();
+    labelIndex = new Map();
+    try {
+      return searchOtpTarget(preferred);
+    } finally {
+      visibleMemo = labelIndex = null;
+    }
+  }
+
+  function searchOtpTarget(preferred) {
+    if (preferred instanceof HTMLInputElement) {
+      const group = findSplitGroup(preferred);
+      if (group) return { kind: 'split', els: group };
+      if (otpScore(preferred) >= MIN_SCORE) return { kind: 'single', el: preferred };
+    }
     let best = null;
     let bestScore = 0;
     const seenGroups = new Set();
-    for (const el of allInputs(document)) {
+    for (const el of allInputs()) {
       const group = findSplitGroup(el);
       if (group) {
         if (seenGroups.has(group[0])) continue;
@@ -109,11 +180,11 @@
         bestScore = s;
       }
     }
-    return bestScore >= 5 ? best : null;
+    return bestScore >= MIN_SCORE ? best : null;
   }
 
   // ---------------------------------------------------------------------------
-  // 2) Werte so setzen, dass React/Angular/Vue sie übernehmen
+  // 2) Setting values so that React/Angular/Vue pick them up
   // ---------------------------------------------------------------------------
 
   const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -135,13 +206,13 @@
       return target.el.value === code || target.el.value.replace(/\D/g, '') === code;
     }
     const els = target.els;
-    // Erst Einfügen probieren – viele Kästchen-Komponenten verteilen den Code selbst
+    // Try a paste first: many code-box components spread the code themselves
     try {
       const dt = new DataTransfer();
       dt.setData('text/plain', code);
       els[0].focus();
       els[0].dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-    } catch { /* ignorieren */ }
+    } catch { /* ignore */ }
     const joined = () => els.map((e) => e.value).join('');
     if (joined() === code.slice(0, els.length)) return true;
     for (let i = 0; i < els.length && i < code.length; i++) {
@@ -156,7 +227,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 3) Automatisch absenden – nur wenn der Code zur Seite passt
+  // 3) Automatic submit, only when the code belongs to the page
   // ---------------------------------------------------------------------------
 
   const SUBMIT_TEXT = /^(weiter|bestätigen|bestaetigen|verifizieren|überprüfen|prüfen|anmelden|einloggen|fortfahren|absenden|senden|ok|verify|next|submit|continue|confirm|sign in|log ?in|done|fertig|code bestätigen|code senden|verify code|confirm code|ja|yes)$/i;
@@ -177,10 +248,14 @@
     );
   }
 
+  let pendingSubmit = 0;
+
   function submitAfterFill(field) {
     const startUrl = location.href;
-    setTimeout(() => {
-      // Viele Seiten schicken bei vollständigem Code selbst ab – dann nichts mehr tun
+    clearTimeout(pendingSubmit);
+    pendingSubmit = setTimeout(() => {
+      pendingSubmit = 0;
+      // Many pages submit on their own once the code is complete: then do nothing more
       if (location.href !== startUrl || !field.isConnected || !isVisible(field)) return;
       const btn = findSubmitButton(field);
       if (btn) btn.click();
@@ -193,7 +268,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 4) Vorschlagsleiste (wie die Leiste über der Handy-Tastatur)
+  // 4) Suggestion bar (like the bar above a phone keyboard)
   // ---------------------------------------------------------------------------
 
   let bar = null;
@@ -208,28 +283,55 @@
       <style>
         .bar{display:flex;gap:6px;align-items:center;padding:6px;border-radius:12px;background:#1f1f1f;color:#fff;
              font:500 14px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.28);
-             max-width:min(92vw,560px);overflow-x:auto;scrollbar-width:none}
-        .chip{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:6px 12px;border-radius:9px;background:#2f2f2f;white-space:nowrap}
+             max-width:min(92vw,560px);box-sizing:border-box;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#80868b transparent}
+        .chip{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:6px 12px;border-radius:9px;background:#2f2f2f;white-space:nowrap;box-sizing:border-box;flex:none;max-width:100%}
         .chip:hover,.chip:focus-visible{background:#3d3d3d;outline:2px solid #8ab4f8}
         .chip.match{background:#1b3a5c}
         .chip.warn{background:#4a2a12}
         .chip.warn .meta{color:#ffcc80}
+        .chip[aria-pressed=true]{outline:2px solid #ffcc80}
         .code{font:600 16px/1.1 ui-monospace,"Cascadia Mono",Consolas,monospace;letter-spacing:.08em}
         .meta{font-size:11px;color:#bdbdbd}
-        .close{all:unset;cursor:pointer;color:#9e9e9e;padding:4px 8px;font-size:16px}
-        .close:hover{color:#fff}
+        .code,.meta{overflow:hidden;text-overflow:ellipsis}
+        .close{all:unset;cursor:pointer;color:#bdbdbd;padding:4px 8px;margin-left:auto;position:sticky;right:0;background:#1f1f1f;font-size:16px;border-radius:6px}
+        .close:hover,.close:focus-visible{color:#fff;outline:2px solid #8ab4f8}
         .toast{padding:8px 12px}
+        .act{all:unset;cursor:pointer;padding:6px 10px;border-radius:8px;background:#2f2f2f;color:#8ab4f8;white-space:nowrap}
+        .act:hover,.act:focus-visible{background:#3d3d3d;outline:2px solid #8ab4f8}
+        .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
       </style>
-      <div class="bar" part="bar"></div>`;
+      <div class="bar" part="bar" role="toolbar" aria-orientation="horizontal"></div>
+      <div class="sr" role="status" aria-live="polite" aria-atomic="true"></div>`;
     const el = root.querySelector('.bar');
+    el.setAttribute('aria-label', t('barLabel'));
+    const live = root.querySelector('.sr');
     (document.body || document.documentElement).appendChild(host);
-    // Oberste Ebene (Popover-API), damit Dialoge der Seite die Leiste nicht verdecken
+    // Top layer (Popover API), so the page's dialogs do not cover the bar
     try {
       host.setAttribute('popover', 'manual');
       host.style.cssText += 'margin:0;padding:0;border:0;background:transparent;inset:auto;overflow:visible;';
     } catch {}
-    bar = { host, root, el };
+    el.addEventListener('keydown', onBarKey);
+    bar = { host, root, el, live };
     return bar;
+  }
+
+  function barVisible() {
+    return !!bar && bar.host.style.display !== 'none' && bar.host.isConnected;
+  }
+
+  /** Focus is on one of the bar's buttons (the closed shadow root shows up as its host element) */
+  function focusInBar() {
+    return !!bar && document.activeElement === bar.host;
+  }
+
+  /** Polite announcement for screen readers; set after a tick so a freshly shown region is picked up */
+  function announce(text) {
+    if (!bar) return;
+    bar.live.textContent = '';
+    setTimeout(() => {
+      if (bar) bar.live.textContent = text;
+    }, 60);
   }
 
   function showHost() {
@@ -241,12 +343,21 @@
 
   function hideBar() {
     if (bar) {
+      const back = barFor || (currentTarget && anchorOf(currentTarget));
+      const refocus = focusInBar() && back && back.isConnected ? back : null;
       try {
         if (bar.host.hidePopover && bar.host.matches(':popover-open')) bar.host.hidePopover();
       } catch {}
       bar.host.style.display = 'none';
+      if (refocus) refocus.focus();
     }
     barFor = null;
+  }
+
+  /** Hide the bar for a minute (close button, Escape) */
+  function dismissBar() {
+    dismissedUntil = Date.now() + 60_000;
+    hideBar();
   }
 
   function positionBar(anchor) {
@@ -259,38 +370,84 @@
     bar.host.style.left = `${left}px`;
   }
 
+  /** Buttons of the toolbar in order, for arrow-key navigation (one tab stop: roving tabindex) */
+  function barButtons() {
+    return bar ? [...bar.el.querySelectorAll('button')] : [];
+  }
+
+  function focusBarButton(index) {
+    const list = barButtons();
+    if (!list.length) return;
+    const i = (index + list.length) % list.length;
+    list.forEach((b, n) => (b.tabIndex = n === i ? 0 : -1));
+    list[i].focus();
+  }
+
+  /** Keyboard inside the toolbar: arrows and Home/End move, Escape closes, Enter/Space press (native) */
+  function onBarKey(e) {
+    const list = barButtons();
+    const i = list.indexOf(bar.root.activeElement);
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      dismissBar();
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      focusBarButton(i + 1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      focusBarButton(i - 1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      focusBarButton(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      focusBarButton(list.length - 1);
+    }
+  }
+
   function label(c) {
     const src = c.source === 'sms' ? 'SMS' : c.source === 'gmail' ? 'Gmail' : c.source === 'outlook' ? 'Outlook' : c.source;
-    const who = c.serviceName || (c.from || '').replace(/<.*>/, '').trim() || 'Unbekannt';
-    const mins = Math.max(0, Math.round((Date.now() - c.receivedAt) / 60000));
-    return `${who} · ${src} · ${mins ? `vor ${mins} Min.` : 'gerade eben'}`;
+    const who = c.serviceName || (c.from || '').replace(/<.*>/, '').trim() || t('unknownSender');
+    return `${who} · ${src} · ${ago(c.receivedAt)}`;
   }
 
   function showBar(target, list) {
     const anchor = target.kind === 'single' ? target.el : target.els[0];
     if (!list.length) return hideBar();
     ensureBar();
+    clearTimeout(toastTimer);
     bar.el.textContent = '';
+    const here = pageHost();
     for (const c of list.slice(0, 4)) {
-      const foreign = foreignHere(c);
+      const foreign = Origin.foreignHere(c, here);
       const chip = document.createElement('button');
-      chip.className = 'chip' + (matchesHere(c) ? ' match' : '') + (foreign ? ' warn' : '');
+      chip.type = 'button';
+      chip.className = 'chip' + (Origin.matchesHere(c, here) ? ' match' : '') + (foreign ? ' warn' : '');
       const code = document.createElement('span');
       code.className = 'code';
-      // Schutz vor gefälschten Login-Seiten: Code eines anderen Dienstes erst nach Bestätigung zeigen
-      code.textContent = foreign ? '•'.repeat(Math.max(0, c.code.length - 2)) + c.code.slice(-2) : c.code;
+      // Guard against fake login pages: a code of another service is shown only after a confirming click
+      code.textContent = Origin.displayCode(c, here);
       const meta = document.createElement('span');
       meta.className = 'meta';
-      meta.textContent = foreign ? `Achtung: ${c.serviceName || 'Code'}-Code, diese Seite ist nicht ${c.serviceName || c.domains[0]}` : label(c);
-      chip.title = foreign ? 'Achtung: Der Code gehört zu einem anderen Dienst. Zweimal klicken zum Einfügen.' : 'Code einfügen';
+      meta.textContent = foreign ? t('barForeignMeta', [c.serviceName || t('codeFallback'), c.serviceName || c.domains[0]]) : label(c);
+      chip.title = foreign ? t('barForeignTitle') : t('barFillIn');
       chip.append(code, meta);
-      chip.addEventListener('mousedown', (e) => e.preventDefault()); // Fokus im Feld lassen
+      if (foreign) {
+        // Masked digits are not read out as bullets; the two-step state is exposed as a toggle
+        chip.setAttribute('aria-label', `${t('barMaskedCode', String(c.code).slice(-2))}. ${meta.textContent}`);
+        chip.setAttribute('aria-pressed', 'false');
+      }
+      chip.addEventListener('mousedown', (e) => e.preventDefault()); // keep the focus in the field
       let armed = !foreign;
       chip.addEventListener('click', () => {
         if (!armed) {
           armed = true;
           code.textContent = c.code;
-          meta.textContent = 'Wirklich hier einfügen? Nochmal klicken';
+          meta.textContent = t('barConfirm');
+          chip.setAttribute('aria-pressed', 'true');
+          chip.setAttribute('aria-label', `${c.code}. ${t('barConfirm')}`);
+          announce(t('barConfirmLive', c.serviceName || t('codeFallback')));
           return;
         }
         if (fillTarget(target, c.code)) {
@@ -301,40 +458,79 @@
       bar.el.appendChild(chip);
     }
     const close = document.createElement('button');
+    close.type = 'button';
     close.className = 'close';
     close.textContent = '×';
-    close.title = 'Ausblenden';
+    close.title = t('barHide');
+    close.setAttribute('aria-label', t('barHide'));
     close.addEventListener('mousedown', (e) => e.preventDefault());
-    close.addEventListener('click', () => {
-      dismissedUntil = Date.now() + 60_000;
-      hideBar();
-    });
+    close.addEventListener('click', dismissBar);
     bar.el.appendChild(close);
+    barButtons().forEach((b, n) => (b.tabIndex = n === 0 ? 0 : -1));
     showHost();
     barFor = anchor;
     positionBar(anchor);
   }
 
-  function toast(text) {
+  let toastTimer = 0;
+
+  /**
+   * Short confirmation under the field, also announced to screen readers.
+   * @param {string} text
+   * @param {{label:string, onClick:function}} [action] optional button next to the text
+   */
+  function toast(text, action) {
     ensureBar();
-    bar.el.innerHTML = '';
-    const t = document.createElement('div');
-    t.className = 'toast';
-    t.textContent = text;
-    bar.el.appendChild(t);
+    bar.el.textContent = '';
+    const msg = document.createElement('div');
+    msg.className = 'toast';
+    msg.textContent = text;
+    bar.el.appendChild(msg);
+    if (action) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'act';
+      btn.textContent = action.label;
+      btn.addEventListener('mousedown', (e) => e.preventDefault());
+      btn.addEventListener('click', action.onClick);
+      bar.el.appendChild(btn);
+    }
     showHost();
     if (barFor || currentTarget) positionBar(barFor || anchorOf(currentTarget));
-    setTimeout(hideBar, 3500);
+    announce(action ? `${text}. ${action.label}` : text);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideBar, action ? 8000 : 3500);
+  }
+
+  /** After an automatic submit: offer to stop doing that on this site (stored by the service worker) */
+  function offerNoAutoSubmit(text) {
+    const site = Origin.siteOf(pageHost());
+    if (!site) return toast(text);
+    toast(text, {
+      label: t('toastNoAutoSubmit'),
+      onClick: () => {
+        clearTimeout(pendingSubmit); // not sent yet: keep the code in the field, the user submits
+        chrome.runtime
+          .sendMessage({ type: 'no-auto-submit' })
+          .then((r) => {
+            if (r && r.ok) {
+              noAutoSubmitSites = [...new Set([r.site, ...noAutoSubmitSites])];
+              toast(t('toastNoAutoSubmitSaved', r.site));
+            }
+          })
+          .catch(() => {});
+      },
+    });
   }
 
   // ---------------------------------------------------------------------------
-  // 5) Ablauf
+  // 5) Flow
   // ---------------------------------------------------------------------------
 
-  const AUTO_MAX_AGE = 5 * 60 * 1000; // nur frische Codes automatisch einfügen
   const filledIds = new Set();
   let codes = [];
   let autoSubmit = true;
+  let noAutoSubmitSites = [];
   let currentTarget = null;
   let reported = false;
   let dismissedUntil = 0;
@@ -344,13 +540,8 @@
     return t.kind === 'single' ? t.el : t.els[0];
   }
 
-  function hostMatches(host, domains) {
-    host = host.toLowerCase().replace(/\.$/, '');
-    return (domains || []).some((d) => host === d || host.endsWith('.' + d));
-  }
-
-  // Maßgeblich ist die Adresse der Hauptseite (vom Hintergrundskript geliefert). Ein Microsoft-Login
-  // in einem Frame auf einer fremden Seite zählt damit NICHT als Microsoft.
+  // What counts is the address of the top-level page (delivered by the service worker). A Microsoft login
+  // in a frame on another site therefore does NOT count as Microsoft.
   function pageHost() {
     if (topHost) return topHost;
     try {
@@ -358,16 +549,6 @@
     } catch {
       return window === window.top ? location.hostname : '';
     }
-  }
-
-  function matchesHere(c) {
-    const host = pageHost();
-    return !!host && hostMatches(host, c.domains);
-  }
-
-  /** Code gehört erkennbar zu einem anderen Dienst als diese Seite -> Warnung statt Klartext */
-  function foreignHere(c) {
-    return (c.domains || []).length > 0 && !matchesHere(c);
   }
 
   function usable() {
@@ -383,16 +564,18 @@
   function tryAuto() {
     if (!currentTarget || !anchorOf(currentTarget).isConnected) return false;
     const anchor = anchorOf(currentTarget);
-    if (currentTarget.kind === 'single' && anchor.value && anchor.value.length >= 4) return false; // schon ausgefüllt
-    const now = Date.now();
-    const match = usable().find((c) => c.autoSubmit && now - c.receivedAt < AUTO_MAX_AGE && matchesHere(c));
+    if (currentTarget.kind === 'single' && anchor.value && anchor.value.length >= 4) return false; // already filled in
+    const here = pageHost();
+    // Origin binding, freshness and the finance / TAN / spam / unverified rules live in lib/origin.js
+    const match = usable().find((c) => Origin.shouldAutoFill(c, here));
     if (!match) return false;
     if (!fillTarget(currentTarget, match.code)) return false;
     markUsed(match);
-    if (autoSubmit) {
+    if (Origin.shouldAutoSubmit(match, here, { autoSubmit, noAutoSubmitSites })) {
       submitAfterFill(currentTarget.kind === 'single' ? anchor : currentTarget.els[currentTarget.els.length - 1]);
-      toast(`Code von ${match.serviceName || match.from} eingefügt und bestätigt`);
-    } else toast(`Code von ${match.serviceName || match.from} eingefügt`);
+      chrome.runtime.sendMessage({ type: 'auto-submitted' }).catch(() => {});
+      offerNoAutoSubmit(t('toastFilledSubmitted', match.serviceName || match.from));
+    } else toast(t('toastFilled', match.serviceName || match.from));
     return true;
   }
 
@@ -408,18 +591,27 @@
     if (!resp) return;
     codes = resp.codes || [];
     autoSubmit = resp.autoSubmit !== false;
+    if (Array.isArray(resp.noAutoSubmitSites)) noAutoSubmitSites = resp.noAutoSubmitSites;
     if (resp.topHost) topHost = resp.topHost;
     if (!currentTarget) return;
     if (tryAuto()) return;
-    // Neuer Code, der nicht zur Seite passt: Leiste trotzdem anzeigen (wie die Handy-Tastatur)
+    // A new code that does not belong to the page: show the bar anyway (like a phone keyboard)
     if (newCodeId && usable().some((c) => c.id === newCodeId) && Date.now() >= dismissedUntil) showBar(currentTarget, usable());
     else refreshBar();
   }
 
-  function scan() {
-    const t = findOtpTarget();
+  /** This frame no longer shows the code field it reported: the tab stops waiting for a code (background.js) */
+  function reportGone() {
+    if (!reported) return;
+    reported = false;
+    chrome.runtime.sendMessage({ type: 'otp-field-gone' }).catch(() => {});
+  }
+
+  function scan(preferred) {
+    const t = findOtpTarget(preferred);
     if (!t) {
       currentTarget = null;
+      reportGone();
       return;
     }
     const changed = !currentTarget || anchorOf(currentTarget) !== anchorOf(t);
@@ -430,29 +622,50 @@
     }
   }
 
-  let scanTimer = null;
-  const scheduleScan = () => {
-    clearTimeout(scanTimer);
-    scanTimer = setTimeout(scan, 250);
-  };
+  const targetGone = () => !!currentTarget && !anchorOf(currentTarget).isConnected;
 
-  new MutationObserver(scheduleScan).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'type', 'autocomplete'] });
+  // At most one rescan per second, and only when the page added inputs, iframes or custom elements with an
+  // open shadow root (or changed an input's type/autocomplete/hidden, or removed the code field).
+  // Class or style changes alone never rescan; added subtrees are walked once, at the tick, not per batch.
+  const scheduleLook = Scan.createThrottle(() => {
+    if (shadows.look() || targetGone()) scan();
+    if (shadows.settling()) scheduleLook(); // new components: look inside them once more a second later
+  }, { intervalMs: 1000, delayMs: 100 });
+
+  new MutationObserver((mutations) => {
+    if (shadows.note(mutations) || targetGone()) scheduleLook();
+  }).observe(document.documentElement, OBSERVE);
+  shadowObserver = new MutationObserver((mutations) => {
+    if (shadows.note(mutations, true) || targetGone()) scheduleLook();
+  });
+
+  // Leaving the page (or into the back/forward cache): the tab no longer waits for a code from this frame.
+  // Back from the cache: report the field again.
+  addEventListener('pagehide', reportGone);
+  addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    reported = false;
+    scan();
+  });
 
   document.addEventListener('focusin', (e) => {
     const el = e.composedPath ? e.composedPath()[0] : e.target;
     if (!(el instanceof HTMLInputElement)) return;
-    if (!currentTarget || (anchorOf(currentTarget) !== el && !(currentTarget.kind === 'split' && currentTarget.els.includes(el)))) scan();
+    if (!currentTarget || (anchorOf(currentTarget) !== el && !(currentTarget.kind === 'split' && currentTarget.els.includes(el)))) scan(el);
     if (currentTarget) {
       chrome.runtime.sendMessage({ type: 'get-codes' }).then((r) => onCodes(r, null)).catch(() => {});
       return;
     }
-    // Kein erkanntes Code-Feld, aber ganz frischer Code (< 3 Min.): trotzdem anbieten
+    // No detected code field, but a very fresh code (< 3 min): offer it anyway. Fields that can never get
+    // the offer do not wake the service worker; a frame that had a code field still asks (keeps its mail burst).
+    const offerable = () => FIELD_TYPES.has((el.getAttribute('type') || '').toLowerCase()) && !NOT_OTP.test(attrText(el));
+    if (!reported && !offerable()) return;
     chrome.runtime.sendMessage({ type: 'get-codes' }).then((r) => {
       if (!r) return;
       codes = r.codes || [];
       if (r.topHost) topHost = r.topHost;
       const fresh = usable().filter((c) => Date.now() - c.receivedAt < 3 * 60 * 1000);
-      if (fresh.length && FIELD_TYPES.has((el.getAttribute('type') || '').toLowerCase()) && !NOT_OTP.test(attrText(el)) && !el.value) {
+      if (fresh.length && offerable() && !el.value) {
         showBar({ kind: 'single', el }, fresh);
       }
     }).catch(() => {});
@@ -460,15 +673,77 @@
 
   document.addEventListener('focusout', () => setTimeout(() => {
     const a = document.activeElement;
-    if (bar && a !== barFor && !(currentTarget && currentTarget.kind === 'split' && currentTarget.els.includes(a))) hideBar();
+    if (bar && a !== barFor && !focusInBar() && !(currentTarget && currentTarget.kind === 'split' && currentTarget.els.includes(a))) hideBar();
   }, 150), true);
+
+  function inTarget(el) {
+    return !!currentTarget && (anchorOf(currentTarget) === el || (currentTarget.kind === 'split' && currentTarget.els.includes(el)));
+  }
+
+  // Keyboard from the code field: Alt+ArrowDown moves into the suggestion bar, Escape closes it.
+  // Both only act while the bar belongs to this field, otherwise the page keeps the key.
+  document.addEventListener('keydown', (e) => {
+    const el = e.composedPath ? e.composedPath()[0] : e.target;
+    if (!(el instanceof HTMLInputElement)) return;
+    const ours = barVisible() && barFor && (el === barFor || inTarget(el));
+    if (e.key === 'Escape' && ours) {
+      e.preventDefault();
+      e.stopPropagation();
+      dismissBar();
+    } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'ArrowDown') {
+      // A dismissed or not yet shown bar opens again on request
+      if (!ours && inTarget(el) && usable().length) {
+        dismissedUntil = 0;
+        showBar(currentTarget, usable());
+      }
+      if (!barVisible() || !bar.el.querySelector('button')) return; // a code, or the toast's action
+      e.preventDefault();
+      e.stopPropagation();
+      focusBarButton(0);
+    }
+  }, true);
 
   addEventListener('scroll', () => barFor && bar && bar.host.style.display !== 'none' && positionBar(barFor), true);
   addEventListener('resize', () => barFor && bar && bar.host.style.display !== 'none' && positionBar(barFor));
 
-  chrome.runtime.onMessage.addListener((msg) => {
+  /**
+   * The focused element, inside open shadow roots too (document.activeElement is only the outermost host).
+   * Hosts on the way are tracked from now on, so the scan also looks into their shadow roots.
+   */
+  function deepActiveElement() {
+    let a = document.activeElement;
+    for (let i = 0; i < 32 && a && a.shadowRoot; i++) {
+      shadows.adopt(a);
+      if (!a.shadowRoot.activeElement) break;
+      a = a.shadowRoot.activeElement;
+    }
+    return a;
+  }
+
+  /**
+   * "Fill on this page" from the popup: fill the code field of this frame through the same path as a click
+   * in the suggestion bar. Only frames with a code field answer; the code must belong to the page.
+   */
+  function fillFromPopup(msg) {
+    if (!currentTarget || !anchorOf(currentTarget).isConnected) scan(deepActiveElement());
+    if (!currentTarget || !msg.code) return null;
+    if (msg.topHost && !topHost) topHost = msg.topHost;
+    if (!Origin.matchesHere(msg.code, pageHost())) return { ok: false, reason: 'foreign' };
+    if (!fillTarget(currentTarget, String(msg.code.code))) return { ok: false, reason: 'fill' };
+    markUsed(msg.code);
+    hideBar();
+    return { ok: true };
+  }
+
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.type === 'codes') onCodes(msg, msg.newCodeId);
+    else if (msg.type === 'fill' && sender.id === chrome.runtime.id && !sender.tab) {
+      const r = fillFromPopup(msg);
+      if (r) sendResponse(r); // frames without a code field stay silent, so the one with the field answers
+    }
   });
 
+  shadows.inspect(document.documentElement); // open shadow roots already in the page (observed from now on)
   scan();
+  if (shadows.settling()) scheduleLook(); // components that may still attach a shadow root (no mutation tells)
 })();

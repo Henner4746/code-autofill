@@ -1,0 +1,39 @@
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff; --ink: #1f1f1f; --muted: #5f6368; --accent: #0b57d0; --on-accent: #ffffff;
+  --item: #f1f3f4; --item-hover: #e3e6e8; --dot-off: #9e9e9e; --dot-on: #2e7d32;
+  --warn: #8a4b00; --warn-bg: #fff4e5; --focus: #0b57d0; --disabled: #5f6368;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #202124; --ink: #e8eaed; --muted: #bdc1c6; --accent: #8ab4f8; --on-accent: #202124;
+    --item: #2d2e31; --item-hover: #3c4043; --dot-off: #80868b; --dot-on: #81c995;
+    --warn: #ffcc80; --warn-bg: #3a2a14; --focus: #8ab4f8; --disabled: #9aa0a6;
+  }
+}
+body { font: 14px/1.4 system-ui, "Segoe UI", sans-serif; width: 320px; margin: 0; padding: 12px; color: var(--ink); background: var(--bg); }
+.head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; background: var(--dot-off); }
+.dot.on { background: var(--dot-on); }
+a { color: var(--accent); font-size: 12px; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.item:focus-visible { outline-offset: -2px; }
+
+ul.list { list-style: none; margin: 0; padding: 0; }
+.row { margin: 6px 0; border-radius: 10px; background: var(--item); }
+.item { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 8px 10px; border-radius: 10px; cursor: pointer; }
+.item:hover { background: var(--item-hover); }
+.code { display: flex; gap: .45em; font: 600 18px ui-monospace, Consolas, monospace; letter-spacing: .06em; }
+.meta, .sub { display: block; font-size: 11px; color: var(--muted); }
+.sub { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; }
+.act { color: var(--accent); font-size: 12px; }
+.foreign .meta { color: var(--warn); }
+.used .code { color: var(--muted); text-decoration: line-through; }
+.expired .item { opacity: .45; cursor: default; }
+.fill { display: block; width: calc(100% - 20px); margin: 0 10px 8px; padding: 5px 10px; border: 0; border-radius: 8px;
+        background: var(--accent); color: var(--on-accent); font: inherit; font-size: 12px; cursor: pointer; }
+.fill:disabled { background: transparent; color: var(--disabled); cursor: default; padding: 0 0 2px; text-align: left; }
+.empty { color: var(--muted); padding: 16px 0; text-align: center; }
+.offer { margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--warn-bg); font-size: 12px; }
+.offer button { margin-top: 6px; padding: 4px 10px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font: inherit; cursor: pointer; }
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

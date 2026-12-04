@@ -1,19 +1,19 @@
 'use strict';
 
-// Tests für den Mail-Abruf der Erweiterung (Gmail/Graph-Antworten verarbeiten) und die Entscheidungen
-// der Pipeline. Laufen ohne Browser: node --test (im Ordner extension).
+// Tests for the extension's mail polling (handling Gmail/Graph responses) and the pipeline's decisions.
+// Run without a browser: node --test (in the extension folder).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-require('../lib/extract.js'); // setzt globalThis.CAExtract
+require('../lib/extract.js'); // sets globalThis.CAExtract
 const P = require('../lib/pipeline.js');
 const M = require('../lib/mail.js');
 const services = P.prepareServices(require('../lib/services.json'));
 
 const b64url = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-/** fetch-Attrappe: URL-Teil -> JSON-Antwort (oder Statuscode) */
+/** Fake fetch: URL part -> JSON response (or status code) */
 function fakeFetch(routes) {
   const calls = [];
   const fn = async (url, opts) => {
@@ -130,6 +130,8 @@ test('Pipeline: echte Microsoft-Mail -> automatisch absenden, Microsoft-Login-Do
   assert.equal(c.autoSubmit, true);
   assert.ok(c.domains.includes('live.com') && c.domains.includes('microsoftonline.com'));
   assert.equal(c.id, 'gmail:g1');
+  assert.equal(c.verified, true);
+  assert.equal(c.spam, false);
   assert.ok(c.expiresAt > c.receivedAt);
 });
 
@@ -145,6 +147,8 @@ test('Pipeline: Spam -> kein automatisches Absenden', () => {
   const c = P.buildCode(services, M.parseGmailMessage(gmailMsg({ labelIds: ['SPAM'] })));
   assert.equal(c.code, '482913');
   assert.equal(c.autoSubmit, false);
+  assert.equal(c.spam, true); // masked in the OS notification
+  assert.equal(c.verified, false);
 });
 
 test('Pipeline: TAN/Überweisung -> kein automatisches Absenden', () => {

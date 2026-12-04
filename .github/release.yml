@@ -1,0 +1,30 @@
+# Categories for GitHub's automatically generated release notes.
+# A pull request lands in the first category whose label it carries.
+# The repository's existing default labels (enhancement, bug, documentation)
+# are mapped too, so older pull requests are sorted as well.
+changelog:
+  exclude:
+    labels:
+      - skip-changelog
+  categories:
+    - title: Security
+      labels:
+        - security
+    - title: New features
+      labels:
+        - feature
+        - enhancement
+    - title: Fixes
+      labels:
+        - fix
+        - bug
+    - title: Documentation
+      labels:
+        - docs
+        - documentation
+    - title: Dependencies
+      labels:
+        - dependencies
+    - title: Other changes
+      labels:
+        - '*'

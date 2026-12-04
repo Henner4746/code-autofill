@@ -1,7 +1,7 @@
 # Support
 
-Code Autofill is maintained in spare time. Use the channel that fits your
-request so it reaches the right place.
+Codehop (formerly Code Autofill) is maintained in spare time. Use the channel
+that fits your request so it reaches the right place.
 
 | Request | Where |
 | --- | --- |
@@ -12,12 +12,21 @@ request so it reaches the right place.
 
 ## Before you ask
 
-- Check the setup guides in [`docs/`](../docs): [Gmail](../docs/setup-gmail.md),
-  [Outlook](../docs/setup-outlook.md), [Chrome extension](../docs/setup-chrome.md)
-  and [Android app](../docs/setup-android.md). Each has a troubleshooting section.
+- Check the setup guides in [`docs/`](../docs): [Android app](../docs/setup-android.md),
+  [Chrome extension](../docs/setup-chrome.md), [Gmail](../docs/setup-gmail.md)
+  and [Outlook](../docs/setup-outlook.md). Each has a troubleshooting section.
+- If Google warns that the app is unverified, that is expected for now:
+  Google's verification of the app is pending. See the note in the
+  [README](../README.md#overview).
 - Search existing issues and discussions.
-- Note the versions involved: companion, extension and Android app version,
-  Windows, Node.js, Chrome and Android.
+- Note the versions involved: Android app, extension and companion version,
+  Android, Chrome, and for the companion Windows and Node.js. Say whether you
+  use direct sign-in or the companion.
+- With the companion, run `npm run doctor` in the `companion` folder. It
+  checks the setup without changing anything and prints no tokens or
+  passwords, so its output can be pasted into a question.
+- On the phone, expand **Setup** and tap **Send test code** to see whether
+  notifications and the keyboard strip work at all.
 
 ## What not to post
 

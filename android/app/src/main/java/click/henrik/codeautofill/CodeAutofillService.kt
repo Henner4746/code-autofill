@@ -22,21 +22,22 @@ import androidx.autofill.inline.UiVersions
 import androidx.autofill.inline.v1.InlineSuggestionUi
 
 /**
- * Optionaler Android-Autofill-Dienst: Frische Codes erscheinen als Vorschlag direkt in der Leiste
- * über der Tastatur (Gboard & Co. unterstützen Inline-Vorschläge seit Android 11).
- * Aktivieren: Einstellungen > System > Sprachen & Eingabe > Autofill-Dienst > Code Autofill.
+ * Optional Android autofill service: fresh codes appear as suggestions right in the strip above the keyboard
+ * (Gboard and others support inline suggestions since Android 11).
+ * Enabled from the setup checklist, which opens the system's autofill service picker (on many devices Settings >
+ * System > Languages & input > Autofill service > Codehop).
  */
 class CodeAutofillService : AutofillService() {
 
     private val otpHints = listOf("otp", "one-time-code", "smsotpcode", "2fa", "code", "verification", "pin", "tan")
 
-    // Content.getSlice() ist der dokumentierte Weg für Inline-Vorschläge (androidx.autofill-Beispiele);
-    // die RestrictedApi-Warnung von Lint ist hier ein bekannter Fehlalarm.
+    // Content.getSlice() is the documented way to build inline suggestions (androidx.autofill samples);
+    // Lint's RestrictedApi warning is a known false positive here.
     @SuppressLint("RestrictedApi")
     override fun onFillRequest(request: FillRequest, cancellationSignal: CancellationSignal, callback: FillCallback) {
         val structure = request.fillContexts.lastOrNull()?.structure
         val target = structure?.let { findTarget(it) }
-        // Ein Code-Feld wurde geöffnet: Mails jetzt 3 Minuten lang schnell abfragen
+        // An OTP field asks for autofill: poll mail in a burst (every 3 s for 2 minutes, see PollSchedule)
         if (target != null && lastOtpLike) SyncService.burst(this)
         val codes = CodeRepo.fresh()
         if (codes.isEmpty() || target == null) {
@@ -76,9 +77,10 @@ class CodeAutofillService : AutofillService() {
 
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) = callback.onSuccess()
 
-    /** Fokussiertes Textfeld finden; sonst ein Feld, das nach Code-Eingabe aussieht. */
+    /** Whether the field the last [findTarget] returned looks like a code field (hints, id, HTML attributes). */
     @Volatile private var lastOtpLike = false
 
+    /** The focused text field, otherwise a field that looks like a code field. */
     private fun findTarget(structure: AssistStructure): AutofillId? {
         var focused: AutofillId? = null
         var hinted: AutofillId? = null
@@ -86,14 +88,15 @@ class CodeAutofillService : AutofillService() {
         fun visit(n: AssistStructure.ViewNode) {
             val id = n.autofillId
             if (id != null && n.autofillType == View.AUTOFILL_TYPE_TEXT) {
-                val isHinted = otpHints.any { ((n.autofillHints?.joinToString(" ") ?: "") + " " + (n.idEntry ?: "") + " " + (n.hint ?: "") + " " + (n.htmlInfo?.attributes?.joinToString(" ") { "${it.first}=${it.second}" } ?: "")).lowercase().contains(it) }
+                // Built once per field (this runs on the main thread for every autofill request)
+                val hints = ((n.autofillHints?.joinToString(" ") ?: "") + " " + (n.idEntry ?: "") + " " + (n.hint ?: "") +
+                    " " + (n.htmlInfo?.attributes?.joinToString(" ") { "${it.first}=${it.second}" } ?: "")).lowercase()
+                val isHinted = otpHints.any { hints.contains(it) }
                 if (n.isFocused && focused == null) {
                     focused = id
                     focusedHinted = isHinted
                 }
-                val hints = (n.autofillHints?.joinToString(" ") ?: "") + " " + (n.idEntry ?: "") + " " + (n.hint ?: "") +
-                    " " + (n.htmlInfo?.attributes?.joinToString(" ") { "${it.first}=${it.second}" } ?: "")
-                if (hinted == null && otpHints.any { hints.lowercase().contains(it) }) hinted = id
+                if (hinted == null && isHinted) hinted = id
             }
             for (i in 0 until n.childCount) visit(n.getChildAt(i))
         }

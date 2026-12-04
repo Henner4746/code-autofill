@@ -1,14 +1,16 @@
 package click.henrik.codeautofill
 
 /**
- * Öffentliche OAuth-Client-IDs (keine Geheimnisse – bei Apps ohne Server sind sie per Definition öffentlich).
- * Leer = noch nicht eingerichtet; die Anmelde-Knöpfe weisen dann darauf hin.
- * Eigene IDs (z. B. ein persönliches Google-Projekt ohne Warnhinweis) lassen sich in der App unter
- * "Erweitert" eintragen und haben Vorrang.
+ * Public OAuth client IDs (not secrets: for apps without a server they are public by definition).
+ * Empty = not set up yet; the sign-in buttons then say so.
+ * Own IDs (e.g. a personal Google project without the warning screen) can be entered in the app under
+ * "Advanced" and take precedence.
  */
 object Config {
-    const val GOOGLE_CLIENT_ID = ""
-    const val MICROSOFT_CLIENT_ID = ""
+    // Google Cloud project "Codehop" (mail-sorter-501915), Android client bound to the release key, custom URI scheme enabled
+    const val GOOGLE_CLIENT_ID = "138485231941-aojgs5mor43f09j1ot2ctdor6jgjbb9c.apps.googleusercontent.com"
+    // Entra app registration "Codehop" (personal Microsoft accounts only, Mail.Read delegated)
+    const val MICROSOFT_CLIENT_ID = "503a5aa6-0d2d-43f5-a77a-74fdbd074b6b"
 
     const val GOOGLE_REDIRECT = "click.henrik.codeautofill:/oauth2redirect"
     const val MICROSOFT_REDIRECT = "click.henrik.codeautofill://auth"

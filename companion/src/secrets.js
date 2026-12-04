@@ -4,8 +4,8 @@ const path = require('node:path');
 const { PersistenceCreator, DataProtectionScope } = require('@azure/msal-node-extensions');
 const { DATA_DIR } = require('./config');
 
-// Geheimnisse (Gmail-App-Passwort, Microsoft-Anmeldung) werden mit Windows DPAPI verschlüsselt –
-// nur dieses Windows-Benutzerkonto kann sie wieder lesen.
+// Secrets (Gmail app password, Microsoft sign-in) are encrypted with Windows DPAPI:
+// only this Windows user account can read them back.
 
 function persistence(file) {
   return PersistenceCreator.createPersistence({

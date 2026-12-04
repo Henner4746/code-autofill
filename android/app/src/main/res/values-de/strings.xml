@@ -1,68 +1,138 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tagline">Codes aus SMS, Gmail und Outlook – in der Leiste über der Tastatur und automatisch im Chrome am PC.</string>
+    <!-- Hauptbildschirm: Statuszeile unter dem App-Namen -->
+    <string name="status_watching">Überwacht: %1$s</string>
+    <plurals name="status_steps_left">
+        <item quantity="one">Noch %d Schritt bei der Einrichtung</item>
+        <item quantity="other">Noch %d Schritte bei der Einrichtung</item>
+    </plurals>
+    <string name="status_no_source">Noch keine Quelle aktiv</string>
+    <string name="source_sms">SMS</string>
+    <string name="source_pc">PC</string>
 
-    <string name="section_codes">Neue Codes</string>
-    <string name="section_setup">Einrichtung</string>
-    <string name="section_connection">Verbindung zum PC</string>
-    <string name="no_codes">Keine Codes der letzten 10 Minuten.</string>
-    <string name="code_meta">%1$s · %2$s · antippen zum Kopieren</string>
+    <!-- Neuester Code -->
+    <string name="copy_code">Code kopieren</string>
+    <string name="copied_short">Kopiert</string>
     <string name="copied">Code %1$s kopiert</string>
+    <string name="age_now">gerade eben</string>
+    <plurals name="age_minutes">
+        <item quantity="one">vor %d Min.</item>
+        <item quantity="other">vor %d Min.</item>
+    </plurals>
+    <string name="expires_in">Läuft ab in %1$s</string>
+    <string name="caution_hint_sender">Wird nicht automatisch kopiert. Prüfe den Absender, bevor du den Code verwendest.</string>
+    <string name="caution_hint_finance">Wird nicht automatisch kopiert. Prüfe Betrag und Empfänger, bevor du bestätigst.</string>
+    <string name="a11y_copy_row">Code %1$s kopieren, %2$s</string>
+    <string name="section_earlier">Frühere Codes</string>
+    <string name="code_used">Verwendet</string>
 
-    <string name="clipboard_switch">Neue Codes in die Zwischenablage legen (Gboard zeigt sie dann über der Tastatur)</string>
-    <string name="connection_hint">Am PC: npm run setup -- phone (koppelt automatisch per USB) – oder hier eintragen:</string>
-    <string name="token_hint">Handy-Token</string>
-    <string name="save_connect">Speichern &amp; verbinden</string>
-    <string name="saved">Gespeichert</string>
-    <string name="pair_invalid">Kopplungsdaten ungültig</string>
-    <string name="paired">Mit dem PC gekoppelt</string>
+    <!-- Leerer Zustand -->
+    <string name="empty_title">Warte auf Codes</string>
+    <string name="empty_text">Neue Codes erscheinen hier und bleiben 10 Minuten.</string>
+    <string name="empty_sources">Aktive Quellen</string>
+    <string name="empty_none">Noch keine Quelle aktiv. Erlaube SMS oder melde dich unten bei Gmail oder Outlook an.</string>
 
-    <string name="status_unpaired">Noch nicht mit dem PC gekoppelt</string>
-    <string name="status_error">%1$s</string>
-    <string name="status_connected">Verbunden mit %1$s</string>
-    <string name="status_connecting">Verbinde mit %1$s …</string>
-
+    <!-- Einrichtung -->
+    <string name="section_setup">Einrichtung</string>
+    <string name="setup_progress">%1$d von %2$d erledigt</string>
+    <string name="setup_all_set">Alles eingerichtet · %1$d von %2$d</string>
     <string name="check_sms">SMS empfangen</string>
+    <string name="check_sms_reason">Codehop liest eingehende SMS nur, um Einmal-Codes zu finden, und verwirft den Text sofort.</string>
+    <string name="check_restricted">Eingeschränkte Einstellungen zulassen</string>
+    <string name="restricted_hint">Falls Erlauben nichts tut: App-Info öffnen, das Menü (⋮) antippen, Eingeschränkte Einstellungen zulassen wählen und dann SMS erlauben.</string>
+    <string name="app_info">App-Info</string>
     <string name="check_notifications">Benachrichtigungen</string>
+    <string name="check_notifications_reason">Jeder neue Code erscheint als Benachrichtigung mit Kopieren-Knopf.</string>
     <string name="check_background">Im Hintergrund aktiv bleiben</string>
-    <string name="check_autofill">Vorschläge direkt in der Tastaturleiste (optional, ersetzt anderen Autofill-Dienst)</string>
+    <string name="check_background_reason">Sonst pausiert Android Codehop, und Codes aus Mails kommen verspätet an.</string>
+    <string name="check_autofill">Vorschläge in der Tastaturleiste</string>
+    <string name="check_autofill_reason">Optional. Zeigt Codes direkt über der Tastatur und ersetzt den bisherigen Autofill-Dienst.</string>
+    <string name="check_test">Testcode senden</string>
+    <string name="check_test_reason">Zeigt den Testcode 000 000 so, wie ein echter Code ankommt: Benachrichtigung, Tastaturleiste und Schnelleinstellungen-Kachel. Er verlässt dieses Handy nie.</string>
+    <string name="check_test_sent">Testcode gesendet. Sieh in der Benachrichtigung und in der Tastaturleiste nach.</string>
+    <string name="send_test">Senden</string>
+    <string name="test_service">Test</string>
     <string name="allow">Erlauben</string>
     <string name="configure">Einstellen</string>
     <string name="enable">Aktivieren</string>
     <string name="done">Erledigt</string>
-    <string name="restricted_hint">Falls ausgegraut: App-Info › ⋮ › Eingeschränkte Einstellungen zulassen</string>
+    <string name="state_expanded">Ausgeklappt</string>
+    <string name="state_collapsed">Eingeklappt</string>
 
-    <string name="ch_codes_name">Neue Codes</string>
-    <string name="ch_codes_desc">Zeigt neue Codes aus SMS, Gmail und Outlook</string>
-    <string name="ch_sync_name">Verbindung zum PC</string>
-    <string name="ch_sync_desc">Dauerhafte Benachrichtigung, solange die App auf Codes vom PC wartet</string>
-    <string name="notif_copy">Kopieren</string>
-    <string name="notif_in_clipboard"> · in Zwischenablage</string>
-
-    <string name="sync_connecting">Verbinde mit dem PC …</string>
-    <string name="sync_unpaired">Nicht gekoppelt – App öffnen</string>
-    <string name="sync_offline">Kein Netz – wartet</string>
-    <string name="sync_connected">Verbunden · %1$s</string>
-    <string name="sync_unreachable">PC nicht erreichbar – neuer Versuch …</string>
-
+    <!-- Konten -->
     <string name="section_accounts">Konten</string>
-    <string name="accounts_hint">Einmal anmelden. Code Autofill liest neue Mails nur lesend und nur auf diesem Gerät.</string>
+    <string name="accounts_hint">Einmal anmelden. Codehop liest neue Mails nur lesend und nur auf diesem Gerät.</string>
+    <string name="acc_watching">Wird überwacht</string>
+    <string name="acc_expired">Anmeldung abgelaufen</string>
+    <string name="acc_error">Fehler, neuer Versuch läuft</string>
+    <string name="acc_signed_out">Nicht angemeldet</string>
     <string name="signin_with">Mit %1$s anmelden</string>
-    <string name="signed_in_as">%1$s: %2$s</string>
-    <string name="signed_in">angemeldet</string>
     <string name="sign_out">Abmelden</string>
+    <string name="sign_in_again">Neu anmelden</string>
+    <string name="signed_out_microsoft">Abgemeldet. Um Codehop auch in deinem Microsoft-Konto den Zugriff zu entziehen, öffne account.live.com/consent/Manage.</string>
     <string name="not_configured">Die Anmeldung bei %1$s ist in dieser Version noch nicht eingerichtet.</string>
     <string name="signin_ok">Bei %1$s angemeldet</string>
     <string name="signin_failed">Anmeldung bei %1$s fehlgeschlagen: %2$s</string>
     <string name="signin_cancelled">abgebrochen</string>
-    <string name="google_unverified_hint">Google zeigt eventuell „Google hat diese App nicht überprüft“. Dann auf „Erweitert“ und „Weiter zu Code Autofill“ tippen.</string>
-    <string name="section_advanced">Erweitert</string>
-    <string name="advanced_show">Erweiterte Einstellungen anzeigen</string>
-    <string name="advanced_hide">Erweiterte Einstellungen ausblenden</string>
-    <string name="pc_hint">Optional: Verbindung zum Code-Autofill-Dienst am PC, damit SMS-Codes auch im Chrome am PC ankommen.</string>
-    <string name="client_id_google">Eigene Google-Client-ID (optional)</string>
-    <string name="client_id_microsoft">Eigene Microsoft-Client-ID (optional)</string>
+    <string name="google_unverified_hint">Google zeigt eventuell „Google hat diese App nicht überprüft“. Dann auf „Erweitert“ und „Weiter zu …“ (mit dem dort angezeigten App-Namen) tippen.</string>
 
+    <!-- Zwischenablage -->
+    <string name="clipboard_title">Neue Codes in die Zwischenablage kopieren</string>
+    <string name="clipboard_summary">Gboard zeigt sie dann über der Tastatur. Bank-, Zahlungs-, Spam- und unbestätigte Codes werden nie automatisch kopiert.</string>
+
+    <!-- Erweitert -->
+    <string name="section_advanced">Erweitert</string>
+    <string name="section_connection">Verbindung zum PC</string>
+    <string name="pc_hint">Optional: Verbindung zum Codehop-Dienst am PC, damit SMS-Codes auch in Chrome am PC ankommen.</string>
+    <string name="connection_hint">Am PC: npm run setup -- phone (koppelt automatisch per USB) – oder hier eintragen:</string>
+    <string name="url_label">PC-Adresse</string>
+    <string name="token_label">Handy-Token</string>
+    <string name="save_connect">Speichern &amp; verbinden</string>
+    <string name="saved">Gespeichert</string>
+    <string name="section_client_ids">Eigene Client-IDs (optional)</string>
+    <string name="client_id_google">Google-Client-ID</string>
+    <string name="client_id_microsoft">Microsoft-Client-ID</string>
+    <string name="status_unpaired">Noch nicht mit dem PC gekoppelt</string>
+    <string name="status_error">Fehler: %1$s</string>
+    <string name="status_connected">Verbunden mit %1$s</string>
+    <string name="status_connecting">Verbinde mit %1$s …</string>
+
+    <!-- Kopplungslink -->
+    <string name="pair_invalid">Der Kopplungslink enthält keine gültige http- oder https-Adresse. Starte die Kopplung am PC noch einmal.</string>
+    <string name="pair_confirm_title">Mit %1$s koppeln?</string>
+    <string name="pair_confirm_text">Codehop schickt SMS-Codes an den Dienst unter %1$s und empfängt Codes von dort. Nur fortfahren, wenn du die Kopplung gerade an deinem eigenen PC gestartet hast.</string>
+    <string name="pair_confirm_button">Koppeln</string>
+    <string name="pair_rejected_title">Kopplung abgelehnt</string>
+    <string name="pair_rejected_host">Dieser Kopplungslink zeigt auf %1$s. Codehop koppelt nur mit einem PC im eigenen Heimnetz oder im eigenen Tailscale-Netz, deshalb wurde nichts gespeichert.</string>
+    <string name="pair_rejected_token">Der Kopplungslink enthält kein gültiges Token (mindestens 16 Zeichen). Starte die Kopplung am PC noch einmal.</string>
+    <string name="paired">Mit dem PC gekoppelt</string>
+
+    <!-- Datenschutz (gleiche Erklärung wie docs/privacy.md) -->
+    <string name="privacy_title">Datenschutz</string>
+    <string name="privacy_summary">Kein Codehop-Server, kein Tracking. Codes bleiben 10 Minuten im Arbeitsspeicher.</string>
+    <string name="privacy_text">Codehop hat keinen eigenen Server: kein Codehop-Konto, keine Statistik, keine Werbung. Die App liest eingehende SMS und liest Mails direkt bei Google oder Microsoft, nur lesend und nur, um Einmal-Codes zu finden. Alles wird auf deinem Gerät verarbeitet oder, mit dem optionalen Codehop-Dienst, auf deinem eigenen PC. Codes bleiben höchstens 10 Minuten im Arbeitsspeicher und werden nie gespeichert oder an jemanden gesendet. Die Nutzung und Weitergabe von Informationen aus Google-APIs durch Codehop hält sich an die Google API Services User Data Policy, einschließlich der Limited-Use-Anforderungen.</string>
+    <string name="privacy_full">Vollständige Erklärung</string>
+    <string name="version">Version %1$s</string>
+
+    <!-- Benachrichtigungen -->
+    <string name="ch_codes_name">Neue Codes</string>
+    <string name="ch_codes_desc">Zeigt neue Codes aus SMS, Gmail und Outlook</string>
+    <string name="ch_sync_name">Verbindung zum PC</string>
+    <string name="ch_sync_desc">Dauerhafte Benachrichtigung, solange die App auf Codes vom PC wartet</string>
+    <string name="notif_copy">%1$s kopieren</string>
+    <string name="notif_public_title">Code von %1$s</string>
+    <string name="notif_in_clipboard">" · in Zwischenablage"</string>
+    <string name="ch_codes_quiet_name">Zu prüfende Codes</string>
+    <string name="ch_codes_quiet_desc">Codes aus Spam, von nicht bestätigten Absendern, Banken und Zahlungsdiensten. Werden lautlos angezeigt und nie automatisch kopiert.</string>
+    <string name="caution_spam">Spam</string>
+    <string name="caution_unverified">Absender nicht bestätigt</string>
+    <string name="caution_finance">Bank- oder Zahlungscode</string>
+
+    <string name="sync_connecting">Verbinde mit dem PC …</string>
+    <string name="sync_unpaired">Nicht gekoppelt – App öffnen</string>
+    <string name="sync_offline">Kein Netz – wartet</string>
+    <string name="sync_connected">Verbunden</string>
+    <string name="sync_unreachable">PC nicht erreichbar – neuer Versuch …</string>
     <string name="sync_mail_ready">Mails werden überwacht: %1$s</string>
     <string name="sync_mail_error">Mails gerade nicht erreichbar</string>
     <string name="sync_pc_prefix">PC: %1$s</string>
@@ -70,8 +140,14 @@
     <string name="reauth_title">Bei %1$s neu anmelden</string>
     <string name="reauth_text">Die Anmeldung ist abgelaufen. Antippen, um dich neu anzumelden.</string>
 
+    <!-- Schnelleinstellungen-Kachel -->
+    <string name="tile_check_mail">Tippen, um Mails zu prüfen</string>
+    <string name="tile_check_mail_a11y">Kein neuer Code. Mails jetzt prüfen</string>
+    <string name="tile_copy_a11y">Code von %1$s kopieren</string>
+
     <string name="err_token">Token falsch</string>
     <string name="err_denied">Zugriff verweigert</string>
     <string name="err_http">Fehler %1$d</string>
+    <string name="err_http_code">Fehler %1$d (%2$s)</string>
     <string name="err_sms_forward">SMS-Weiterleitung: %1$s</string>
 </resources>

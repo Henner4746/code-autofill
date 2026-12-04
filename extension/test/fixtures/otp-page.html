@@ -1,0 +1,71 @@
+<!doctype html>
+<!--
+  Manual smoke test page for the Codehop extension: one single code field and one group of six code boxes.
+
+  Content scripts do not run on file:// pages by default, so serve this folder over http, for example:
+    node -e "require('http').createServer((q,s)=>require('fs').createReadStream(__dirname+'/otp-page.html').pipe(s)).listen(47901)"
+  (run it inside extension/test/fixtures), then open http://127.0.0.1:47901/.
+
+  To see a code that matches the page (blue chip, auto-fill), start the browser with
+    --host-resolver-rules="MAP *.test 127.0.0.1"
+  and open http://login.contoso.test:47901/ with a companion service entry for contoso.test.
+  On any other host, codes show up in the suggestion bar only (grey, or orange and masked when they belong
+  to another site).
+
+  Keyboard: focus a field, Alt+ArrowDown moves into the suggestion bar, arrow keys move between codes,
+  Enter fills, Escape closes the bar.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Enter your verification code</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 560px; margin: 40px auto; padding: 0 20px; }
+    section { margin: 32px 0; padding: 20px; border: 1px solid #ccc; border-radius: 12px; }
+    input { font: 20px ui-monospace, Consolas, monospace; padding: 8px; }
+    .boxes input { width: 1.6em; text-align: center; margin: 2px; }
+    output { display: block; margin-top: 12px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Verification code test page</h1>
+  <p>Fixture for a manual test of the Codehop suggestion bar. Nothing typed here leaves the page.</p>
+
+  <section aria-labelledby="single-head">
+    <h2 id="single-head">Single field</h2>
+    <form id="single" action="#" onsubmit="event.preventDefault(); document.getElementById('single-out').value = 'Submitted: ' + this.otc.value;">
+      <label for="otc">Security code</label><br />
+      <input id="otc" name="otc" autocomplete="one-time-code" inputmode="numeric" maxlength="8" />
+      <button type="submit">Verify</button>
+      <output id="single-out" aria-live="polite"></output>
+    </form>
+  </section>
+
+  <section aria-labelledby="split-head">
+    <h2 id="split-head">Six code boxes</h2>
+    <form id="split" action="#" onsubmit="event.preventDefault(); document.getElementById('split-out').value = 'Submitted: ' + [...this.querySelectorAll('.boxes input')].map((i) => i.value).join('');">
+      <div class="boxes" role="group" aria-label="Verification code, 6 digits">
+        <input maxlength="1" inputmode="numeric" aria-label="Digit 1" />
+        <input maxlength="1" inputmode="numeric" aria-label="Digit 2" />
+        <input maxlength="1" inputmode="numeric" aria-label="Digit 3" />
+        <input maxlength="1" inputmode="numeric" aria-label="Digit 4" />
+        <input maxlength="1" inputmode="numeric" aria-label="Digit 5" />
+        <input maxlength="1" inputmode="numeric" aria-label="Digit 6" />
+      </div>
+      <button type="submit">Confirm</button>
+      <output id="split-out" aria-live="polite"></output>
+    </form>
+  </section>
+
+  <script>
+    // Move to the next box while typing, like most real code inputs do
+    for (const [i, box] of [...document.querySelectorAll('.boxes input')].entries()) {
+      box.addEventListener('input', () => {
+        const next = document.querySelectorAll('.boxes input')[i + 1];
+        if (box.value && next) next.focus();
+      });
+    }
+  </script>
+</body>
+</html>

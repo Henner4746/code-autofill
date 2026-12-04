@@ -1,8 +1,8 @@
 'use strict';
 
-// Neue Mails direkt bei Gmail (Gmail API) und Outlook.com (Microsoft Graph) abholen – ohne Server.
-// Gibt Nachrichten in der Form zurück, die lib/pipeline.js erwartet. Läuft im Service Worker (self.CAMail)
-// und unter Node (Tests); `api` ist ein kleiner Wrapper um fetch mit Token (siehe makeApi).
+// Fetches new mail directly from Gmail (Gmail API) and Outlook.com (Microsoft Graph), without a server.
+// Returns messages in the shape lib/pipeline.js expects. Runs in the service worker (self.CAMail) and under
+// Node (tests); `api` is a small wrapper around fetch with a token (see makeApi).
 
 (function (root) {
   const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
@@ -15,7 +15,7 @@
     }
   }
 
-  /** fetch mit Bearer-Token; wirft HttpError mit Status (401 -> Token erneuern, 404 -> History zu alt ...) */
+  /** fetch with a bearer token; throws HttpError with the status (401 -> renew the token, 404 -> history too old ...) */
   function makeApi(token, fetchImpl = root.fetch.bind(root), extraHeaders = {}) {
     return {
       async get(url) {
@@ -26,7 +26,7 @@
     };
   }
 
-  // ------------------------------------------------------------------ Text-Hilfen
+  // ------------------------------------------------------------------ text helpers
 
   function b64urlToUtf8(data) {
     if (!data) return '';
@@ -82,7 +82,7 @@
     return plain || htmlToText(html);
   }
 
-  /** Gmail-Nachricht (format=full) -> Mail für die Pipeline */
+  /** Gmail message (format=full) -> mail for the pipeline */
   function parseGmailMessage(m) {
     const headers = (m.payload && m.payload.headers) || [];
     const get = (n) => headers.filter((h) => h.name.toLowerCase() === n).map((h) => h.value);
@@ -96,7 +96,7 @@
       subject: get('subject')[0] || '',
       text: gmailBody(m.payload) || m.snippet || '',
       receivedAt: Number(m.internalDate) || Date.now(),
-      authResults: get('authentication-results'), // Reihenfolge wie im Kopf: oberster zuerst
+      authResults: get('authentication-results'), // order as in the header: topmost first
       spam: labels.includes('SPAM'),
       skip: labels.includes('SENT') || labels.includes('DRAFT'),
     };
@@ -107,8 +107,8 @@
   }
 
   /**
-   * IDs neuer Nachrichten seit dem letzten Abruf. `state` = { historyId } wird fortgeschrieben.
-   * Ohne/abgelaufene historyId: Rückgriff auf messages.list mit after:EPOCH (inkl. Spam).
+   * IDs of new messages since the last poll. `state` = { historyId } is updated.
+   * Without a historyId, or with an expired one: falls back to messages.list with after:EPOCH (spam included).
    */
   async function gmailNewIds(api, state, sinceMs) {
     if (state.historyId) {
@@ -126,7 +126,7 @@
         }
         return ids;
       } catch (e) {
-        if (e.status !== 404) throw e; // 404 = History zu alt -> neu aufsetzen
+        if (e.status !== 404) throw e; // 404 = history too old -> start over
       }
     }
     const after = Math.floor(sinceMs / 1000);
@@ -154,12 +154,12 @@
       subject: m.subject || '',
       text,
       receivedAt: Date.parse(m.receivedDateTime) || Date.now(),
-      authResults: null, // wird nur bei Bedarf nachgeladen (graphAuthResults)
+      authResults: null, // fetched only when needed (graphAuthResults)
       spam: folder === 'junkemail',
     };
   }
 
-  /** Neue Mails aus Posteingang und Junk-E-Mail seit `sinceMs` */
+  /** New mail from Inbox and Junk Email since `sinceMs` */
   async function graphNewMessages(api, sinceMs) {
     const since = new Date(sinceMs).toISOString();
     const out = [];

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Der Code-Dienst läuft im eigenen Heimnetz bzw. über Tailscale per http. Zugriff nur mit Token. -->
+<!-- The companion runs on the user's own home network or Tailscale over plain http; every request needs the token. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

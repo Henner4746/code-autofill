@@ -1,4 +1,4 @@
-# Contributing to Code Autofill
+# Contributing to Codehop
 
 Thank you for contributing. The most valuable contributions are usually
 small: a missing service, a code format the extractor gets wrong, or a login
@@ -13,10 +13,12 @@ Questions about setup or usage belong in
 
 | Path                  | Contents                                                                     |
 | --------------------- | ---------------------------------------------------------------------------- |
-| `companion/`          | Node.js service: receives SMS, reads Gmail and Outlook, extracts codes       |
-| `extension/`          | Chrome MV3 extension: detects code fields, fills and submits, suggestion bar |
-| `android/`            | Kotlin app: forwards SMS, receives mail codes, keyboard suggestions          |
-| `docs/`               | Architecture, setup and troubleshooting guides                               |
+| `android/`            | Kotlin app: SMS codes, Gmail and Outlook after sign-in, keyboard suggestions |
+| `extension/`          | Chrome MV3 extension: sign-in, code field detection, fill and submit          |
+| `companion/`          | Optional Node.js service: SMS from the phone, Gmail IMAP, Outlook, local API  |
+| `docs/`               | Architecture, setup and troubleshooting guides; also the GitHub Pages site    |
+| `scripts/`            | Repository checks, for example `check-versions.js`                           |
+| `tools/lint/`         | ESLint setup for all JavaScript; its only dependencies live here             |
 | `store/`, `fastlane/` | Store listings and submission notes for the Android app                      |
 
 ## Development setup
@@ -35,8 +37,15 @@ npm start
 ```
 
 Load the extension: open `chrome://extensions`, enable *Developer mode*,
-click *Load unpacked* and select the `extension/` folder. Paste the extension
-token printed by `npm run setup -- tokens` into the extension options.
+click *Load unpacked* and select the `extension/` folder. Sign in under
+*Accounts*, or paste the extension token printed by `npm run setup -- tokens`
+under *Advanced* to use the companion (German UI: *Konten*, *Erweitert*).
+
+The project's public client IDs live in `android/.../Config.kt` and
+`extension/config.js`. The Google Android client is bound to the release
+signing key, so a debug build needs your own Google client ID, entered under
+*Advanced* in the app (see [docs/own-oauth-client.md](docs/own-oauth-client.md)). Never commit a client
+secret; the app and the extension use public clients only.
 
 Your local configuration lives in `%USERPROFILE%\.code-autofill\config.json`.
 It is outside the repository on purpose. Do not move it in.
@@ -51,21 +60,71 @@ node --test --test-name-pattern="Steam"    # a subset
 
 Every change to `extract.js`, `services.js`, `services.json`, `mailauth.js` or
 `ingest.js` needs a test. For extraction bugs, add the offending message
-(anonymized) to the `CASES` table in `companion/test/extract.test.js`
-together with the expected code, or `null` if no code should be found.
+(anonymized) to `companion/test/fixtures/extract-cases.json` together with
+the expected code, or `null` if no code should be found.
 
-For the extension, check syntax before you push (`node --check` takes one
-file per call):
+For the extension, run its tests and check that the files it shares with the
+companion are in sync. `extension/lib/extract.js`, `extension/lib/mailauth.js`
+and `extension/lib/services.json` are generated from the companion; never edit
+them by hand, regenerate them with `node extension/scripts/sync-shared.js`.
+
+The shared test cases in `companion/test/fixtures/` are run by more than one
+component: `extract-cases.json` by the companion and the Android unit tests,
+`mailauth-cases.json` by the companion, the extension and the Android unit
+tests, and `pairing-hosts.json` by the companion (its cases mirror the
+Android app's `Pairing.kt`). A new case must pass everywhere it is run.
 
 ```bash
-node --check extension/background.js
-node --check extension/content.js
-node --check extension/options.js
-node --check extension/popup.js
+cd extension
+node --test
+node scripts/sync-shared.js --check
 ```
 
-CI runs the companion tests on Windows and Ubuntu (Node 22 and 24), validates
-the extension manifest and builds the Android app.
+For the Android app (JDK 17, Android SDK):
+
+```powershell
+cd android
+.\gradlew.bat lintDebug testDebugUnitTest assembleDebug
+```
+
+The Android app, the extension and the companion share one version number.
+After a version change, check that all places agree:
+
+```bash
+node scripts/check-versions.js
+```
+
+All three components are in English with a German translation. Add or change
+user-facing text in both languages: `android/app/src/main/res/values/` and
+`values-de/`, `extension/_locales/en/` and `de/`, and the string table in
+`companion/src/i18n.js`. The extension and companion tests fail when a key or
+placeholder exists in only one language.
+
+`PRIVACY.md` (linked from Google's OAuth consent screen) and `docs/privacy.md`
+(the project website) carry the same text. Edit `PRIVACY.md`, then copy it over
+and check:
+
+```bash
+node scripts/check-privacy.js --write
+node scripts/check-privacy.js
+```
+
+ESLint checks the JavaScript in `companion/`, `extension/` and `scripts/` with
+correctness rules only (no formatting rules). It lives in `tools/lint`, so the
+components gain no dependency. Run it from the repository root:
+
+```bash
+npm ci --prefix tools/lint
+npx --prefix tools/lint eslint -c tools/lint/eslint.config.js .
+```
+
+Rules that still report findings in the current code are set to `warn` in
+`tools/lint/eslint.config.js`; new code should not add warnings.
+
+CI runs the companion tests on Windows and Ubuntu (Node 22 and 24, one leg with
+coverage), the extension tests, ESLint, the version, shared-file and privacy-text
+consistency checks, and Android lint, unit tests and a debug build. CodeQL runs
+on pull requests and on main, OpenSSF Scorecard on main.
 
 ## Adding a service
 
@@ -136,6 +195,9 @@ an issue first:
   auto-submit.
 - The extension token is accepted only from loopback with a
   `chrome-extension://` origin.
+- Mail scopes stay read-only (`gmail.readonly`, `Mail.Read`, IMAP `EXAMINE`).
+- No third-party server: the app and the extension talk only to Google and
+  Microsoft, the companion only to the mail providers you configure.
 
 **Kotlin:** official Kotlin style, 4-space indentation.
 
