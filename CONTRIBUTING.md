@@ -38,13 +38,13 @@ npm start
 
 Load the extension: open `chrome://extensions`, enable *Developer mode*,
 click *Load unpacked* and select the `extension/` folder. Sign in under
-*Konten*, or paste the extension token printed by `npm run setup -- tokens`
-under *Erweitert* to use the companion.
+*Accounts*, or paste the extension token printed by `npm run setup -- tokens`
+under *Advanced* to use the companion (German UI: *Konten*, *Erweitert*).
 
 The project's public client IDs live in `android/.../Config.kt` and
 `extension/config.js`. The Google Android client is bound to the release
-signing key, so a debug build may need your own client ID, entered under
-*Advanced* in the app or *Erweitert* in the extension. Never commit a client
+signing key, so a debug build needs your own Google client ID, entered under
+*Advanced* in the app (see [docs/own-oauth-client.md](docs/own-oauth-client.md)). Never commit a client
 secret; the app and the extension use public clients only.
 
 Your local configuration lives in `%USERPROFILE%\.code-autofill\config.json`.
@@ -60,8 +60,8 @@ node --test --test-name-pattern="Steam"    # a subset
 
 Every change to `extract.js`, `services.js`, `services.json`, `mailauth.js` or
 `ingest.js` needs a test. For extraction bugs, add the offending message
-(anonymized) to the `CASES` table in `companion/test/extract.test.js`
-together with the expected code, or `null` if no code should be found.
+(anonymized) to `companion/test/fixtures/extract-cases.json` together with
+the expected code, or `null` if no code should be found.
 
 For the extension, run its tests and check that the files it shares with the
 companion are in sync. `extension/lib/extract.js`, `extension/lib/mailauth.js`
@@ -123,7 +123,8 @@ Rules that still report findings in the current code are set to `warn` in
 
 CI runs the companion tests on Windows and Ubuntu (Node 22 and 24, one leg with
 coverage), the extension tests, ESLint, the version, shared-file and privacy-text
-consistency checks, and Android lint, unit tests and a debug build. CodeQL and OpenSSF Scorecard run on main.
+consistency checks, and Android lint, unit tests and a debug build. CodeQL runs
+on pull requests and on main, OpenSSF Scorecard on main.
 
 ## Adding a service
 

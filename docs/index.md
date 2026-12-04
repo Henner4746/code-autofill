@@ -10,7 +10,7 @@
 - **Fills them in where they belong.** In Chrome, a code for the site in the active tab is filled in and the form is submitted. On Android, fresh codes appear in the keyboard's suggestion strip.
 - **Binds every code to its service.** Codes for a different service than the open page are masked and marked with a warning. Mail codes are trusted only from senders that pass DMARC or aligned DKIM.
 - **Never auto-submits risky codes.** Codes from the spam folder, from unverified senders, from banks and payment services, and any message that mentions a TAN or a payment are only offered, never submitted, and on the phone never copied automatically. The app, the extension and the companion apply the same rules.
-- **Keeps codes in memory for 10 minutes.** No account, no server, no analytics. On the phone, notifications hide the digits on the lock screen and copied codes are cleared from the clipboard when they expire.
+- **Keeps codes in memory for 10 minutes.** No Codehop account, no Codehop server, no analytics. On the phone, notifications hide the digits on the lock screen and copied codes are cleared from the clipboard when they expire.
 - **Stays in sync.** With the optional PC companion, a code used on one device is greyed out on the others.
 - **Fits in.** A Material You app with dark mode, a Quick Settings tile and a test code to try it out; a Chrome extension with a keyboard-accessible suggestion bar, a popup with **Fill on this page**, and a per-site switch to fill without submitting. English and German throughout.
 

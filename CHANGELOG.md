@@ -90,7 +90,7 @@ in the source and was never released, so its changes are listed here.
 - Companion: a pairing module that mirrors the Android app's rules, with a
   shared fixture of 22 allowed and 49 refused links, checked against the
   companion and a Java port of the app's `Pairing.kt`.
-- Shared test fixtures with 49 extraction cases and 22 mail authentication
+- Shared test fixtures with 48 extraction cases and 22 mail authentication
   cases, run by the companion and the Android app; the extension runs the
   mail authentication cases too.
 - Release workflow `.github/workflows/release.yml` for tags `v*`: refuses a

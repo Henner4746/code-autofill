@@ -231,7 +231,7 @@ Long-poll for new codes — the Android app uses this instead of a WebSocket.
 | `since` | Epoch ms. Only codes with `receivedAt > since` and `used == false` are returned, and only `used` events for codes marked used after `since`. Default `0`. |
 
 - If matching codes or events already exist, the response is immediate.
-- Otherwise the request is held open for up to **45 seconds** and answered ~50 ms after the next new code or the next code marked used (or with empty lists on timeout).
+- Otherwise the request is held open for up to **45 seconds** and answered as soon as the next new code arrives or the next code is marked used (or with empty lists on timeout). Changes from the same event-loop turn, such as a new code and a `used` event, come in one answer.
 - Use the returned `now` as the next `since`. Each event is then delivered once per poll chain.
 
 ```json
@@ -291,7 +291,7 @@ Extension token only.
 ```json
 {
   "sources": [
-    { "folder": "gmail/alle", "state": "ready (IDLE)", "error": null },
+    { "folder": "gmail/all", "state": "ready (IDLE)", "error": null },
     { "folder": "gmail/spam", "state": "ready (IDLE)", "error": null },
     { "folder": "outlook", "state": "ready", "error": null }
   ],
@@ -333,7 +333,7 @@ The server sends a WebSocket-level ping every **20 s** and terminates connection
 ```js
 // Prints every new code. Run on the PC with the extension token,
 // or anywhere with the phone token (then use the LAN address).
-const token = process.env.CODE_AUTOFILL_TOKEN;
+const token = process.env.CODEHOP_TOKEN;
 const ws = new WebSocket(`ws://127.0.0.1:47823/ws?token=${encodeURIComponent(token)}`);
 ws.onmessage = (ev) => {
   const msg = JSON.parse(ev.data);

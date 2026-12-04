@@ -71,13 +71,16 @@ page.
 
 - Each code is bound to the service it came from: SMS sender ID, verified mail
   domain or WebOTP origin (`@example.com #123456`).
-- Codes are filled and submitted only when the **top-level tab's registrable
-  domain** belongs to that service. Frames cannot claim a different origin; a
-  Microsoft login iframe inside a foreign page does not count as Microsoft.
+- Codes are filled and submitted only when the **top-level tab's host** is one
+  of that service's login domains or a subdomain of one. Frames cannot claim a
+  different origin; a Microsoft login iframe inside a foreign page does not
+  count as Microsoft.
 - Codes for a different service than the current page are **masked** with a
   warning and need two deliberate clicks to reveal.
-- Look-alike domains do not match: comparison uses the public suffix list
-  (`tldts`), not substring matching.
+- Look-alike domains do not match: hosts are compared label by label
+  (`login.live.com` matches `live.com`, `live.com.evil.example` does not), not
+  by substring. Registrable domains come from the Public Suffix List (`tldts`
+  in the companion, a built-in excerpt in the extension).
 
 *Residual risk:* if you click through the warning, the code is filled. A
 phishing page on a domain that legitimately belongs to the service (for

@@ -187,7 +187,7 @@ Details: [docs/setup-chrome.md](docs/setup-chrome.md).
 git clone https://github.com/Henner4746/code-autofill.git
 cd code-autofill\companion
 npm install
-npm run setup        # tokens, Gmail, Outlook, phone; each step can be skipped
+npm run setup        # prints the tokens, then offers Gmail, Outlook and the phone; each can be skipped
 npm start            # run in the foreground
 ```
 
@@ -224,7 +224,7 @@ The app and the extension keep their settings on the device. The companion store
 
 An autofill tool for one-time codes must not become a tool for phishing them. The app, the extension and the companion enforce these rules:
 
-- **Origin binding.** A code is filled and submitted automatically only if its service's login domains include the registrable domain of the top-level page. Embedded frames cannot claim a different origin. Only codes younger than 5 minutes are filled automatically.
+- **Origin binding.** A code is filled and submitted automatically only if the top-level page's host is one of its service's login domains or a subdomain of one. Embedded frames cannot claim a different origin. Only codes younger than 5 minutes are filled automatically.
 - **Mismatch warning.** A code that belongs to a different service than the current page is masked and requires two deliberate clicks to use.
 - **Verified mail senders.** Mail codes are submitted automatically only with DMARC pass or aligned DKIM pass in the topmost `Authentication-Results` header. Freemail sender domains never map to a site.
 - **Restricted categories.** Codes from the spam folder, from financial services, and from messages that mention a TAN, payment or transfer are offered but never submitted automatically.

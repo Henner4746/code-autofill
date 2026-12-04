@@ -112,10 +112,12 @@ about an "F-Droid 2.0" client come from secondary sources **(unverified)** [7].
       in the release are fine as long as there is exactly **one** `.apk`;
       Obtainium and IzzyOnDroid rely on that.
 - [ ] State the certificate fingerprint in the release notes.
-- [ ] Explain in the README that from Android 13 or 15, an app **installed
+- [x] Explain in the README that from Android 13 or 15, an app **installed
       through a browser** may get the SMS permission only after
-      **"Allow restricted settings"** (app info, three-dot menu). Which install
-      paths are affected varies by Android version and vendor **(unverified)** [8].
+      **"Allow restricted settings"** (app info, three-dot menu); see the note
+      under *Phone only* in the README and [setup-android.md](../setup-android.md#restricted-setting-sideloaded-apps-on-android-13-and-15).
+      Which install paths are affected varies by Android version and vendor
+      **(unverified)** [8].
 
 ### Obtainium: go (nothing to submit)
 

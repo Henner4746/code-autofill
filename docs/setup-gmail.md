@@ -10,7 +10,7 @@ There are two ways to connect Gmail. Use one of them, not both for the same acco
 | **Where** | Android app and Chrome extension | Companion on a Windows PC |
 | **You need** | A Google account | A Google account with 2-Step Verification and an app password, the companion installed |
 | **Access** | Gmail API, `gmail.readonly` | IMAP, folders opened read-only (`EXAMINE`) |
-| **Speed** | App: every 20 s while the screen is on, every 3 s for 2 minutes after a code field or the app opens, not at all with the screen off. Extension: every 3 s while a code field is open. | IMAP IDLE: new mail is pushed within a second or two |
+| **Speed** | App: every 20 s while the screen is on, every 3 s for 2 minutes after a code field or the app opens, not at all with the screen off. Extension: every 3 s for up to 3 minutes after a page shows a code field. | IMAP IDLE: new mail is pushed within a second or two |
 | **Status** | From version 1.2.0; Google verification pending, see the note below | Works |
 
 ## Option 1: Direct sign-in
@@ -18,7 +18,7 @@ There are two ways to connect Gmail. Use one of them, not both for the same acco
 **Time:** 1 minute
 
 - **Android app:** open **Accounts** and tap **Sign in with Google**. See [Android setup](setup-android.md#3-sign-in-with-google-or-microsoft).
-- **Chrome extension:** open the options, then under **Konten** click **Mit Google anmelden**. See [Chrome setup](setup-chrome.md#2-sign-in-with-google-or-microsoft).
+- **Chrome extension:** open the options, then under **Accounts** click **Sign in with Google**. See [Chrome setup](setup-chrome.md#2-sign-in-with-google-or-microsoft).
 
 Both read new mail, including Spam, with the read-only scope `gmail.readonly`. Nothing is marked as read, moved or deleted. Codes found in Spam are only suggested, never auto-submitted. To disconnect, sign out in the app or extension and remove access at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
 
@@ -37,12 +37,12 @@ The companion keeps **two read-only IMAP connections** to `imap.gmail.com` open 
 
 | Connection | Folder | Why |
 |---|---|---|
-| `gmail/alle` | **All Mail** (`\All`) | Catches mail that your filters archive or label past the inbox. |
+| `gmail/all` | **All Mail** (`\All`) | Catches mail that your filters archive or label past the inbox. |
 | `gmail/spam` | **Spam** (`\Junk`) | Spam is not part of All Mail. Codes found here are only ever **suggested**, never auto-submitted. |
 
 Both folders are opened read-only (`EXAMINE`): nothing is marked as read, moved or deleted. Sent mail and drafts are skipped. On start, the companion catches up on mail from the last 10 minutes. When Chrome detects a code field, the extension sends a *nudge* and the companion forces an immediate check (`NOOP`).
 
-Only the extracted code (plus sender and an 80-character preview) is kept, in RAM, for 10 minutes. Mail content is never written to disk.
+Only the extracted code, the sender and the matched service are kept, in RAM, for 10 minutes. Mail content is never written to disk.
 
 ### 1. Turn on 2-Step Verification
 

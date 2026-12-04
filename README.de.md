@@ -187,7 +187,7 @@ Details: [docs/setup-chrome.md](docs/setup-chrome.md) (Englisch).
 git clone https://github.com/Henner4746/code-autofill.git
 cd code-autofill\companion
 npm install
-npm run setup        # Tokens, Gmail, Outlook, Handy; jeder Schritt lässt sich überspringen
+npm run setup        # zeigt die Tokens, bietet dann Gmail, Outlook und Handy an; jeder Teil lässt sich überspringen
 npm start            # im Vordergrund starten
 ```
 
@@ -226,7 +226,7 @@ Die Dokumentation ist auf Englisch:
 
 Ein Autofill für Einmalcodes darf nicht zum Werkzeug für deren Phishing werden. App, Erweiterung und Companion setzen diese Regeln durch:
 
-- **Herkunftsbindung.** Ein Code wird nur dann automatisch eingefügt und abgeschickt, wenn die Login-Domains seines Dienstes die registrierbare Domain der Seite im Tab enthalten. Eingebettete Frames können keine andere Herkunft vortäuschen. Automatisch eingefügt werden nur Codes, die jünger als 5 Minuten sind.
+- **Herkunftsbindung.** Ein Code wird nur dann automatisch eingefügt und abgeschickt, wenn der Host der Seite im Tab eine der Login-Domains seines Dienstes ist oder eine Subdomain davon. Eingebettete Frames können keine andere Herkunft vortäuschen. Automatisch eingefügt werden nur Codes, die jünger als 5 Minuten sind.
 - **Warnung bei Abweichung.** Ein Code, der zu einem anderen Dienst gehört als die aktuelle Seite, wird verdeckt angezeigt und erst nach zwei bewussten Klicks eingefügt.
 - **Geprüfte Mail-Absender.** Mail-Codes werden nur bei DMARC-pass oder passendem DKIM-pass im obersten `Authentication-Results`-Header automatisch abgeschickt. Absenderdomains von Freemail-Anbietern werden nie einer Webseite zugeordnet.
 - **Eingeschränkte Kategorien.** Codes aus dem Spam-Ordner, von Finanzdiensten und aus Nachrichten, die eine TAN, Zahlung oder Überweisung erwähnen, werden angeboten, aber nie automatisch abgeschickt.

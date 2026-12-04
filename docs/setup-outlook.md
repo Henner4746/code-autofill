@@ -10,7 +10,7 @@ There are two ways to connect a personal Microsoft mailbox (outlook.com, hotmail
 | **Where** | Android app and Chrome extension | Companion on a Windows PC |
 | **You need** | A personal Microsoft account | A personal Microsoft account, your own free app registration in Microsoft Entra, the companion installed |
 | **Access** | Microsoft Graph, `Mail.Read` (delegated) | Microsoft Graph, `Mail.Read` (delegated) |
-| **Speed** | App: every 20 s while the screen is on, every 3 s for 2 minutes after a code field or the app opens, not at all with the screen off. Extension: every 3 s while a code field is open. | Every 20 s, every 3 s for 2 minutes after a code field opens in Chrome |
+| **Speed** | App: every 20 s while the screen is on, every 3 s for 2 minutes after a code field or the app opens, not at all with the screen off. Extension: every 3 s for up to 3 minutes after a page shows a code field. | Every 20 s, every 3 s for 2 minutes after a code field opens in Chrome |
 | **Status** | Works from version 1.2.0 | Works |
 
 ## Option 1: Direct sign-in
