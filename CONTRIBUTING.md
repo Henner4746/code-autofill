@@ -87,8 +87,9 @@ After a version change, check that all places agree:
 node scripts/check-versions.js
 ```
 
-CI runs the companion tests on Windows and Ubuntu (Node 22 and 24), the
-extension tests, the version check, and builds the Android app.
+CI runs the companion tests on Windows and Ubuntu (Node 22 and 24, one leg with
+coverage), the extension tests, the version and shared-file consistency checks, and
+Android lint, unit tests and a debug build. CodeQL and OpenSSF Scorecard run on main.
 
 ## Adding a service
 

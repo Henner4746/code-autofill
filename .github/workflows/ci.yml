@@ -6,6 +6,7 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Least privilege: every job only reads the repository.
 permissions:
   contents: read
 
@@ -14,19 +15,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  versions:
-    name: Version consistency
+  consistency:
+    name: Consistency (versions, shared files)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
       - name: Compare app, extension, companion, F-Droid and fastlane versions
         run: node scripts/check-versions.js
+
+      - name: Extension copies of the companion's shared files are in sync
+        run: node extension/scripts/sync-shared.js --check
 
   companion:
     name: Companion (${{ matrix.os }}, Node ${{ matrix.node }})
@@ -41,9 +47,11 @@ jobs:
       run:
         working-directory: companion
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
@@ -72,7 +80,13 @@ jobs:
         run: find src -name '*.js' -print0 | xargs -0 -n1 node --check
 
       - name: Test
+        if: ${{ !(matrix.os == 'ubuntu-latest' && matrix.node == 24) }}
         run: npm test
+
+      # One leg reports coverage; it runs the same tests as `npm test`.
+      - name: Test with coverage
+        if: ${{ matrix.os == 'ubuntu-latest' && matrix.node == 24 }}
+        run: node --test --experimental-test-coverage
 
   extension:
     name: Extension
@@ -82,9 +96,11 @@ jobs:
       run:
         working-directory: extension
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -108,18 +124,13 @@ jobs:
 
       - name: Syntax check
         run: |
-          for f in *.js; do
+          for f in *.js lib/*.js scripts/*.js; do
             echo "node --check $f"
             node --check "$f"
           done
 
-      - name: Shared files in sync with companion
-        run: node scripts/sync-shared.js --check
-
       - name: Unit tests
-        run: |
-          for f in lib/*.js scripts/*.js; do node --check "$f"; done
-          node --test
+        run: node --test
 
   android:
     name: Android
@@ -129,39 +140,43 @@ jobs:
       run:
         working-directory: android
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Skip notice
-        if: hashFiles('android/settings.gradle.kts') == ''
-        working-directory: .
-        run: echo "android/settings.gradle.kts not found, skipping Android build."
+      # Fails the job if android/gradle/wrapper/gradle-wrapper.jar is not an official Gradle release.
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
-      - uses: actions/setup-java@v4
-        if: hashFiles('android/settings.gradle.kts') != ''
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
-        if: hashFiles('android/settings.gradle.kts') != ''
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          # Only used when the project has no Gradle wrapper (gradlew).
-          gradle-version: ${{ hashFiles('android/gradlew') == '' && 'current' || '' }}
+          # Open-source GitHub Actions cache; no commercial caching service.
+          cache-provider: basic
+          # Already done by the wrapper-validation step above.
+          validate-wrappers: false
 
-      - name: Build debug APK
-        if: hashFiles('android/settings.gradle.kts') != ''
-        run: |
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew assembleDebug --stacktrace
-          else
-            gradle assembleDebug --stacktrace
-          fi
+      - name: Lint, unit tests and debug APK
+        run: ./gradlew lintDebug testDebugUnitTest assembleDebug --stacktrace
 
-      - uses: actions/upload-artifact@v4
-        if: hashFiles('android/settings.gradle.kts') != ''
+      - name: Upload lint and test reports
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: code-autofill-debug-apk
+          name: android-reports
+          path: |
+            android/app/build/reports/
+            android/app/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codehop-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
           retention-days: 14

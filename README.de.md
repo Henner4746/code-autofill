@@ -9,6 +9,7 @@
 <sub>Früher Code Autofill. Geändert hat sich nur der angezeigte Name; Paket-ID, Erweiterungs-ID und Einstellungen bleiben gleich.</sub>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Henner4746/code-autofill/ci.yml?branch=main&label=CI)](https://github.com/Henner4746/code-autofill/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Henner4746/code-autofill/badge)](https://scorecard.dev/viewer/?uri=github.com/Henner4746/code-autofill)
 [![Neueste Version](https://img.shields.io/github/v/release/Henner4746/code-autofill?label=release)](https://github.com/Henner4746/code-autofill/releases/latest)
 [![Lizenz](https://img.shields.io/github/license/Henner4746/code-autofill)](LICENSE)
 [![Plattformen](https://img.shields.io/badge/platforms-Android%20%7C%20Chrome%20%7C%20Windows-informational)](#voraussetzungen)
@@ -110,7 +111,7 @@ Android 17 hält SMS mit Einmalcodes bis zu drei Stunden vor SMS-lesenden Apps z
 Builds der Android-App und der Erweiterung liegen dem [neuesten Release](https://github.com/Henner4746/code-autofill/releases/latest) bei.
 
 > [!NOTE]
-> Die Android-App ist auf Englisch und Deutsch verfügbar. Die Oberfläche der Erweiterung und der Einrichtungsassistent des Companion sind derzeit auf Deutsch.
+> Die Android-App und der Companion sind auf Englisch und Deutsch verfügbar. Die Oberfläche der Erweiterung ist derzeit auf Deutsch.
 
 ### Nur Handy: Anmeldung mit Google oder Microsoft
 

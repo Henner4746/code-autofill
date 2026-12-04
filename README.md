@@ -9,6 +9,7 @@
 <sub>Formerly Code Autofill. Only the display name changed; package ID, extension ID and settings are the same.</sub>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Henner4746/code-autofill/ci.yml?branch=main&label=CI)](https://github.com/Henner4746/code-autofill/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Henner4746/code-autofill/badge)](https://scorecard.dev/viewer/?uri=github.com/Henner4746/code-autofill)
 [![Latest release](https://img.shields.io/github/v/release/Henner4746/code-autofill?label=release)](https://github.com/Henner4746/code-autofill/releases/latest)
 [![License](https://img.shields.io/github/license/Henner4746/code-autofill)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20Chrome%20%7C%20Windows-informational)](#requirements)
@@ -110,7 +111,7 @@ Android 17 holds back SMS that contain one-time codes from SMS-reading apps for 
 Builds of the Android app and the extension are attached to the [latest release](https://github.com/Henner4746/code-autofill/releases/latest).
 
 > [!NOTE]
-> The Android app is available in English and German. The extension's interface and the companion's setup wizard are currently in German.
+> The Android app and the companion are available in English and German. The extension's interface is currently in German.
 
 ### Phone only: sign in with Google or Microsoft
 
