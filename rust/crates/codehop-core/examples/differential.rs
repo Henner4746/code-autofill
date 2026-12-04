@@ -56,7 +56,8 @@ fn main() {
             "ingest" => {
                 // year: here the current time in epoch milliseconds
                 let now = args.get(2).and_then(|y| y.parse().ok()).unwrap_or(0);
-                let msg: codehop_core::Message = serde_json::from_value(input.clone()).expect("message");
+                let msg: codehop_core::Message =
+                    serde_json::from_value(input.clone()).expect("message");
                 let mut store = codehop_core::CodeStore::new();
                 match policy::ingest(services, &mut store, &msg, None, "x".into(), now) {
                     None => Value::Null,
