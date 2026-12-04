@@ -265,7 +265,10 @@ function startServer({ cfg, store, onNudge, status, log = console, now = Date.no
           stop();
           send(res, 200, snapshot());
         };
-        const onChange = () => setTimeout(finish, 50);
+        // setImmediate still batches events emitted in the same loop turn (e.g. code + used)
+        // without a timer: a 50 ms timeout (about 62 ms with Windows timer granularity, and
+        // never under 15.6 ms there) only delayed codes for the phone.
+        const onChange = () => setImmediate(finish);
         const timer = setTimeout(finish, 45_000);
         store.on('code', onChange);
         store.on('used', onChange);
