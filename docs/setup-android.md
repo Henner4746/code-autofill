@@ -182,7 +182,7 @@ If you created the rule under its old name `Code Autofill`, `codehop-companion a
 
 The rule only applies to **private** networks. Make sure your home Wi-Fi is set to *Private* (**Settings > Network & internet > Wi-Fi > your network > Network profile type**).
 
-Test from the phone's browser: `http://<PC-IP>:47823/health` should return `{"ok":true}`.
+Test from the phone's browser: `http://<PC-IP>:47823/health` should return `{"ok":true,"version":"2.0.0"}` (the companion's version).
 
 ### 3. Off your home network: Tailscale
 

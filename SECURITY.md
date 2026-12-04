@@ -61,6 +61,10 @@ report. Redacted samples are enough.
   Microsoft access tokens stay in the companion's memory.
 - Auto-fill **and** auto-submit happen only when every check passes. Anything
   less becomes a suggestion that needs a click.
+- The companion **updates itself only with signed releases**: the release's
+  `update.json` must carry an Ed25519 signature by a key built into the
+  program, and the downloaded file must match the signed size and SHA-256.
+  See [threat 8](#8-companion-updates).
 
 ## Threat model
 
@@ -203,6 +207,43 @@ malware already has your mailbox and browser.
   precedence; it belongs to your own Google or Microsoft project, and you
   control its consent screen and its revocation.
 
+### 8. Companion updates
+
+*Threat:* someone gets a modified companion onto your PC through the update
+channel: a compromised GitHub account or release, a network attacker, a
+downgrade to an older version with a known flaw, or a file swapped on disk.
+
+*Mitigations:*
+
+- The companion checks the latest **published** release only (never a draft
+  or a pre-release) on `api.github.com` over TLS (rustls, Mozilla roots).
+  Release builds fetch only `https` URLs on `api.github.com`, `github.com` and
+  `*.githubusercontent.com`, redirects included; the request carries no token
+  and nothing but the version.
+- Trust does not rest on GitHub: `update.json` must be signed with the
+  maintainer's **Ed25519 key** (`verify_strict`), whose public key is compiled
+  into the program (`TRUSTED_KEYS` in `rust/crates/codehop-core/src/update.rs`).
+  The private key exists only as a secret of the release workflow's
+  `release` environment and in an offline backup; a GitHub account or release
+  page alone cannot produce an update the companion accepts. Manifests,
+  signatures and release data are size-limited before they are parsed.
+- The signed manifest names the version, size and SHA-256 of
+  `codehop-companion.exe`. Only a **newer** version is installed (no
+  downgrade, no pre-release for a stable install); the download is cut off as
+  soon as it exceeds the signed size, deleted if its size or hash differs,
+  and checked again right before it replaces the running program. A file
+  that failed a check is never run.
+- The new version must answer on the companion's port with its version
+  within 30 seconds, or the previous version is put back and keeps running.
+- No install while a code is waiting. A program in a folder the user cannot
+  write is not updated. `"autoUpdate": false` in `config.json` turns the
+  automatic check off.
+
+*Residual risk:* whoever holds the signing key can ship an update to every
+install that has automatic updates on. Malware running as your Windows user
+can replace the program file directly, with or without this feature (see
+threat 4).
+
 ## What is out of scope
 
 - Compromise of your Windows account, phone or mail account
@@ -227,4 +268,6 @@ malware already has your mailbox and browser.
       turn it off per site with **Don't auto-submit on this site** where you
       prefer to press the button yourself.
 - [ ] Run `codehop-companion doctor` after changes; it checks the setup
-      without changing anything.
+      without changing anything, and shows whether updates arrive.
+- [ ] Keep automatic updates on unless you update by hand
+      (`codehop-companion update`); fixes reach you only through them.

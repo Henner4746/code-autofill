@@ -66,7 +66,7 @@ removed, and `examples/differential.rs` compared them on generated inputs (see
 One executable, `codehop-companion.exe` (Windows, `x86_64-pc-windows-msvc`),
 with the subcommands `run` (the default; `run --log` writes `companion.log`
 in the data directory), `setup [tokens|gmail|outlook|phone]`, `doctor`,
-`autostart install|remove [--what-if]` and `--version`. It reads the same
+`autostart install|remove [--what-if]`, `update [--check]` and `--version`. It reads the same
 configuration file as the Node.js companion of 1.x
 (`%USERPROFILE%\.code-autofill\config.json`, or `CODE_AUTOFILL_HOME`), the
 same DPAPI files (`secrets.bin`, `msal-cache.bin` in msal-node's cache shape),
@@ -78,6 +78,25 @@ code with PKCE, loopback redirect `http://localhost:<port>`). `codehop-core`
 is built with its `full-encoding` feature here only, so multi-byte charsets
 in Gmail mail are decoded without growing the WebAssembly module or the
 Android library.
+
+The self-update lives in `src/update/` (design in the module documentation of
+`update/mod.rs`): `github.rs` fetches the latest release and streams the
+download through `codehop_core::update::Sha256Check`, `swap.rs` renames the
+running program to `.old`, the verified `.new` into place and back on a
+rollback, and starts the new program through the `Relauncher` trait,
+`state.rs` keeps `update-state.json`. The tests (`tests/update.rs`) run
+against a fake release API with manifests signed by a test key and a fake
+relauncher. The environment variable `CODEHOP_UPDATE_URL` points the updater
+at another release API; only debug builds and builds with the cargo feature
+`update-url-override` read it, never a release build. Manual end-to-end test:
+build the current version and a copy with a higher workspace version, both
+with `--release --features update-url-override`; serve a release JSON,
+`update.json` (from `codehop-release manifest`, signed with `codehop-release
+sign`) and the newer program from a local server; run the older program in a
+scratch folder with `CODE_AUTOFILL_HOME` set to a scratch data folder, a free
+`port` in its `config.json` and `CODEHOP_UPDATE_URL` pointing at the server;
+within 2 to 10 minutes (or at once with `codehop-companion update`) it
+replaces itself and `GET /health` reports the new version.
 
 ### codehop-wasm
 

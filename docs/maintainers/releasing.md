@@ -290,6 +290,11 @@ published file confirms that nothing was replaced afterwards.
 ## 6. After publishing
 
 - **Obtainium** users get the update from the GitHub release automatically.
+- **Companions** (2.0.0 and later, with `autoUpdate` on) find the release
+  within about a day and install it once no code is waiting, provided the
+  release carries `update.json` and `update.json.sig`. A release without them
+  (the signing secret was missing) is not installed by any companion; the
+  companion's `doctor` then shows "the release has no update.json".
 - **F-Droid:** follow [`store/fdroid/SUBMIT.md`](https://github.com/Henner4746/code-autofill/blob/main/store/fdroid/SUBMIT.md).
   `Binaries:` expects `codehop-%v.apk` in the release `v%v`, so the asset name
   must not change. F-Droid rebuilds the APK and publishes it only if its build

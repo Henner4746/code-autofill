@@ -59,6 +59,19 @@ only where the platform requires them. Architecture:
   for the coming automatic updates of the companion and the GitHub APK; the
   maintainer tool `rust/crates/codehop-release` makes the key and the
   manifest. See [docs/maintainers/releasing.md](docs/maintainers/releasing.md#update-signing-key).
+- Companion: **silent automatic updates** from the latest published GitHub
+  release. A few minutes after start and then once a day it asks
+  `api.github.com` for the latest release (no token; only the version in the
+  User-Agent), checks the Ed25519 signature of `update.json` against the keys
+  built into the program, downloads `codehop-companion.exe` next to the
+  running one and keeps it only if size and SHA-256 match. It never installs
+  while a code is waiting. It then swaps the files, restarts itself with the
+  same arguments and checks that the new version answers on its port within
+  30 seconds; otherwise it puts the previous version back. Turn it off with
+  `"autoUpdate": false` in `config.json`. `codehop-companion update` checks
+  and installs now (`--check` only reports), `doctor` shows the update state,
+  and `GET /health` reports the `version`. A program in a folder without
+  write access (for example `C:\Program Files`) is not updated.
 
 ### Changed
 

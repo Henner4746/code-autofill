@@ -31,7 +31,7 @@ There is no Codehop server. Each component works on its own:
 
 - **Android app.** Recognizes codes in incoming SMS on the phone. After you sign in with Google or Microsoft, it reads Gmail (Gmail API, `gmail.readonly`) and Outlook.com (Microsoft Graph, `Mail.Read`) directly: every 3 seconds for 2 minutes when a code is expected (a code field asks for autofill, the app, its notification or its Quick Settings tile is opened), every 20 seconds while the screen is on, and not at all while the screen is off. Its decisions, the mail clients and the polling loops run in the app's Rust library (`codehop-android`); Kotlin keeps the user interface and the Android services.
 - **Chrome extension.** After you sign in, it reads Gmail and Outlook.com directly while a page shows a code field: every 3 seconds for up to 3 minutes. It runs the same extraction, origin and trust rules as the companion, compiled to WebAssembly.
-- **Companion (optional, dashed lines).** A single program, `codehop-companion.exe`, on your own Windows PC. It receives SMS forwarded by the phone and pushes the codes to Chrome, reads Gmail over IMAP and Outlook.com over Graph with your own credentials, and serves the extension and the phone with per-client tokens.
+- **Companion (optional, dashed lines).** A single program, `codehop-companion.exe`, on your own Windows PC. It receives SMS forwarded by the phone and pushes the codes to Chrome, reads Gmail over IMAP and Outlook.com over Graph with your own credentials, and serves the extension and the phone with per-client tokens. It updates itself from signed GitHub releases (see [Companion updates](#companion-updates)).
 
 Direct sign-in uses public OAuth clients registered by the maintainer (from version 1.2.0). Gmail read access is a restricted scope; until Google has verified the app, Google shows an unverified-app warning and limits the number of accounts. Users can enter their own client ID under *Advanced* or read Gmail through the companion.
 
@@ -206,6 +206,7 @@ When a code is filled in Chrome or copied on the phone, the client reports it to
 | Codes visible on the phone | Notifications hide the digits on the lock screen. Copied codes are marked as sensitive, so Android hides them in clipboard previews, and are cleared from the clipboard when they expire. |
 | Stolen sign-in tokens on the phone | Tokens are encrypted with AES-256-GCM under a key held in the Android Keystore; the key never leaves the device. Mail scopes are read-only. |
 | Stolen sign-in tokens in Chrome | Access tokens live in `chrome.storage.session` (memory). The Microsoft refresh token and the account are kept in `chrome.storage.local` in your Chrome profile; scopes are read-only. |
+| A tampered or old companion offered as an update | Only a newer version whose `update.json` is signed with the Ed25519 release key built into the program, and only a file with the signed size and SHA-256. See [Companion updates](#companion-updates). |
 | Stolen config | Gmail app password and Microsoft tokens are encrypted with Windows DPAPI (current user). `config.json` holds the client tokens in plain text — keep your Windows account protected. |
 
 **Not covered:** malware running as your Windows user can read DPAPI secrets, the Chrome profile and talk to the companion like the extension. Plain-HTTP traffic on your LAN is not encrypted (use Tailscale outside trusted networks).
@@ -237,5 +238,23 @@ This section covers the companion. The app and the extension keep their settings
 | `outlook.*` | disabled | Set by `codehop-companion setup outlook`. |
 | `burst.*` | 120 s / 3 s | Fast polling after a nudge (Outlook). |
 | `smsHmacSecret` | unset | If set, every `POST /api/sms` must carry a valid `X-Signature`. See [API](api.md#hmac-signature). |
+| `autoUpdate` | `true` (key absent) | `false` turns the daily update check off; `codehop-companion update` still works. See [Companion updates](#companion-updates). |
 
 Secrets live next to it, DPAPI-encrypted: `secrets.bin` (Gmail app password), `msal-cache.bin` (Microsoft sign-in). With `codehop-companion autostart install`, the companion is started as `codehop-companion.exe run --log` and writes its log to `companion.log` in the same folder (moved to `companion.log.1` when it grows above 5 MB). An optional `services.local.json` is read from the folder of `codehop-companion.exe` or from this folder; see [the service table](services.md#adding-or-overriding-services-serviceslocaljson).
+
+The updater keeps its state in `update-state.json` in the same folder: the time of the last check, the newest version seen, the reason of the last failure, a rate-limit pause and a version that was rolled back. It holds no token and nothing from mail or SMS.
+
+## Companion updates
+
+The companion updates itself without asking:
+
+1. **When.** The first check runs 2 to 10 minutes after the start, then once a day plus up to two hours, spread per PC. The time of the last check is kept in `update-state.json`, so restarts do not cause extra checks. A failed check is retried after an hour, then after two, four and so on, up to a day; a rate limit of the GitHub API (HTTP 403 or 429) is waited out as GitHub asks.
+2. **What.** `GET https://api.github.com/repos/Henner4746/code-autofill/releases/latest`, the latest published release (never a draft or pre-release), then its `update.json` and `update.json.sig`. No token is sent; the User-Agent is `codehop-companion/<version>`. Release builds fetch only `https` URLs on `api.github.com`, `github.com` and `*.githubusercontent.com`.
+3. **Trust.** The signature must be an Ed25519 signature over `update.json` by a key built into the program; then the manifest's version must be newer than the running one (no downgrade, no pre-release for a stable install). The program file named in the manifest is downloaded to `codehop-companion.exe.new` next to the running one, cut off as soon as it exceeds the signed size, and kept only if size and SHA-256 match. Anything else is deleted and logged with the reason.
+4. **Not while a code is waiting.** If a code is in memory, unused and not expired, or a code field was opened in Chrome within the burst window, the install waits ten minutes and looks again.
+5. **Swap and restart.** The download is checked once more, the running `codehop-companion.exe` is renamed to `codehop-companion.exe.old` (Windows allows that for a running program) and the new file takes its name. The companion closes its server, starts the new program with the same arguments and working folder, hidden and detached, and waits up to 30 seconds for `GET /health` to report the new `version`. Then it exits; the new process deletes the `.old` file once the old one is gone.
+6. **Rollback.** If the new program exits or does not answer in time, it is stopped, the files are renamed back and the old companion starts its server again. That version is not installed automatically again (a later one is); `codehop-companion update` tries it once more on request.
+
+`"autoUpdate": false` in `config.json` turns steps 1 to 6 off for the automatic check. `codehop-companion update` runs them now: with a running companion it asks it through [`POST /api/update`](api.md#post-apiupdate), otherwise it replaces the program file itself and the next start runs the new version. `codehop-companion update --check` only reports. `codehop-companion doctor` shows the state of the last check.
+
+The program's folder must be writable by your Windows user; in a folder such as `C:\Program Files` the companion logs once that updates need write access and does not update. After an update, the running companion is no longer the process the autostart task started, so the task's "restart after a crash" covers it again from the next Windows sign-in on; `autostart install` and `autostart remove` find and stop it as before.

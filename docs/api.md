@@ -36,6 +36,7 @@ Both tokens live in `%USERPROFILE%\.code-autofill\config.json`. Print them with 
 | `POST` | [`/api/nudge`](#post-apinudge) | both | "A code field is open" |
 | `POST` | [`/api/used`](#post-apiused-legacy) | both | Mark a code as used (legacy) |
 | `GET` | [`/api/status`](#get-apistatus) | extension | Source status |
+| `POST` | [`/api/update`](#post-apiupdate) | extension | Check for an update now and install it |
 | `GET` | [`/ws`](#websocket-ws) | both | WebSocket push channel |
 
 ### Code object
@@ -96,7 +97,7 @@ Every error response has the same shape:
 | `401` | `invalid_signature` | HMAC signature missing or wrong (only when `smsHmacSecret` is set). |
 | `403` | `origin_not_allowed` | Request from a web page `Origin` other than the extension or a loopback page, even with a valid token. |
 | `403` | `phone_only` | Extension token on `/api/sms`. |
-| `403` | `extension_only` | Phone token on `/api/status`. |
+| `403` | `extension_only` | Phone token on `/api/status` or `/api/update`. |
 | `404` | `not_found` | Unknown path or method. |
 | `404` | `code_not_found` | `POST /api/codes/{id}/used` with an id that never existed or has expired. |
 | `413` | `too_large` | Request body over 4 KB (`/api/sms`) or 64 KB (other endpoints). The body is read and discarded up to 64 KB past the limit, so the client receives this answer; the connection is then closed (`Connection: close`). Even larger bodies are cut off with a connection reset. |
@@ -113,8 +114,10 @@ Every error response has the same shape:
 No authentication.
 
 ```json
-{ "ok": true }
+{ "ok": true, "version": "2.0.0" }
 ```
+
+`version` is the companion's version (since 2.0.0; older companions answer `{ "ok": true }`). The self-update uses it to see that the new version is running.
 
 ### `POST /api/sms`
 
@@ -302,6 +305,22 @@ Extension token only.
 ```
 
 `state` is display text in the companion's language (English by default, German when the system locale is German or `CODEHOP_LANG=de`): `starting`, `connecting`, `ready` / `ready (IDLE)`, `fast (code field open)`, `disconnected` (*retrying*), `missing` (*folder not visible via IMAP*), `error` — in German `startet`, `verbindet`, `bereit` / `bereit (IDLE)`, `schnell (Code-Feld offen)`, `getrennt`, `fehlt`, `Fehler`. Show it, don't branch on it. `error` carries the last error message or `null`.
+
+### `POST /api/update`
+
+Extension token only, so only from this PC. `codehop-companion update` calls it when a companion is running. The companion checks the latest GitHub release now (signed manifest, newer version), downloads and verifies the program and answers once that is done; any body is ignored. With `"result": "installing"` it then closes its server and restarts as the new version, so the connection may close right after the answer. A request is honoured even with `"autoUpdate": false`.
+
+```json
+{ "ok": true, "current": "2.0.0", "result": "installing", "latest": "2.0.1", "reason": null }
+```
+
+| `result` | Meaning |
+|---|---|
+| `current` | `current` is the newest version (`latest` is the release's version). |
+| `installing` | `latest` is downloaded and verified; the companion restarts with it now. Poll `GET /health` for the new `version`. |
+| `postponed` | `latest` is downloaded and verified, but a code is waiting; it is installed once the code is used or expired. |
+| `failed` | The check, the signature, the download or the write access failed; `reason` says why (English). |
+| `unavailable` | No updates for this build (updates are published for the Windows x64 companion only). |
 
 ## WebSocket `/ws`
 
