@@ -12,10 +12,22 @@
 #![forbid(unsafe_code)]
 
 pub mod extract;
+pub mod mail;
+pub mod mailauth;
+pub mod origin;
+pub mod policy;
+pub mod services;
+pub mod store;
 
+mod b64;
 // Helpers the following modules use as well
 #[allow(dead_code)]
 mod js;
+mod psl;
+
+pub use mail::Message;
+pub use services::{Service, Services};
+pub use store::{Code, CodeStore};
 
 use serde::{Deserialize, Serialize};
 
