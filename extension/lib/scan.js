@@ -1,8 +1,9 @@
 'use strict';
 
-// When the content script looks for code fields again. Pure decisions over MutationRecords, so the
-// observer does not rescan the whole page for every class or style change of a busy page. Loaded
-// before content.js through the manifest; also runs under Node (tests). Sets self.CAScan.
+// When the content script looks for code fields again, and where. Pure decisions over MutationRecords plus a
+// tracker of the open shadow roots of custom elements, so the observer does not rescan the whole page for
+// every class or style change of a busy page, and a rescan never walks every element for shadow roots.
+// Loaded before content.js through the manifest; also runs under Node (tests). Sets self.CAScan.
 
 (function (root) {
   const ELEMENT_NODE = 1;
@@ -10,7 +11,11 @@
   const FIELD_TAGS = new Set(['input', 'iframe']);
   // Attribute changes that can turn an input into a code field (class and style are deliberately not here)
   const FIELD_ATTRIBUTES = new Set(['type', 'autocomplete', 'hidden']);
-  const MAX_WALK = 5000; // beyond this many added nodes, rescan instead of walking on
+  const BUSY_ROOTS = 1000; // more added subtrees in one tick: walk the page once per tick instead (busy page)
+  const BUSY_TICKS = 5; // then look at added subtrees again
+  const SETTLE_NOW = 50; // new shadow roots per look walked and observed at once; more wait for the next look
+  const MAX_TAGS = 200; // custom tag names kept for the busy page's query (more: walk every element instead)
+  const escape = (tag) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(tag) : tag);
 
   function tagOf(node) {
     return node && typeof node.localName === 'string' ? node.localName.toLowerCase() : '';
@@ -22,106 +27,242 @@
     return tag.includes('-') && !OWN_TAGS.has(tag);
   }
 
-  function* descendants(node) {
-    if (typeof node.getElementsByTagName === 'function') {
-      yield* node.getElementsByTagName('*');
-      return;
-    }
-    const stack = [...(node.children || [])].reverse();
-    while (stack.length) {
-      const n = stack.pop();
-      yield n;
-      if (n.children) for (let i = n.children.length - 1; i >= 0; i--) stack.push(n.children[i]);
-    }
-  }
-
-  /** Marks `out` for one element tag; true once both kinds were found (nothing more to learn) */
-  function inspectTag(tag, out) {
-    if (FIELD_TAGS.has(tag)) out.field = true;
-    else if (tag.includes('-') && !OWN_TAGS.has(tag)) out.custom = true;
-    return out.field && out.custom;
-  }
-
-  /** What an added node brings: an input or iframe (field), a custom element (custom), or nothing */
-  function inspectNode(node, out) {
-    if (!node || node.nodeType !== ELEMENT_NODE) return;
-    const own = tagOf(node);
-    if (OWN_TAGS.has(own) || inspectTag(own, out)) return;
-    if (node.firstElementChild !== undefined) {
-      // Browser: tree-order walk along element links, no generator and no NodeList per added node
-      let n = node.firstElementChild;
-      let seen = 1;
-      while (n) {
-        if (++seen > MAX_WALK) {
-          out.field = true;
-          return;
-        }
-        if (inspectTag(tagOf(n), out)) return;
-        if (n.firstElementChild) n = n.firstElementChild;
-        else {
-          while (n !== node && !n.nextElementSibling) n = n.parentElement;
-          n = n === node ? null : n.nextElementSibling;
-        }
-      }
-      return;
-    }
-    let seen = 1;
-    for (const n of descendants(node)) {
-      if (++seen > MAX_WALK) {
-        out.field = true;
-        return;
-      }
-      if (inspectTag(tagOf(n), out)) return;
-    }
-  }
-
-  function containsInput(node) {
-    if (!node || node.nodeType !== ELEMENT_NODE) return false;
-    if (tagOf(node) === 'input') return true;
-    if (typeof node.querySelector === 'function') return !!node.querySelector('input');
-    for (const n of descendants(node)) if (tagOf(n) === 'input') return true;
-    return false;
+  /** Does this attribute mutation count: type/autocomplete on an input, "hidden" on something with an input */
+  function fieldAttributeChange(m) {
+    if (!FIELD_ATTRIBUTES.has(m.attributeName)) return false;
+    // "hidden" may reveal a whole step with a code field inside, the others only matter on inputs
+    if (m.attributeName !== 'hidden') return tagOf(m.target) === 'input';
+    const t = m.target;
+    return !!t && t.nodeType === ELEMENT_NODE && (tagOf(t) === 'input' || !!t.querySelector('input'));
   }
 
   /**
-   * Looks at a batch of MutationRecords.
-   * @returns {{rescan:boolean, custom:boolean}} rescan: new inputs, iframes or custom elements appeared, or an
-   *   input's type/autocomplete/hidden changed; custom: the batch added custom elements (shadow roots possible)
+   * Tracks what the page added and the open shadow roots of its custom elements.
+   *
+   * The observers (the page's, and one for the known shadow roots) only queue added nodes (note). Once per
+   * throttle tick, look() walks the queued subtrees still in the page, each element once in its life, and
+   * says whether a rescan is needed: an input or iframe, or a custom element with an open shadow root
+   * appeared, or an input attribute changed. Custom elements without a shadow root are no reason to rescan.
+   * A rescan looks into the known shadow roots (roots()) instead of walking the page.
+   *
+   * A new shadow root gets one native query for inputs; it is walked (for components inside) and observed
+   * (onRoot) at once, or, when a look found more than SETTLE_NOW, at the next look if its host is still there.
+   * Custom elements not defined yet may get a shadow root when the page defines them, without a mutation:
+   * one element per such tag is kept and checked on each look.
+   * Busy pages (more than BUSY_ROOTS added subtrees in one tick): the page's observer stops queueing; each tick
+   * asks the browser for inputs and iframes not seen before and for possible hosts (custom elements not
+   * defined yet, and the custom tags seen so far); the last tick of a busy spell walks every element once, so
+   * components of a tag first seen during the spell are found too, BUSY_TICKS ticks later at the latest.
+   *
+   * @param {{onRoot?:(root:object)=>void, document?:object}} [opts] onRoot: observe this new shadow root;
+   *   document: the page (defaults to the global document)
    */
-  function classifyMutations(mutations) {
-    const out = { field: false, custom: false };
-    let attr = false;
-    for (const m of mutations || []) {
-      if (!m) continue;
-      if (m.type === 'childList') {
-        const nodes = m.addedNodes || [];
-        for (let i = 0; i < nodes.length; i++) {
-          inspectNode(nodes[i], out);
-          if (out.field && out.custom) break;
-        }
-      } else if (m.type === 'attributes' && !attr && FIELD_ATTRIBUTES.has(m.attributeName)) {
-        // "hidden" may reveal a whole step with a code field inside, the others only matter on inputs
-        attr = m.attributeName === 'hidden' ? containsInput(m.target) : tagOf(m.target) === 'input';
+  function createShadowTracker(opts = {}) {
+    const onRoot = opts.onRoot || (() => {});
+    const doc = () => opts.document || document;
+    const hosts = new Set(); // custom elements with an open shadow root, in the order they were found
+    const definedTags = new Set(); // custom tags seen defined: their elements had their chance at a shadow root
+    const undefinedTags = new Map(); // custom tag -> one element of it that was not defined yet
+    const seenFields = new WeakSet(); // inputs and iframes already counted
+    const customTags = new Set(); // custom tag names seen (for the busy page's query)
+    let candidates = null; // ':not(:defined),x-a,x-b', rebuilt when a tag was added
+    let young = []; // hosts not walked and observed yet
+    let queued = [];
+    let attrChanged = false;
+    let fullPass = false; // busy page: the page's additions are not queued, walkAll() at each tick
+    let busyTicks = 0;
+
+    /** A custom element with an open shadow root becomes a host; one without may get one when defined */
+    function checkCustom(el, tag) {
+      if (!customTags.has(tag) && customTags.size < MAX_TAGS) {
+        customTags.add(tag);
+        candidates = null;
       }
+      const sr = el.shadowRoot;
+      if (!sr) {
+        if (!definedTags.has(tag) && !undefinedTags.has(tag)) {
+          if (el.matches(':defined')) definedTags.add(tag);
+          else undefinedTags.set(tag, el);
+        }
+        return false;
+      }
+      if (hosts.has(el)) return false;
+      hosts.add(el);
+      young.push(el);
+      newFields(sr); // counted as seen; a new host means a rescan anyway
+      return true;
     }
-    return { rescan: out.field || out.custom || attr, custom: out.custom };
-  }
 
-  /** Should this batch of mutations cause a rescan? Class or style changes alone never do. */
-  function shouldRescan(mutations) {
-    return classifyMutations(mutations).rescan;
-  }
-
-  /** Does the page contain custom elements (the only place where open shadow roots with inputs usually live)? */
-  function hasCustomElements(rootNode) {
-    if (!rootNode) return false;
-    if (typeof rootNode.getElementsByTagName === 'function') {
-      const all = rootNode.getElementsByTagName('*');
-      for (let i = 0; i < all.length; i++) if (isCustomElement(all[i])) return true;
-      return false;
+    /** Walk and observe the new hosts still in the page; true if their shadow trees brought something new */
+    function settle() {
+      let found = false;
+      const list = young;
+      young = [];
+      for (const h of list) {
+        const sr = h.isConnected && hosts.has(h) ? h.shadowRoot : null;
+        if (!sr) continue;
+        onRoot(sr);
+        if (inspectTree(sr, true)) found = true;
+      }
+      return found;
     }
-    for (const n of descendants(rootNode)) if (isCustomElement(n)) return true;
-    return false;
+
+    /** One element (`tag`: its localName, already lowercase for HTML and custom elements) */
+    function check(el, tag, onlyNew) {
+      if (FIELD_TAGS.has(tag)) {
+        if (onlyNew && seenFields.has(el)) return false;
+        seenFields.add(el);
+        return true;
+      }
+      return tag.includes('-') && !OWN_TAGS.has(tag) && checkCustom(el, tag);
+    }
+
+    /** `node` (element or shadow root) and everything below it; true when a rescan is needed */
+    function inspectTree(node, onlyNew = false) {
+      let found = false;
+      if (node.nodeType === ELEMENT_NODE) {
+        const tag = node.localName;
+        if (OWN_TAGS.has(tag)) return false;
+        found = check(node, tag, onlyNew);
+      }
+      // Tree order along the element links: no list per node, no selector matching (both cost more)
+      let n = node.firstElementChild;
+      while (n) {
+        if (check(n, n.localName, onlyNew)) found = true;
+        const child = n.firstElementChild;
+        if (child) {
+          n = child;
+          continue;
+        }
+        let next = n.nextElementSibling;
+        while (!next) {
+          n = n.parentNode; // not parentElement: the top elements of a shadow root have none
+          if (!n || n === node) return found;
+          next = n.nextElementSibling;
+        }
+        n = next;
+      }
+      return found;
+    }
+
+    /** Inputs and iframes in `rootNode` (the page or a shadow root) not seen before; all are seen now */
+    function newFields(rootNode) {
+      let found = false;
+      if (!rootNode.querySelector('input, iframe')) return false; // most shadow roots: no list at all
+      const list = rootNode.querySelectorAll('input, iframe');
+      for (let i = 0; i < list.length; i++) {
+        if (seenFields.has(list[i])) continue;
+        seenFields.add(list[i]);
+        found = true;
+      }
+      return found;
+    }
+
+    /** Tags that were not defined yet: did the page define them since? Then check their elements again */
+    function checkUpgrades() {
+      let found = false;
+      const first = (tag) => doc().querySelector(tag) || roots().reduce((hit, sr) => hit || sr.querySelector(tag), null);
+      for (const [tag, sample] of undefinedTags) {
+        const el = sample.isConnected ? sample : first(tag);
+        if (!el) {
+          undefinedTags.delete(tag); // none left; a new one is noted again when it is added
+          continue;
+        }
+        undefinedTags.set(tag, el);
+        if (!el.matches(':defined')) continue;
+        undefinedTags.delete(tag);
+        definedTags.add(tag);
+        for (const r of [doc(), ...roots()]) for (const e of r.querySelectorAll(tag)) if (checkCustom(e, tag)) found = true;
+      }
+      return found;
+    }
+
+    /**
+     * Busy page (light DOM; changes inside known shadow roots are still queued): the browser finds the possible
+     * hosts, so JavaScript does not touch every element; `everything` (or too many tag names): walk them all.
+     */
+    function walkAll(everything) {
+      const d = doc();
+      let found = newFields(d);
+      if (!candidates && customTags.size < MAX_TAGS) candidates = [':not(:defined)', ...[...customTags].map(escape)].join(',');
+      const hostFound = (n) => n.shadowRoot && !hosts.has(n) && isCustomElement(n) && checkCustom(n, tagOf(n));
+      if (candidates && !everything) {
+        const list = d.querySelectorAll(candidates);
+        for (let i = 0; i < list.length; i++) if (hostFound(list[i])) found = true;
+        return found;
+      }
+      const walker = d.createTreeWalker(d.documentElement, 1); // NodeFilter.SHOW_ELEMENT
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) if (hostFound(n)) found = true; // one shadowRoot call each
+      return found;
+    }
+
+    /** Known open shadow roots of hosts still in the page (hosts that left are forgotten) */
+    function roots() {
+      const out = [];
+      for (const h of hosts) {
+        const sr = h.isConnected ? h.shadowRoot : null;
+        if (sr) out.push(sr);
+        else hosts.delete(h);
+      }
+      return out;
+    }
+
+    /**
+     * Observer callback part: queue added elements, note input attribute changes; no walking.
+     * @param {boolean} [inShadow] records from inside known shadow roots (always queued)
+     * @returns {boolean} a look() is due
+     */
+    function note(mutations, inShadow = false) {
+      let added = false;
+      for (const m of mutations || []) {
+        if (!m) continue;
+        if (m.type === 'childList') {
+          if (fullPass && !inShadow) {
+            added = true; // the walk at the tick covers it
+            continue;
+          }
+          const nodes = m.addedNodes || [];
+          for (let i = 0; i < nodes.length; i++) if (nodes[i] && nodes[i].nodeType === ELEMENT_NODE) queued.push(nodes[i]);
+          if (queued.length > BUSY_ROOTS) fullPass = added = true; // what is queued is still looked at
+        } else if (m.type === 'attributes' && !attrChanged && fieldAttributeChange(m)) attrChanged = true;
+      }
+      return added || queued.length > 0 || attrChanged;
+    }
+
+    /** @returns {boolean} a rescan is needed */
+    function look() {
+      let need = attrChanged;
+      attrChanged = false;
+      if (young.length && settle()) need = true;
+      // Tags noted in earlier looks first: the ones found below were not defined a moment ago
+      if (undefinedTags.size && checkUpgrades()) need = true;
+      if (fullPass) {
+        if (walkAll(busyTicks === 1)) need = true;
+        busyTicks = busyTicks > 0 ? busyTicks - 1 : BUSY_TICKS;
+        fullPass = busyTicks > 0;
+      }
+      const nodes = queued;
+      queued = [];
+      for (const node of nodes) if (node.isConnected && inspectTree(node)) need = true;
+      // A few new components (and the ones inside them): settled now, so nested ones are found in this look
+      for (let i = 0; i < 4 && young.length && young.length <= SETTLE_NOW; i++) if (settle()) need = true;
+      return need;
+    }
+
+    return {
+      note,
+      look,
+      roots,
+      /** New shadow roots wait for the next look: content.js schedules one even on a quiet page */
+      settling: () => young.length > 0,
+      /** The page at start: its shadow roots (at any depth) are walked and observed at once */
+      inspect(node) {
+        const found = inspectTree(node);
+        while (young.length) settle();
+        return found;
+      },
+      stats: () => ({ busy: fullPass, hosts: hosts.size, undefinedTags: undefinedTags.size, queued: queued.length }),
+    };
   }
 
   /**
@@ -152,7 +293,7 @@
     return request;
   }
 
-  const api = { shouldRescan, classifyMutations, hasCustomElements, isCustomElement, createThrottle, FIELD_ATTRIBUTES };
+  const api = { createShadowTracker, isCustomElement, createThrottle, FIELD_ATTRIBUTES };
   root.CAScan = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

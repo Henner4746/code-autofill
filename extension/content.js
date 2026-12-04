@@ -124,17 +124,18 @@
     return null;
   }
 
-  // Open shadow roots are only walked once the page has custom elements (checked once, then kept up to date
-  // from the mutations), so plain pages skip the walk over every element.
-  let customElements = false;
+  // Open shadow roots of custom elements, found once when they are added (lib/scan.js) instead of walking
+  // every element of the page on each scan. Each one is observed like the page (by its own observer, so the
+  // tracker can tell its changes from the page's), so changes inside it count.
+  const OBSERVE = { childList: true, subtree: true, attributes: true, attributeFilter: [...Scan.FIELD_ATTRIBUTES] };
+  let shadowObserver = null;
+  const shadows = Scan.createShadowTracker({ onRoot: (root) => shadowObserver && shadowObserver.observe(root, OBSERVE) });
 
-  function* allInputs(root) {
-    yield* root.querySelectorAll('input');
-    if (!customElements) return;
+  function* allInputs() {
+    yield* document.querySelectorAll('input');
     // offene Shadow-DOMs mit durchsuchen
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
-    let n;
-    while ((n = walker.nextNode())) if (n.shadowRoot) yield* allInputs(n.shadowRoot);
+    // (most component shadow roots hold no input: one query without a list for those)
+    for (const root of shadows.roots()) if (root.querySelector('input')) yield* root.querySelectorAll('input');
   }
 
   /**
@@ -161,7 +162,7 @@
     let best = null;
     let bestScore = 0;
     const seenGroups = new Set();
-    for (const el of allInputs(document)) {
+    for (const el of allInputs()) {
       const group = findSplitGroup(el);
       if (group) {
         if (seenGroups.has(group[0])) continue;
@@ -598,10 +599,18 @@
     else refreshBar();
   }
 
+  /** This frame no longer shows the code field it reported: the tab stops waiting for a code (background.js) */
+  function reportGone() {
+    if (!reported) return;
+    reported = false;
+    chrome.runtime.sendMessage({ type: 'otp-field-gone' }).catch(() => {});
+  }
+
   function scan(preferred) {
     const t = findOtpTarget(preferred);
     if (!t) {
       currentTarget = null;
+      reportGone();
       return;
     }
     const changed = !currentTarget || anchorOf(currentTarget) !== anchorOf(t);
@@ -612,17 +621,31 @@
     }
   }
 
-  // At most one rescan per second, and only when the page added inputs, iframes or custom elements
-  // (or changed an input's type/autocomplete/hidden). Class or style changes alone never rescan.
-  const scheduleScan = Scan.createThrottle(scan, { intervalMs: 1000, delayMs: 100 });
+  const targetGone = () => !!currentTarget && !anchorOf(currentTarget).isConnected;
+
+  // At most one rescan per second, and only when the page added inputs, iframes or custom elements with an
+  // open shadow root (or changed an input's type/autocomplete/hidden, or removed the code field).
+  // Class or style changes alone never rescan; added subtrees are walked once, at the tick, not per batch.
+  const scheduleLook = Scan.createThrottle(() => {
+    if (shadows.look() || targetGone()) scan();
+    if (shadows.settling()) scheduleLook(); // new components: look inside them once more a second later
+  }, { intervalMs: 1000, delayMs: 100 });
 
   new MutationObserver((mutations) => {
-    // Rescan already scheduled and shadow roots walked anyway: nothing in this batch can change that
-    if (customElements && scheduleScan.pending()) return;
-    const r = Scan.classifyMutations(mutations);
-    if (r.custom) customElements = true;
-    if (r.rescan) scheduleScan();
-  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: [...Scan.FIELD_ATTRIBUTES] });
+    if (shadows.note(mutations) || targetGone()) scheduleLook();
+  }).observe(document.documentElement, OBSERVE);
+  shadowObserver = new MutationObserver((mutations) => {
+    if (shadows.note(mutations, true) || targetGone()) scheduleLook();
+  });
+
+  // Leaving the page (or into the back/forward cache): the tab no longer waits for a code from this frame.
+  // Back from the cache: report the field again.
+  addEventListener('pagehide', reportGone);
+  addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    reported = false;
+    scan();
+  });
 
   document.addEventListener('focusin', (e) => {
     const el = e.composedPath ? e.composedPath()[0] : e.target;
@@ -705,6 +728,6 @@
     }
   });
 
-  customElements = Scan.hasCustomElements(document.documentElement);
+  shadows.inspect(document.documentElement); // open shadow roots already in the page (observed from now on)
   scan();
 })();

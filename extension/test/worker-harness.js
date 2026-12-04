@@ -43,15 +43,22 @@ function area(initial = {}) {
 
 const event = () => {
   const listeners = [];
-  return { listeners, addListener: (fn) => listeners.push(fn), hasListeners: () => listeners.length > 0 };
+  return {
+    listeners,
+    addListener: (fn) => listeners.includes(fn) || listeners.push(fn),
+    removeListener: (fn) => listeners.includes(fn) && listeners.splice(listeners.indexOf(fn), 1),
+    hasListeners: () => listeners.length > 0,
+  };
 };
 
 /**
  * Start background.js like Chrome would start the service worker.
  * `session` is shared between starts to simulate a worker restart (storage.session outlives the worker), and
  * so can `alarms` (name -> alarm info, as chrome.alarms keeps them).
+ * `documents`: documentIds that still exist; a message sent to any other documentId fails like in Chrome
+ * ("Receiving end does not exist"). Without it, every document exists.
  */
-function startWorker({ session = area(), local = area(), sync = area(), alarms = new Map(), clock, tabs = {}, fetch: fetchStub }) {
+function startWorker({ session = area(), local = area(), sync = area(), alarms = new Map(), clock, tabs = {}, documents, fetch: fetchStub }) {
   const notifications = { created: [], cleared: [] };
   const sockets = [];
   const tabMessages = []; // { tabId, msg, frameId } sent to content scripts
@@ -103,9 +110,13 @@ function startWorker({ session = area(), local = area(), sync = area(), alarms =
         return { id, url: tabs[id] };
       },
       sendMessage: async (tabId, msg, opts) => {
-        tabMessages.push({ tabId, msg: JSON.parse(JSON.stringify(msg)), frameId: opts && opts.frameId });
+        tabMessages.push({ tabId, msg: JSON.parse(JSON.stringify(msg)), frameId: opts && opts.frameId, documentId: opts && opts.documentId });
+        if (opts && opts.documentId && documents && !documents.has(opts.documentId)) {
+          throw new Error('Could not establish connection. Receiving end does not exist.');
+        }
       },
       onRemoved: event(),
+      onUpdated: event(),
     },
     action: { setBadgeText() {}, setBadgeBackgroundColor() {} },
     identity: { getRedirectURL: () => 'https://example.chromiumapp.org/' },

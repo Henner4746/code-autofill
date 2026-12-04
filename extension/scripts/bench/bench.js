@@ -8,6 +8,7 @@
 //   node scripts/bench/bench.js --runs 3 --json out.json
 //   node scripts/bench/bench.js --only simple,frames20
 //   node scripts/bench/bench.js --compare before.json after.json   before/after table
+//   --files / --fns: also print self time per extension file / the busiest extension functions
 //
 // Chromium: set CHROME to chrome.exe / chromium; otherwise the newest Playwright Chromium under
 // %LOCALAPPDATA%\ms-playwright (or ~/.cache/ms-playwright) is used. Branded Google Chrome 137+ ignores
@@ -22,6 +23,8 @@
 //   frames     frames the content scripts were injected into (isolated worlds of the extension)
 // Service worker: messages and storage.local reads per scenario, SW CPU while a code field is found and a
 // code arrives, periodic alarms. Popup: open-to-render time with 5 codes. Package: bytes of the store ZIP.
+// Navigation (nav): keepalive alarm and registered tabs after a tab with a code field moved on (pushState,
+// then another document), and whether focusing ordinary fields there restarts the mailbox polling.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -51,12 +54,18 @@ const EXT = path.resolve(opt('--ext', REPO_EXT));
 const FILLER = (n) =>
   Array.from({ length: n }, (_, i) => `<div class="r"><span>Row ${i}</span> <b>item</b> <i>${i % 7}</i></div>`).join('');
 
+// A defined custom element with an open shadow root (as Lit, Stencil or Shoelace components have)
+const DEFINE_CARD = `customElements.define('x-card', class extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<span>card</span><b>live</b>'; }
+  });`;
+
 const HEAVY_SCRIPT = (mode) => `
 <script>
   // ~5,000 nodes, then 200 nodes removed and 200 added every 100 ms for 10 s
+  ${mode === 'shadow' ? DEFINE_CARD : ''}
   const box = document.getElementById('box');
   const make = (i) => {
-    const row = document.createElement(${mode === 'custom' ? "'x-row'" : "'div'"});
+    const row = document.createElement(${mode === 'custom' ? "'x-row'" : mode === 'shadow' ? "'x-card'" : "'div'"});
     row.className = 'r';
     row.innerHTML = '<span>Row ' + i + '</span> <b>live</b>' + ${mode === 'inputs' ? "' <input class=\"cell\" value=\"' + i + '\">'" : "''"};
     return row;
@@ -74,6 +83,28 @@ const HEAVY_SCRIPT = (mode) => `
   setTimeout(() => clearInterval(t), 10000);
 </script>`;
 
+// A long feed of custom elements that keeps growing: 1,650 rows, then 10 rows appended every 100 ms for 10 s,
+// every tenth of them a component with an open shadow root (nothing is removed)
+const FEED_SCRIPT = `
+<script>
+  ${DEFINE_CARD}
+  const box = document.getElementById('box');
+  const make = (i) => {
+    const row = document.createElement(i % 10 ? 'x-row' : 'x-card');
+    row.className = 'r';
+    row.innerHTML = '<span>Row ' + i + '</span> <b>item</b>';
+    return row;
+  };
+  for (let i = 0; i < 1650; i++) box.appendChild(make(i));
+  let n = 1650;
+  const t = setInterval(() => {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < 10; i++) frag.appendChild(make(n++));
+    box.appendChild(frag);
+  }, 100);
+  setTimeout(() => clearInterval(t), 10000);
+</script>`;
+
 const PAGES = {
   '/simple': () => `<!doctype html><title>Article</title><body><h1>News</h1>${FILLER(60)}
     <form><input type="email" name="email" placeholder="E-mail"> <input type="password" name="password"> <button>Sign in</button></form>
@@ -81,6 +112,8 @@ const PAGES = {
   '/heavy-plain': () => `<!doctype html><title>Feed</title><body><div id="box"></div>${HEAVY_SCRIPT('plain')}</body>`,
   '/heavy-custom': () => `<!doctype html><title>Feed</title><body><div id="box"></div>${HEAVY_SCRIPT('custom')}</body>`,
   '/heavy-inputs': () => `<!doctype html><title>Grid</title><body><div id="box"></div>${HEAVY_SCRIPT('inputs')}</body>`,
+  '/heavy-shadow': () => `<!doctype html><title>Cards</title><body><div id="box"></div>${HEAVY_SCRIPT('shadow')}</body>`,
+  '/feed-custom': () => `<!doctype html><title>Feed</title><body><div id="box"></div>${FEED_SCRIPT}</body>`,
   '/frames20': () => `<!doctype html><title>Frames</title><body><h1>Embeds</h1>${Array.from(
     { length: 20 },
     (_, i) => `<iframe src="/frame?i=${i}" width="300" height="120"></iframe>`
@@ -296,6 +329,20 @@ function selfTimeByUrl(profile) {
   return out;
 }
 
+/** Self time per extension function (file:line name), for --fns */
+function selfTimeByFunction(profile) {
+  const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+  const out = {};
+  const { samples = [], timeDeltas = [] } = profile;
+  for (let i = 0; i < samples.length; i++) {
+    const cf = byId.get(samples[i]).callFrame;
+    if (!cf.url.startsWith('chrome-extension://')) continue;
+    const key = `${new URL(cf.url).pathname.slice(1)}:${cf.lineNumber + 1} ${cf.functionName || '(anonymous)'}`;
+    out[key] = (out[key] || 0) + (timeDeltas[i + 1] || 0) / 1000;
+  }
+  return out;
+}
+
 function extTime(byUrl) {
   const files = {};
   let total = 0;
@@ -344,6 +391,11 @@ async function runPage(browser, url, { waitMs, after }) {
   off();
   await cdp.send('Target.closeTarget', { targetId });
   const ext = extTime(selfTimeByUrl(profile));
+  if (argv.includes('--fns')) {
+    // --fns: the extension's functions with the most self time in this run
+    const fns = Object.entries(selfTimeByFunction(profile)).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    console.log('              ' + fns.map(([k, ms]) => `${k} ${ms.toFixed(2)}`).join(', '));
+  }
   return {
     extCpuMs: ext.total,
     extFiles: ext.files,
@@ -385,6 +437,8 @@ const PAGE_SCENARIOS = {
   'heavy-plain': { path: '/heavy-plain', waitMs: 10500 },
   'heavy-custom': { path: '/heavy-custom', waitMs: 10500 },
   'heavy-inputs': { path: '/heavy-inputs', waitMs: 10500 },
+  'heavy-shadow': { path: '/heavy-shadow', waitMs: 10500 },
+  'feed-custom': { path: '/feed-custom', waitMs: 10500 },
   frames20: { path: '/frames20', waitMs: 2000 },
   focus: {
     path: '/focus',
@@ -499,6 +553,66 @@ async function alarmsScenario() {
   }
 }
 
+/**
+ * A tab shows a code field, then moves on (same document first: history.pushState, then to another document,
+ * an ordinary form) and stays open. Fresh profile, nothing configured: only the waiting tab needs the keepalive
+ * alarm. Afterwards the user tabs through the form's fields: does that start the mailbox polling again?
+ */
+async function navScenario(port) {
+  const browser = await launch(true);
+  const { cdp } = browser;
+  try {
+    await sleep(1000);
+    const state = async () => {
+      const r = await swEval(
+        browser,
+        `(async () => ({ keepalive: !!(await chrome.alarms.get('keepalive')), tabs: otpTabs.size, onUpdated: chrome.tabs.onUpdated.hasListeners() }))()`
+      );
+      return { keepalive: r.keepalive ? 1 : 0, tabs: r.tabs, onUpdated: r.onUpdated ? 1 : 0 };
+    };
+    const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+    await cdp.send('Page.enable', {}, sessionId);
+    const go = async (url) => {
+      const loaded = cdp.waitFor((m) => m.sessionId === sessionId && m.method === 'Page.loadEventFired');
+      await cdp.send('Page.navigate', { url }, sessionId);
+      await loaded;
+    };
+    await go(`http://127.0.0.1:${port}/otp`);
+    await sleep(1500);
+    const onField = await state();
+    await evalIn(cdp, sessionId, `history.pushState({}, '', '/otp/step2')`);
+    await sleep(1000);
+    const afterPushState = await state();
+    await go(`http://127.0.0.1:${port}/focus`);
+    await sleep(2000);
+    const afterNav = await state();
+    // The first burst is over; does a focus in an ordinary field start a new one?
+    const gen0 = await swEval(browser, '(() => { burst.until = 0; clearTimeout(burst.timer); return burst.gen; })()');
+    await evalIn(cdp, sessionId, `(async () => { for (const i of document.querySelectorAll('input')) { i.focus(); await new Promise(r => setTimeout(r, 40)); } })()`);
+    await sleep(500);
+    const restarts = (await swEval(browser, 'burst.gen')) - gen0;
+    await cdp.send('Target.closeTarget', { targetId });
+    await sleep(500);
+    const afterClose = await state();
+    const res = {
+      onField,
+      afterPushState,
+      afterNav,
+      afterClose,
+      pollingRestarts: restarts,
+      wakeupsPerHourAfterNav: afterNav.keepalive ? 120 : 0,
+    };
+    console.log(
+      `nav           code field: keepalive ${onField.keepalive}, tabs ${onField.tabs} | pushState: keepalive ${afterPushState.keepalive}, tabs ${afterPushState.tabs} | ` +
+        `other page: keepalive ${afterNav.keepalive}, tabs ${afterNav.tabs}, onUpdated listener ${afterNav.onUpdated}, polling restarts on focus ${restarts} | closed: keepalive ${afterClose.keepalive}`
+    );
+    return res;
+  } finally {
+    await close(browser);
+  }
+}
+
 /** Popup open-to-render: navigation start until the code list is filled (5 codes) */
 async function popupScenario(browser) {
   const now = Date.now();
@@ -586,6 +700,14 @@ function compare(a, b) {
   }
   if (A.alarms || B.alarms) add('idle SW wake-ups per hour', A.alarms && A.alarms.wakeupsPerHour, B.alarms && B.alarms.wakeupsPerHour, 1);
   if (A.popup || B.popup) add('popup open-to-render (ms)', A.popup && A.popup.renderMs, B.popup && B.popup.renderMs, 1);
+  if (A.nav || B.nav) {
+    const n = (r, f) => (r && r.nav ? f(r.nav) : null);
+    add('nav: tab registered after pushState', n(A, (x) => x.afterPushState.tabs), n(B, (x) => x.afterPushState.tabs), 0);
+    add('nav: keepalive alarm after navigating away (1 = on)', n(A, (x) => x.afterNav.keepalive), n(B, (x) => x.afterNav.keepalive), 0);
+    add('nav: tabs registered after navigating away', n(A, (x) => x.afterNav.tabs), n(B, (x) => x.afterNav.tabs), 0);
+    add('nav: SW wake-ups per hour while that tab stays open', n(A, (x) => x.wakeupsPerHourAfterNav), n(B, (x) => x.wakeupsPerHourAfterNav), 0);
+    add('nav: mail polling restarts from focusing ordinary fields', n(A, (x) => x.pollingRestarts), n(B, (x) => x.pollingRestarts), 0);
+  }
   if (A.package || B.package) {
     add('content scripts per frame (KB)', A.package && A.package.contentScriptKB, B.package && B.package.contentScriptKB, 1);
     add('store ZIP (KB, approx.)', A.package && A.package.zipKB, B.package && B.package.zipKB, 1);
@@ -609,6 +731,7 @@ async function main() {
     if (want('burst')) out.burst = await burstScenario(port, ext);
     if (want('popup')) out.popup = await popupScenario(ext);
     if (want('alarms')) out.alarms = await alarmsScenario();
+    if (want('nav')) out.nav = await navScenario(port);
   } finally {
     await close(ext);
     await close(ctl);

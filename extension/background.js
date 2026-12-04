@@ -20,7 +20,7 @@ let ws = null;
 let codes = []; // neueste zuerst
 let connected = false;
 let retry = 0;
-const otpTabs = new Map(); // tabId -> Set(frameId) mit erkanntem Code-Feld
+const otpTabs = new Map(); // tabId -> Map(frameId -> documentId) mit erkanntem Code-Feld
 // tabId -> { site, at } of the last automatic submit in that tab (memory only), so the popup can still
 // offer "Don't auto-submit on this site" after the page has moved on
 const autoSubmitted = new Map();
@@ -448,18 +448,18 @@ async function broadcastCodes(newCode) {
     // Entscheidend ist die Adresse der Hauptseite im Tab – nicht die eines eingebetteten Frames
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab) {
-      otpTabs.delete(tabId);
+      forgetTab(tabId);
       continue;
     }
     const topHost = hostOf(tab.url);
-    for (const frameId of frames) {
+    for (const frameId of frames.keys()) {
       chrome.tabs
         .sendMessage(
           tabId,
           { type: 'codes', codes, topHost, newCodeId: newCode ? newCode.id : null, autoSubmit: s.autoSubmit, noAutoSubmitSites: s.noAutoSubmitSites },
           { frameId },
         )
-        .catch(() => frames.delete(frameId));
+        .catch(() => dropFrame(tabId, frameId));
     }
   }
 }
@@ -468,8 +468,76 @@ function nudge(hostname) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'nudge', hostname }));
 }
 
+// ------------------------------------------------------------------ tabs waiting for a code
+
+// A tab waits for a code while one of its documents shows a code field. It stops waiting when the tab is
+// closed, when the content script reports that the field is gone (or the page is left), and when the tab's
+// documents went away: on a top-level update of a waiting tab, each registered document is asked whether it
+// is still there (a ping to its documentId fails once the frame moved on to another document). A same-document
+// navigation (history.pushState, #hash) also reports status "loading" with a new URL, so the status alone
+// cannot tell them apart. Without this, a tab that once showed a code field kept the keepalive alarm running
+// and let a later focus on any field restart the mailbox polling, until it was closed.
+//
+// tabs.onUpdated fires for every tab of the browser and would wake the sleeping worker on every page load, so
+// its listener is only registered while some tab waits (the keepalive alarm keeps the worker running then).
+// A listener still registered when the worker stopped would keep waking it: it is removed at the next start
+// by adding and removing it once (the browser keeps one wake-up registration per event and worker).
+chrome.tabs.onUpdated.addListener(onTabUpdated);
+chrome.tabs.onUpdated.removeListener(onTabUpdated);
+let watchingTabs = false;
+
+function watchTabs() {
+  const want = otpTabs.size > 0;
+  if (want === watchingTabs) return;
+  watchingTabs = want;
+  if (want) chrome.tabs.onUpdated.addListener(onTabUpdated);
+  else chrome.tabs.onUpdated.removeListener(onTabUpdated);
+}
+
+function registerFrame(tabId, frameId, documentId) {
+  if (!otpTabs.has(tabId)) otpTabs.set(tabId, new Map());
+  otpTabs.get(tabId).set(frameId, documentId || null);
+  watchTabs();
+  if (keepaliveOn !== true) updateKeepalive();
+}
+
+function forgetTab(tabId) {
+  if (!otpTabs.delete(tabId)) return;
+  watchTabs();
+  updateKeepalive();
+}
+
+/** Drop one frame of a waiting tab; with `documentId`, only if that frame still holds this document */
+function dropFrame(tabId, frameId, documentId) {
+  const frames = otpTabs.get(tabId);
+  if (!frames || !frames.has(frameId)) return;
+  if (documentId && frames.get(frameId) && frames.get(frameId) !== documentId) return; // a newer document reported since
+  frames.delete(frameId);
+  if (!frames.size) forgetTab(tabId);
+}
+
+/** Ask each registered document of the tab whether it is still there; drop the ones that are gone */
+async function dropGoneDocuments(tabId) {
+  const frames = otpTabs.get(tabId);
+  if (!frames) return;
+  await Promise.all(
+    [...frames].map(async ([frameId, documentId]) => {
+      if (!documentId) return; // registered without a documentId: left to tabs.onRemoved and the content script
+      const alive = await chrome.tabs.sendMessage(tabId, { type: 'alive' }, { documentId }).then(() => true, () => false);
+      if (!alive) dropFrame(tabId, frameId, documentId);
+    }),
+  );
+}
+
+function onTabUpdated(tabId, change) {
+  if (!otpTabs.has(tabId)) return;
+  if (change.discarded) forgetTab(tabId);
+  else if (change.status || change.url) dropGoneDocuments(tabId).catch((e) => console.warn('[tabs]', e && e.message));
+}
+
 chrome.tabs.onRemoved.addListener((tabId) => {
   otpTabs.delete(tabId);
+  watchTabs();
   autoSubmitted.delete(tabId);
   updateKeepalive();
 });
@@ -487,17 +555,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const tabId = sender.tab && sender.tab.id;
     if (msg.type === 'otp-field') {
       // Inhalt meldet: Hier gibt es ein Code-Feld -> Postfächer jetzt abfragen
-      if (tabId != null) {
-        if (!otpTabs.has(tabId)) otpTabs.set(tabId, new Set());
-        otpTabs.get(tabId).add(sender.frameId || 0);
-        if (keepaliveOn !== true) updateKeepalive();
-      }
+      if (tabId != null) registerFrame(tabId, sender.frameId || 0, sender.documentId);
       connect();
       nudge(msg.hostname);
       startMailBurst();
       prune();
       const s = await settings();
       sendResponse({ codes, autoSubmit: s.autoSubmit, noAutoSubmitSites: s.noAutoSubmitSites, connected, topHost: hostOf(sender.tab && sender.tab.url) });
+    } else if (msg.type === 'otp-field-gone') {
+      // The frame's code field disappeared, or the page was left: this frame no longer waits for a code
+      if (tabId != null) dropFrame(tabId, sender.frameId || 0, sender.documentId);
+      sendResponse({ ok: true });
     } else if (msg.type === 'get-codes') {
       if (tabId != null && otpTabs.has(tabId)) startMailBurst();
       prune();

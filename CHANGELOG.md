@@ -200,6 +200,24 @@ in the source and was never released, so its changes are listed here.
   statement; `PRIVACY.md` stays at its address.
 - CI: all third-party actions are pinned to full commit SHAs, workflows use
   least-privilege permissions and do not persist checkout credentials.
+- **Performance and battery.** Measured before and after on an emulator and
+  the benchmarks in `companion/bench`:
+  - Android: background wake-ups while paired fell from about 50 to about
+    10 per minute with the screen on; the main screen with no code shown
+    wakes its main thread 9 instead of 178 times a minute; SMS are handled
+    off the main thread; the PC link returns 0.7 s after the network does
+    (was up to 14 s); the release APK is about 13 % smaller.
+  - Companion: start-up 87 to 70 ms; long-poll answers on the next event
+    loop turn (61.5 to 0.6 ms); a Gmail mail with a 5 MB attachment is read in
+    71 instead of 1216 ms by fetching only its text parts; an Outlook poll
+    with nothing new moves 5.7 instead of 124 KB.
+  - Extension: on a page with many fast-changing fields the content script
+    used 60 instead of 1616 ms of CPU; pages built from web components
+    rescan only open shadow roots (up to 93 % less blocking time); the
+    service worker wakes about once a day instead of 120 times an hour while
+    idle, and no longer keeps waking for a tab that navigated away from its
+    code field; icons are 20 % smaller.
+- Code comments in all three components are in English.
 
 ### Fixed
 
@@ -213,6 +231,14 @@ in the source and was never released, so its changes are listed here.
   codes.
 - Companion: request bodies over the limit are answered with `413 too_large`
   instead of `500`.
+- Companion: a request target that does not parse, or a WebSocket message
+  over 16 KB, no longer ends the process; a port already in use gives one
+  clear line instead of a stack trace; `npm run doctor` no longer hangs on an
+  IMAP server that closes without a greeting; a `services.local.json` that is
+  not a list is ignored with a warning instead of stopping the start.
+- Android app: a failed file rename no longer keeps an outdated sign-in
+  token on disk; a sign-in that cannot be stored is reported instead of
+  crashing the app.
 
 ### Security
 
