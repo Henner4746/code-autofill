@@ -1,0 +1,2 @@
+Codehop 2.0: Codeerkennung, Absenderprüfung und die Hintergrundabfragen von Mail und PC laufen jetzt in einem gemeinsamen Rust-Kern, demselben wie in der Chrome-Erweiterung und im PC-Begleitdienst. Verhalten und Einstellungen bleiben gleich.
+• Der PC-Begleitdienst ist jetzt ein einzelnes Windows-Programm ohne Node.js.

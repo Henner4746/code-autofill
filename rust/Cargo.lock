@@ -270,7 +270,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "codehop-android"
-version = "2.0.0-dev"
+version = "2.0.0"
 dependencies = [
  "codehop-core",
  "serde_json",
@@ -280,7 +280,7 @@ dependencies = [
 
 [[package]]
 name = "codehop-companion"
-version = "2.0.0-dev"
+version = "2.0.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -307,7 +307,7 @@ dependencies = [
 
 [[package]]
 name = "codehop-core"
-version = "2.0.0-dev"
+version = "2.0.0"
 dependencies = [
  "mail-parser",
  "serde",
@@ -317,7 +317,7 @@ dependencies = [
 
 [[package]]
 name = "codehop-wasm"
-version = "2.0.0-dev"
+version = "2.0.0"
 dependencies = [
  "codehop-core",
  "serde",

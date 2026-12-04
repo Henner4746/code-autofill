@@ -1,0 +1,2 @@
+Codehop 2.0: code detection, sender checks and the background checks of mail and the PC now run in one shared Rust core, the same one the Chrome extension and the PC companion use. Behaviour and settings are unchanged.
+• The PC companion is now a single Windows program without Node.js.

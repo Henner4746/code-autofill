@@ -42,5 +42,5 @@ AllowedAPKSigningKeys: 8340d8a06e699c7bae96b2b749b75f02560ce2c5d91a1ced2c80b2ddf
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$
-CurrentVersion: 1.2.0
-CurrentVersionCode: 3
+CurrentVersion: 2.0.0
+CurrentVersionCode: 4

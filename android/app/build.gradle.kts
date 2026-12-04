@@ -143,8 +143,8 @@ android {
         minSdk = 30 // Android 11: Inline-Vorschläge in der Tastaturleiste
         // Deliberately not 37: from targetSdk 37 on, Android 17 holds back ordinary code SMS for three hours.
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "2.0.0"
         // The ABIs the native library is built for (cargoNdkBuild reads them from here): 64-bit ARM phones, older
         // 32-bit ARM phones (Android Go), x86_64 (emulator, ChromeOS). Also drops JNA's libjnidispatch.so for others.
         ndk {
