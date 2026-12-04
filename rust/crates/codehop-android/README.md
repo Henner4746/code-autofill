@@ -14,6 +14,7 @@ that is not Android user interface or system service. Kotlin calls it through bi
 | Gmail REST and Microsoft Graph clients (`mailclients`) | The foreground service lifecycle, network and screen state (`SyncService`) |
 | PC companion client: `/api/codes`, `/api/wait`, `/api/sms`, used reports (`pc`) | AppAuth sign-in (`Accounts`), Keystore token store (`TokenStore`, `AuthPersist`) |
 | The mail loop and the PC long-poll loop (`engine`) | Settings (`Prefs`), translated texts |
+| The updater of the APK from GitHub: release lookup, signed manifest, download and hash check, job timing (`update`) | Whether the updater exists (`UpdateGate`), the JobScheduler jobs (`UpdateJobService`), the notification, the install through PackageInstaller (`UpdateActivity`) |
 
 The engine never starts threads of its own: `SyncService` runs `Engine.runMailLoop()` and `Engine.runPcLoop()` on
 two Kotlin threads, so every callback (`EngineHost`) arrives on a thread the JVM already knows. Kotlin answers with
@@ -76,3 +77,46 @@ contract version and a checksum of every function, so a stale file fails at once
 `tests/engine.rs` both loops against a local fake HTTP server (Gmail search and history, 401 refresh and re-sign-in,
 Graph inbox and junk, 429 pause, screen and burst schedule, offline, sign-out during a poll, PC long poll with
 `used` events, back-off, SMS forwarding and used reports). The decisions themselves are tested in `codehop-core`.
+
+`tests/update.rs` runs the updater against a local fake of the GitHub API (release, assets, a redirect to a
+download host) with manifests signed by a test key: a newer release is downloaded and verified, a verified file is
+used again, equal and older releases, a `versionCode` that is not higher, a missing `versionCode`, a wrong key, a
+manifest changed after signing, a hash and a size mismatch (nothing left behind), the rate limit (403 and 429), 404,
+a release without `update.json` or without an APK, a network error and a cancelled check. The app's own part is in
+`android/app/src/test/.../UpdateGateTest.kt` (the signing-certificate gate and which jobs are scheduled).
+
+## Updater
+
+Only the APK signed with the release key updates itself (`UpdateGate` in `Updates.kt`: the SHA-256 of the signing
+certificate equals `RELEASE_CERT_SHA256`, the app is not debuggable, and `BuildConfig.UPDATER` is true). The Gradle
+property `codehop.updater` (default `true`; the F-Droid recipe sets `false`) also decides whether
+`android/app/src/updater/AndroidManifest.xml` with `REQUEST_INSTALL_PACKAGES`, `UpdateActivity` and
+`UpdateJobService` is merged.
+
+Jobs (framework JobScheduler, persisted, not on low battery): a one-off check about an hour after an install or
+update (`update_schedule`: one hour plus up to 30 minutes from a per-install seed, unmetered network), a daily
+periodic one (unmetered, two-hour flex window) and one every three days on any network that only asks GitHub when no
+check succeeded for three days (`update_job_due`). **Check for updates** under **Advanced** runs the same check at
+once. A ready update is announced in the low-importance channel *Updates*; the tap opens `UpdateActivity`, which
+checks the file once more (`verify_update_file`), asks for "Install unknown apps" if needed and commits a
+PackageInstaller session. `MY_PACKAGE_REPLACED` deletes the download and schedules the one-off check again.
+
+### End-to-end test on the emulator
+
+Release builds only talk to `https://api.github.com`. For the test, `-Pcodehop.updateTestApi=<url>` adds the build
+type `updateTest`: a release build (minified, signed with the release key) whose `BuildConfig.UPDATE_API` is that
+URL. Without the property the build type does not exist. Run it on the emulator only (`adb -e`):
+
+1. `./gradlew assembleUpdateTest -Pcodehop.updateTestApi=http://10.0.2.2:8765` (installed version, for example
+   2.0.0 / versionCode 4), and in a scratch worktree with `versionName`/`versionCode` raised (2.0.1 / 5)
+   `./gradlew assembleRelease -PbuildRoot=<another folder>`; name that APK `codehop-2.0.1.apk`.
+2. `cargo run -p codehop-release -- manifest --version 2.0.1 --released <RFC 3339> --apk codehop-2.0.1.apk
+   --version-code 5 > update.json`, then sign it with the real key passed only through the environment
+   (`sign --key-env CODEHOP_UPDATE_SIGNING_KEY update.json > update.json.sig`; in Git Bash set
+   `MSYS_NO_PATHCONV=1` and `MSYS2_ENV_CONV_EXCL='*'` first) and check it with `verify --trusted`.
+3. Serve `releases/latest` and `releases/assets/<id>` for the three files from `127.0.0.1:8765` (the emulator
+   reaches the host as `10.0.2.2`), install the `updateTest` APK, open the app, and start the daily job with
+   `adb -e shell cmd jobscheduler run -f click.henrik.codeautofill 7002` (or tap **Check for updates**).
+4. The notification **Codehop 2.0.1 is ready** appears; tapping it asks for "Install unknown apps", then Android
+   asks **Update this app?**. Afterwards `dumpsys package click.henrik.codeautofill` shows 2.0.1 / 5 with the
+   first install time unchanged, and the app keeps its settings.

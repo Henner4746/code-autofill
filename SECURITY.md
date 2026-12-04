@@ -65,6 +65,11 @@ report. Redacted samples are enough.
   `update.json` must carry an Ed25519 signature by a key built into the
   program, and the downloaded file must match the signed size and SHA-256.
   See [threat 8](#8-companion-updates).
+- The Android APK from GitHub **offers only signed updates**: the same signed
+  `update.json`, size and SHA-256 checks, and Android itself installs an
+  update only with the installed app's signing certificate and after the user
+  confirms. Only the APK signed with the release key has this updater. See
+  [threat 9](#9-android-app-updates).
 
 ## Threat model
 
@@ -244,6 +249,40 @@ install that has automatic updates on. Malware running as your Windows user
 can replace the program file directly, with or without this feature (see
 threat 4).
 
+### 9. Android app updates
+
+*Threat:* the same as for the companion (threat 8), aimed at the APK from
+GitHub, plus an F-Droid or self-built app being replaced by a different
+build.
+
+*Mitigations:*
+
+- The updater exists only in the APK signed with the release key. At run
+  time the app compares the SHA-256 of its signing certificate
+  (`PackageManager.GET_SIGNING_CERTIFICATES`) with the release certificate
+  and is not debuggable; the F-Droid recipe also builds without it
+  (`-Pcodehop.updater=false`, which leaves out `REQUEST_INSTALL_PACKAGES`).
+  F-Droid and debug builds therefore never look for or offer updates.
+- Release builds ask only `https://api.github.com` (the latest **published**
+  release; assets through the API, following GitHub's https redirects to its
+  download host), without a token and with nothing but the version in the
+  User-Agent. Only a build type that exists for the maintainer's emulator
+  test (`-Pcodehop.updateTestApi`) can name another address.
+- `update.json` must be signed with a key of `TRUSTED_KEYS` (Ed25519,
+  `verify_strict`), its version must be newer and its Android `versionCode`
+  higher than the installed one. The APK is streamed into the app's private
+  cache, cut off as soon as it exceeds the signed size, and kept only if size
+  and SHA-256 match; it is checked once more right before it is handed to the
+  package installer. Partial and stale downloads are deleted.
+- Installing takes the user's tap on the notification and Android's own
+  confirmation. Android installs the update only if it is signed with the
+  same certificate as the installed app and has a higher `versionCode`, so a
+  file that somehow passed the manifest check but came from someone else
+  cannot replace the app.
+
+*Residual risk:* whoever holds both the update signing key and the APK
+release key can ship an update, which the user still has to confirm.
+
 ## What is out of scope
 
 - Compromise of your Windows account, phone or mail account
@@ -271,3 +310,7 @@ threat 4).
       without changing anything, and shows whether updates arrive.
 - [ ] Keep automatic updates on unless you update by hand
       (`codehop-companion update`); fixes reach you only through them.
+- [ ] On Android, install the APK from GitHub (or F-Droid) and keep
+      **Check for updates automatically** on, or update by other means
+      (Obtainium, F-Droid); confirm an update only from the **Codehop X.Y.Z
+      is ready** notification or **Advanced > Updates**.

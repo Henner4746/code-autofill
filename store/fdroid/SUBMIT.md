@@ -1,7 +1,7 @@
 # Codehop bei F-Droid und IzzyOnDroid einreichen
 
 Stand: 2026-12-03, aktualisiert 2026-12-04 für Version 1.2.0 (versionCode 3) und den neuen Namen **Codehop** (früher Code Autofill),
-zuletzt für Version 2.0.0 (versionCode 4) mit der nativen Rust-Bibliothek (Abschnitt 0, Punkt 8).
+zuletzt für Version 2.0.0 (versionCode 4) mit der nativen Rust-Bibliothek (Abschnitt 0, Punkt 8) und dem Updater der GitHub-APK, den der F-Droid-Build abschaltet (Punkt 9).
 Paket-ID, Dateiname der YAML-Datei und Signaturschlüssel bleiben unverändert (`click.henrik.codeautofill`).
 Diese Anleitung beschreibt die Schritte, die der Maintainer selbst ausführt.
 Konten anlegen, Formulare abschicken und Merge Requests öffnen erledigt nur der Maintainer.
@@ -112,8 +112,11 @@ Dateien in diesem Ordner:
          - $HOME/.cargo/bin/cargo install cargo-ndk --version 4.1.2 --locked
        gradle:
          - yes
+       gradleprops:
+         - codehop.updater=false
        ndk: 28.2.13676358
    ```
+   (`gradleprops` siehe Punkt 9.)
    Reproduzierbar ist die Bibliothek nur mit diesen Versionen, demselben `Cargo.lock` und derselben Betriebssystemfamilie
    (Linux für das Release und für F-Droid). Eingebettete Quellpfade werden auf feste Präfixe gekürzt
    (Details: `rust/crates/codehop-android/README.md`).
@@ -124,6 +127,35 @@ Dateien in diesem Ordner:
    reproduzierbar aus `rust/crates/codehop-wasm`). Meldet der Scanner sie, im Build-Eintrag `scandelete: [extension/wasm]` ergänzen;
    die App braucht den Ordner nicht.
    Das Release-APK wird mit drei ABIs größer: etwa 4,5 MB statt etwa 0,9 MB (1.2.0).
+
+9. **Neu ab 2.0.0: Updater für die APK von GitHub – im F-Droid-Build abschalten.**
+   Die App sucht ab 2.0.0 selbst nach Updates auf GitHub (`api.github.com`), lädt eine neuere, signierte APK
+   und installiert sie nach einem Tippen über den PackageInstaller (Berechtigung `REQUEST_INSTALL_PACKAGES`).
+   F-Droid erlaubt keine Apps, die sich an F-Droid vorbei aktualisieren. Deshalb gibt es die Gradle-Eigenschaft
+   `codehop.updater` (Standard `true`). Mit `-Pcodehop.updater=false`, im Rezept als
+   ```yaml
+       gradleprops:
+         - codehop.updater=false
+   ```
+   enthält das APK weder die Berechtigung `REQUEST_INSTALL_PACKAGES` noch den Update-Job, die Installationsseite
+   oder den Abschnitt **Updates** unter **Erweitert** (`BuildConfig.UPDATER = false`, das Manifest
+   `android/app/src/updater/AndroidManifest.xml` wird nicht eingebunden). Zusätzlich schaltet die App den Updater zur
+   Laufzeit ab, wenn sie nicht mit dem Release-Zertifikat signiert ist (`8340d8a0…dc87d`, siehe Punkt 6) oder
+   debugfähig ist; ein von F-Droid selbst signiertes APK sucht also auch ohne die Eigenschaft nie nach Updates.
+   **Wichtig, Konflikt mit Reproducible Builds:** Mit `AllowedAPKSigningKeys` veröffentlicht F-Droid nur dann dein
+   signiertes APK, wenn sein eigener Build Byte für Byte dazu passt. Das GitHub-APK wird mit Updater gebaut, der
+   F-Droid-Build mit `codehop.updater=false` ohne. Die beiden APKs unterscheiden sich, die Prüfung schlägt fehl und
+   diese Version erscheint bei F-Droid nicht. Es gibt zwei saubere Wege:
+   - **F-Droid signiert selbst:** `AllowedAPKSigningKeys` (und `Binaries:`) aus der YAML-Datei entfernen und
+     `codehop.updater=false` setzen. Nachteil: F-Droid-Nutzer haben einen anderen Signaturschlüssel, ein Wechsel
+     zwischen F-Droid- und GitHub-APK geht nur mit Deinstallation, und die Google-Anmeldung braucht einen zweiten
+     Android-Client (Punkt 7).
+   - **Reproducible Builds behalten:** dann darf das Rezept `codehop.updater=false` **nicht** setzen, und
+     F-Droid-Nutzer bekommen dasselbe APK mit Updater. Das widerspricht der F-Droid-Regel oben und müsste im MR
+     offen angesprochen werden; eine Lösung wäre, dass die App den Updater abschaltet, wenn ein F-Droid-Client
+     sie installiert hat (`getInstallSourceInfo`). Das ist **nicht** umgesetzt.
+   Vor dem MR entscheiden. Unabhängig davon prüft `fdroid build` mit `codehop.updater=false`, dass der Build ohne
+   Updater gelingt (lokal geprüft: das zusammengeführte Manifest enthält dann keine Update-Bestandteile).
 
 ---
 

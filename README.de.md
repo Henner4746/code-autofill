@@ -158,8 +158,8 @@ Builds der Android-App, der Erweiterung und des Companions liegen dem [neuesten 
 ### Nur Handy: Anmeldung mit Google oder Microsoft
 
 1. Die App auf einem dieser Wege installieren:
-   - **GitHub Releases.** Die APK aus dem [neuesten Release](https://github.com/Henner4746/code-autofill/releases/latest) herunterladen und auf dem Handy öffnen.
-   - **Obtainium.** Die App in [Obtainium](https://github.com/ImranR98/Obtainium) mit der Repository-Adresse `https://github.com/Henner4746/code-autofill` hinzufügen, um Updates direkt aus GitHub Releases zu erhalten.
+   - **GitHub Releases.** Die APK aus dem [neuesten Release](https://github.com/Henner4746/code-autofill/releases/latest) herunterladen und auf dem Handy öffnen. Diese APK hält sich selbst aktuell: Etwa einmal am Tag, bevorzugt über WLAN, fragt sie bei GitHub nach einem neueren Release, lädt es im Hintergrund und prüft es gegen die signierte `update.json` des Releases. Dann meldet eine Benachrichtigung **Codehop X.Y.Z ist bereit**; ein Tippen installiert es nach Androids eigener Rückfrage (beim ersten Mal fragt Android, ob Codehop Apps installieren darf). Codes, Anmeldungen und Einstellungen bleiben erhalten. Unter **Erweitert** stehen die letzte Suche, **Nach Updates suchen** und der Schalter **Automatisch nach Updates suchen**.
+   - **Obtainium.** Die App in [Obtainium](https://github.com/ImranR98/Obtainium) mit der Repository-Adresse `https://github.com/Henner4746/code-autofill` hinzufügen, um Updates direkt aus GitHub Releases zu erhalten. Obtainium installiert dieselbe APK; den Schalter **Automatisch nach Updates suchen** in der App kannst du dann ausschalten.
    - **Aus dem Quellcode.** `android/` mit Android Studio oder `gradlew assembleDebug` bauen.
 2. Die Berechtigungen für SMS und Benachrichtigungen erteilen, wenn die App danach fragt.
 3. Unter **Konten** auf **Mit Google anmelden** oder **Mit Microsoft anmelden** tippen und im Browser bestätigen. Die App fragt nur nach Lesezugriff auf die Mails.

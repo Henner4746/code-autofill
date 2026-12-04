@@ -158,8 +158,8 @@ Builds of the Android app, the extension and the companion are attached to the [
 ### Phone only: sign in with Google or Microsoft
 
 1. Install the app in one of these ways:
-   - **GitHub Releases.** Download the APK from the [latest release](https://github.com/Henner4746/code-autofill/releases/latest) and open it on the phone.
-   - **Obtainium.** Add the app in [Obtainium](https://github.com/ImranR98/Obtainium) with the repository URL `https://github.com/Henner4746/code-autofill` to receive updates directly from GitHub Releases.
+   - **GitHub Releases.** Download the APK from the [latest release](https://github.com/Henner4746/code-autofill/releases/latest) and open it on the phone. This APK keeps itself up to date: about once a day, preferably over Wi-Fi, it asks GitHub for a newer release, downloads it in the background and checks it against the signed `update.json` of the release. A notification then says **Codehop X.Y.Z is ready**; one tap installs it after Android's own prompt (the first time, Android asks you to allow Codehop to install apps). Your codes, sign-ins and settings stay. **Advanced** shows the last check and has **Check for updates** and the switch **Check for updates automatically**.
+   - **Obtainium.** Add the app in [Obtainium](https://github.com/ImranR98/Obtainium) with the repository URL `https://github.com/Henner4746/code-autofill` to receive updates directly from GitHub Releases. Obtainium installs the same APK, so you may want to turn off **Check for updates automatically** in the app.
    - **From source.** Build `android/` with Android Studio or `gradlew assembleDebug`.
 2. Grant the SMS and notification permissions when the app asks.
 3. Under **Accounts**, tap **Sign in with Google** or **Sign in with Microsoft** and confirm in the browser. The app asks only for read access to your mail.

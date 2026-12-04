@@ -171,6 +171,16 @@ service, the Quick Settings tile, the SMS receiver, the foreground service
 lifecycle, AppAuth sign-in and the Keystore-encrypted token store; it hands
 access tokens to Rust and receives codes and status through callbacks.
 
+The `update` module is the updater of the APK from GitHub: `Updater::check`
+reads the latest published release from `api.github.com`, checks
+`update.json` with `codehop_core::update::verify_manifest`, `is_newer` and the
+Android `versionCode`, and streams the APK through `Sha256Check` into the
+app's cache; `update_schedule` and `update_job_due` time the JobScheduler
+jobs. Kotlin decides whether the updater exists at all (release certificate,
+not debuggable, Gradle property `codehop.updater`), runs the jobs, shows the
+notification and installs through a PackageInstaller session. Details and
+the emulator end-to-end test: the crate's README.
+
 ## Rules
 
 - No behaviour change without a fixture or test that shows it.

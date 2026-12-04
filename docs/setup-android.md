@@ -33,7 +33,18 @@ Mail is read directly from Google or Microsoft; SMS go only to your own PC, and 
 
 Download the APK from the project's [Releases](https://github.com/Henner4746/code-autofill/releases/latest) page, or build it from `android/` (the build also compiles the app's Rust library and needs Rust and `cargo-ndk`; see the [codehop-android README](https://github.com/Henner4746/code-autofill/blob/main/rust/crates/codehop-android/README.md)), and open it on the phone. Allow your browser or file manager to **install unknown apps** when Android asks.
 
-To receive updates automatically, add the repository URL `https://github.com/Henner4746/code-autofill` in [Obtainium](https://github.com/ImranR98/Obtainium).
+### Updates
+
+The APK from the Releases page updates itself:
+
+- About an hour after it was installed or updated, and then about once a day, Android lets it ask GitHub for the latest release: preferably over Wi-Fi (on mobile data only when there was no successful check for three days) and not while the battery is low.
+- A newer version is downloaded in the background and accepted only when the release's `update.json` is signed with the Codehop update key built into the app and the APK has exactly the size and SHA-256 listed there. Anything else is deleted.
+- Then the notification **Codehop X.Y.Z is ready** appears (channel *Updates*). Tap it: the first time, Android asks you to allow Codehop to **install unknown apps** (turn on **Allow from this source**, then go back); then Android shows its own **Update this app?** prompt. Android installs the update only if it is signed with the same key as the installed app, and your codes, sign-ins, pairing and settings stay. Google Play Protect may offer to scan the app first.
+- **Advanced > Updates** shows the installed version, when it last checked and what it found. **Check for updates** checks right away (and becomes **Install X.Y.Z** when an update is ready); **Check for updates automatically** turns the daily check off.
+
+The update check sends GitHub nothing but the app's version (see the [privacy policy](privacy.md)). Builds from F-Droid and debug builds you make yourself do not have it: F-Droid updates its own builds, and a build signed with another key could not install the release anyway.
+
+If you prefer [Obtainium](https://github.com/ImranR98/Obtainium), add the repository URL `https://github.com/Henner4746/code-autofill` there; it installs the same APK, so you can turn off **Check for updates automatically**.
 
 ## 2. Grant permissions
 
@@ -224,6 +235,8 @@ The app therefore deliberately **targets API 36**, so ordinary code SMS keep arr
 | Worked at home, not outside | Use Tailscale (see [above](#3-off-your-home-network-tailscale)). |
 | Pairing link is refused | The address is not on your own network. Use the LAN or Tailscale address that `codehop-companion setup phone` prints. |
 | Pairing link does nothing | Is the app installed and opened at least once? Quote the link as shown above. |
+| **Advanced > Updates** says *GitHub is busy* | GitHub allows 60 requests an hour per address without sign-in, shared by every device behind your router. The app tries again with the next daily check, or tap **Check for updates** later. |
+| Tapping **Codehop X.Y.Z is ready** does nothing or says Codehop may not install apps | Allow it under **Settings > Apps > Codehop > Install unknown apps**, then tap the notification or **Install X.Y.Z** under **Advanced** again. |
 
 ---
 

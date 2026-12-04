@@ -72,6 +72,21 @@ only where the platform requires them. Architecture:
   and installs now (`--check` only reports), `doctor` shows the update state,
   and `GET /health` reports the `version`. A program in a folder without
   write access (for example `C:\Program Files`) is not updated.
+- Android: **updates of the APK from GitHub**. About an hour after an
+  install or update and then once a day (JobScheduler: unmetered network
+  preferred, every three days on any network when no check succeeded, not on
+  low battery) the app asks `api.github.com` for the latest release, checks
+  the signature of `update.json`, requires a newer version and a higher
+  `versionCode`, and downloads the APK into its cache, kept only if size and
+  SHA-256 match. The notification **Codehop X.Y.Z is ready** (channel
+  *Updates*) installs it with one tap through a PackageInstaller session,
+  after asking once for "Install unknown apps"; Android checks the signing
+  certificate itself. **Advanced > Updates** shows the version, the last
+  check and its result, with **Check for updates** and the switch **Check for
+  updates automatically**. Only the APK signed with the release key has the
+  updater: F-Droid builds (the recipe builds with `-Pcodehop.updater=false`,
+  which also drops the `REQUEST_INSTALL_PACKAGES` permission) and debug builds
+  do not.
 
 ### Changed
 
