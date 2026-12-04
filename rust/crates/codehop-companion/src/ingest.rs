@@ -197,7 +197,10 @@ mod tests {
             spam: true,
             ..Message::default()
         };
-        for lang in ["en", "de"] {
+        let _guard = crate::i18n::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        for lang in ["de", "en"] {
             crate::i18n::set_lang_code(lang);
             let out = capture_ingest(&[sms.clone(), mail.clone(), spam.clone()]);
             assert_clean(

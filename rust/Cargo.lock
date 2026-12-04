@@ -150,6 +150,11 @@ dependencies = [
 [[package]]
 name = "codehop-wasm"
 version = "2.0.0-dev"
+dependencies = [
+ "codehop-core",
+ "serde_json",
+ "wasm-bindgen",
+]
 
 [[package]]
 name = "core-foundation-sys"

@@ -122,9 +122,9 @@ impl Config {
 
     /// The port as configured: `None` when it is not an integer from 1 to 65535.
     pub fn port(&self) -> Option<u16> {
-        let v = self.get(&["port"])?;
-        let n = v.as_u64()?;
-        (1..=65535).contains(&n).then_some(n as u16)
+        // Number.isInteger: 47823 and 47823.0 are both whole numbers
+        let n = self.get(&["port"])?.as_f64()?;
+        (n.fract() == 0.0 && (1.0..=65535.0).contains(&n)).then_some(n as u16)
     }
 
     /// The raw port value for messages.

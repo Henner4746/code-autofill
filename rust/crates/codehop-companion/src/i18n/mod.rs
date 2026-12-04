@@ -50,6 +50,10 @@ pub const SUPPORTED: [Lang; 2] = [Lang::En, Lang::De];
 /// 0 = not yet detected, 1 = en, 2 = de
 static CURRENT: AtomicU8 = AtomicU8::new(0);
 
+/// Unit tests that switch the language hold this lock, so they do not change it under each other.
+#[cfg(test)]
+pub static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn base_of(candidate: &str) -> String {
     candidate
         .trim()
