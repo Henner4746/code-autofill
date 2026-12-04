@@ -1,6 +1,8 @@
 //! Helpers shared by the integration tests: a server on an ephemeral port, a raw HTTP client and a WebSocket client.
 #![allow(dead_code)]
 
+pub mod fake_imap;
+
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
