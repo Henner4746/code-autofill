@@ -524,17 +524,18 @@ pub struct ReadMail {
     pub auth_results: Vec<String>,
     /// The Date header, if it parses.
     pub date: Option<i64>,
-    /// No text came out of the mail. After a fetch without the HTML alternatives this means the text/plain parts
-    /// were empty and the HTML is needed. (codehop-core gives the text, not whether it came from HTML; a mail with an
-    /// empty text/plain alternative and further inline HTML outside of it is therefore not fetched a second time.)
+    /// No text came from a text/plain part (the text is empty or was converted from HTML). After a fetch without
+    /// the HTML alternatives this means the text/plain parts were empty and the HTML is needed.
     pub plain_empty: bool,
 }
 
 /// Parses an RFC 822 message with codehop-core.
 pub fn parse_mail(raw: &[u8]) -> ReadMail {
-    let m = codehop_core::mail::from_rfc822(raw, codehop_core::Source::Gmail, "", None, false, 0);
+    let parsed =
+        codehop_core::mail::parse_rfc822(raw, codehop_core::Source::Gmail, "", None, false, 0);
+    let m = parsed.message;
     ReadMail {
-        plain_empty: m.text.trim().is_empty(),
+        plain_empty: parsed.text_from_html || m.text.trim().is_empty(),
         from: m.from,
         from_name: m.from_name,
         subject: m.subject,
