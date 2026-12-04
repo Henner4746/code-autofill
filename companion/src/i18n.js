@@ -38,6 +38,7 @@ const STRINGS = {
     'server.wsConnected': '[ws] {client} connected',
     'server.wsDisconnected': '[ws] {client} disconnected',
     'server.wsError': '[ws] {client} error: {message}',
+    'server.portInUse': '[server] port {port} is already in use; is the companion already running? (npm run doctor)',
 
     'gmail.error': '[{name}] Error: {message}',
     'gmail.folderMissing': 'Folder {folder} is not visible over IMAP (Gmail > Settings > Labels > "Show in IMAP")',
@@ -200,6 +201,7 @@ const STRINGS = {
     'server.wsConnected': '[ws] {client} verbunden',
     'server.wsDisconnected': '[ws] {client} getrennt',
     'server.wsError': '[ws] {client} Fehler: {message}',
+    'server.portInUse': '[server] Port {port} ist schon belegt; läuft der Companion bereits? (npm run doctor)',
 
     'gmail.error': '[{name}] Fehler: {message}',
     'gmail.folderMissing': 'Ordner {folder} nicht per IMAP sichtbar (Gmail > Einstellungen > Labels > "In IMAP anzeigen")',

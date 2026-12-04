@@ -380,6 +380,12 @@ function startServer({ cfg, store, onNudge, status, log = console, now = Date.no
     }
   }, 20_000).unref();
 
+  // A second instance (or another program) on the port: one clear line instead of a stack trace
+  server.on('error', (e) => {
+    if (e.code !== 'EADDRINUSE') throw e;
+    log.error(t('server.portInUse', { port: cfg.port }));
+    process.exit(1);
+  });
   server.listen(cfg.port, cfg.host, () => log.info(t('server.listening', { host: cfg.host, port: server.address().port })));
   return { server, wss, broadcast };
 }
