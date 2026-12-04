@@ -1,56 +1,23 @@
 //! The in-memory code store shared by the server and the sources, with change events.
 //!
-//! The rules (10-minute lifetime, dedupe, used state) are codehop-core's; this wrapper adds the lock, the clock,
-//! random ids and the events that the WebSocket and the long poll wait for.
+//! The rules (10-minute lifetime, dedupe, used state) are codehop-core's [`codehop_core::CodeStore`]; this wrapper
+//! adds the lock, the clock, random ids and the events that the WebSocket and the long poll wait for.
 
 use std::sync::{Arc, Mutex};
 
+use codehop_core::store::MarkUsed;
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
+
+pub use codehop_core::store::{NewCode, TTL_MS};
+
+/// A stored code.
+pub type Item = codehop_core::Code;
 
 pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
 pub fn system_clock() -> Clock {
     Arc::new(crate::util::now_ms)
-}
-
-pub const TTL_MS: i64 = 10 * 60 * 1000;
-
-/// What a source hands to the store. Only these fields are kept: never a subject or message text.
-#[derive(Clone, Debug, Default)]
-pub struct NewCode {
-    pub code: String,
-    pub source: String,
-    pub from: String,
-    pub service_id: Option<String>,
-    pub service_name: Option<String>,
-    pub domains: Vec<String>,
-    pub auto_submit: bool,
-    pub finance: bool,
-    pub confidence: f64,
-    pub received_at: Option<i64>,
-    pub dedupe_key: Option<String>,
-}
-
-/// A stored code.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Item {
-    pub id: String,
-    pub code: String,
-    pub source: String,
-    pub from: String,
-    pub service_id: Option<String>,
-    pub service_name: Option<String>,
-    pub domains: Vec<String>,
-    pub auto_submit: bool,
-    pub finance: bool,
-    pub confidence: f64,
-    pub received_at: i64,
-    /// When the code reached the store; `received_at` is the provider's time and can be seconds older.
-    pub added_at: i64,
-    pub expires_at: i64,
-    pub used: bool,
-    pub used_at: Option<i64>,
 }
 
 /// A number as JavaScript's JSON.stringify prints it (no ".0" on whole numbers).
@@ -64,46 +31,23 @@ pub fn js_number(f: f64) -> Value {
     }
 }
 
-impl Item {
-    /// What clients see of a code (publicCode() in server.js). No message text.
-    pub fn public_json(&self) -> Value {
-        json!({
-            "id": self.id,
-            "code": self.code,
-            "source": self.source,
-            "from": self.from,
-            "serviceId": self.service_id,
-            "serviceName": self.service_name,
-            "domains": self.domains,
-            "autoSubmit": self.auto_submit,
-            "finance": self.finance,
-            "confidence": js_number(self.confidence),
-            "receivedAt": self.received_at,
-            "expiresAt": self.expires_at,
-            "used": self.used,
-        })
-    }
-
-    /// Every field the store keeps (tests check that nothing else is kept).
-    pub fn field_names() -> [&'static str; 15] {
-        [
-            "addedAt",
-            "autoSubmit",
-            "code",
-            "confidence",
-            "domains",
-            "expiresAt",
-            "finance",
-            "from",
-            "id",
-            "receivedAt",
-            "serviceId",
-            "serviceName",
-            "source",
-            "used",
-            "usedAt",
-        ]
-    }
+/// What clients see of a code (publicCode() in server.js). No message text.
+pub fn public_json(c: &Item) -> Value {
+    json!({
+        "id": c.id,
+        "code": c.code,
+        "source": c.source.as_str(),
+        "from": c.from,
+        "serviceId": c.service_id,
+        "serviceName": c.service_name,
+        "domains": c.domains,
+        "autoSubmit": c.auto_submit,
+        "finance": c.finance,
+        "confidence": js_number(c.confidence),
+        "receivedAt": c.received_at,
+        "expiresAt": c.expires_at,
+        "used": c.used,
+    })
 }
 
 #[derive(Clone, Debug)]
@@ -112,85 +56,9 @@ pub enum StoreEvent {
     Used(Item),
 }
 
-// TODO(core): replace with codehop_core::store once its API is settled (core-requests.md, item 4).
-mod rules {
-    use std::collections::HashMap;
-
-    use super::{Item, NewCode, TTL_MS};
-
-    #[derive(Default)]
-    pub struct Rules {
-        codes: Vec<Item>,
-        /// hashed dedupe key -> expiresAt
-        seen: HashMap<String, i64>,
-    }
-
-    impl Rules {
-        pub fn prune(&mut self, now: i64) {
-            self.codes.retain(|c| c.expires_at > now);
-            self.seen.retain(|_, exp| *exp > now);
-        }
-
-        pub fn add(&mut self, e: NewCode, now: i64, id: String) -> Option<Item> {
-            self.prune(now);
-            let raw = e
-                .dedupe_key
-                .clone()
-                .unwrap_or_else(|| format!("{}|{}|{}", e.source, e.code, e.from));
-            let key = crate::util::base64url(&crate::util::sha256(raw.as_bytes()));
-            if self.seen.contains_key(&key) {
-                return None;
-            }
-            let received_at = e.received_at.filter(|r| *r != 0).unwrap_or(now).min(now);
-            if now - received_at >= TTL_MS {
-                return None;
-            }
-            let expires_at = received_at + TTL_MS;
-            self.seen.insert(key, expires_at);
-            let item = Item {
-                id,
-                code: e.code,
-                source: e.source,
-                from: e.from,
-                service_id: e.service_id,
-                service_name: e.service_name,
-                domains: e.domains,
-                auto_submit: e.auto_submit,
-                finance: e.finance,
-                confidence: e.confidence,
-                received_at,
-                added_at: now,
-                expires_at,
-                used: false,
-                used_at: None,
-            };
-            self.codes.push(item.clone());
-            Some(item)
-        }
-
-        pub fn mark_used(&mut self, id: &str, now: i64) -> Option<(Item, bool)> {
-            self.prune(now);
-            let c = self.codes.iter_mut().find(|c| c.id == id)?;
-            let first = !c.used;
-            if first {
-                c.used = true;
-                c.used_at = Some(now);
-            }
-            Some((c.clone(), first))
-        }
-
-        pub fn recent(&mut self, now: i64) -> Vec<Item> {
-            self.prune(now);
-            let mut v = self.codes.clone();
-            v.sort_by_key(|c| std::cmp::Reverse(c.received_at));
-            v
-        }
-    }
-}
-
 /// The store with its lock, clock and events.
 pub struct CodeStore {
-    rules: Mutex<rules::Rules>,
+    inner: Mutex<codehop_core::CodeStore>,
     events: broadcast::Sender<StoreEvent>,
     clock: Clock,
 }
@@ -204,7 +72,7 @@ impl Default for CodeStore {
 impl CodeStore {
     pub fn new(clock: Clock) -> CodeStore {
         CodeStore {
-            rules: Mutex::new(rules::Rules::default()),
+            inner: Mutex::new(codehop_core::CodeStore::new()),
             events: broadcast::channel(256).0,
             clock,
         }
@@ -218,10 +86,10 @@ impl CodeStore {
     pub fn add(&self, entry: NewCode) -> Option<Item> {
         let now = self.now();
         let item = self
-            .rules
+            .inner
             .lock()
             .unwrap()
-            .add(entry, now, crate::util::random_uuid())?;
+            .add(entry, crate::util::random_uuid(), now)?;
         let _ = self.events.send(StoreEvent::Code(item.clone()));
         Some(item)
     }
@@ -229,20 +97,62 @@ impl CodeStore {
     /// Marks a code used. Idempotent: only the first call emits [`StoreEvent::Used`]. None for unknown or expired ids.
     pub fn mark_used(&self, id: &str) -> Option<Item> {
         let now = self.now();
-        let (item, first) = self.rules.lock().unwrap().mark_used(id, now)?;
-        if first {
-            let _ = self.events.send(StoreEvent::Used(item.clone()));
+        let r = self.inner.lock().unwrap().mark_used(id, now);
+        match r {
+            MarkUsed::Unknown => None,
+            MarkUsed::Already(c) => Some(c),
+            MarkUsed::Newly(c) => {
+                let _ = self.events.send(StoreEvent::Used(c.clone()));
+                Some(c)
+            }
         }
-        Some(item)
     }
 
     /// Unexpired codes, newest first.
     pub fn recent(&self) -> Vec<Item> {
         let now = self.now();
-        self.rules.lock().unwrap().recent(now)
+        self.inner.lock().unwrap().recent(now)
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<StoreEvent> {
         self.events.subscribe()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use codehop_core::Source;
+
+    fn entry(code: &str, key: &str) -> NewCode {
+        NewCode {
+            code: code.into(),
+            source: Source::Sms,
+            from: "Microsoft".into(),
+            service_id: None,
+            service_name: None,
+            domains: vec![],
+            auto_submit: false,
+            finance: false,
+            confidence: 1.0,
+            received_at: None,
+            dedupe_key: Some(key.into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn events_once_per_change() {
+        let s = CodeStore::default();
+        let mut rx = s.subscribe();
+        let item = s.add(entry("482913", "a")).unwrap();
+        assert!(s.add(entry("482913", "a")).is_none(), "duplicate");
+        assert!(matches!(rx.recv().await.unwrap(), StoreEvent::Code(c) if c.id == item.id));
+        assert!(s.mark_used(&item.id).unwrap().used);
+        assert!(s.mark_used(&item.id).unwrap().used);
+        assert!(matches!(rx.recv().await.unwrap(), StoreEvent::Used(c) if c.id == item.id));
+        assert!(rx.try_recv().is_err(), "no second used event");
+        assert!(s.mark_used("nope").is_none());
+        assert_eq!(public_json(&item)["confidence"].to_string(), "1");
+        assert_eq!(public_json(&item)["source"], "sms");
     }
 }

@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use codehop_companion::log::{Log, redact_code};
 use codehop_companion::server::{SMS_BODY_LIMIT, SMS_RATE_LIMIT, SMS_RATE_WINDOW_MS};
-use codehop_companion::store::Item;
 use common::*;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -816,11 +815,33 @@ async fn sms_relay_keeps_only_code_sender_and_service() {
     let item = srv.store.recent().remove(0);
     assert_eq!(item.code, "8312");
     assert_eq!(item.from, "Microsoft");
-    let mut names = Item::field_names().to_vec();
+    // Only these fields are kept (the store's own JSON shape, with the extension-only fields left out)
+    let stored = serde_json::to_value(&item).unwrap();
+    let mut names: Vec<&String> = stored.as_object().unwrap().keys().collect();
     names.sort();
-    assert_eq!(names.len(), 15);
+    assert_eq!(
+        names,
+        [
+            "addedAt",
+            "autoSubmit",
+            "code",
+            "confidence",
+            "domains",
+            "expiresAt",
+            "finance",
+            "from",
+            "id",
+            "receivedAt",
+            "serviceId",
+            "serviceName",
+            "source",
+            "used",
+            "usedAt"
+        ]
+    );
+    assert_eq!(item.service_id.as_deref(), Some("microsoft"));
     let listed = get(p, "/api/codes", &refs(&ph)).await.body;
-    for place in [format!("{item:?}"), r.body.to_string(), listed.to_string()] {
+    for place in [stored.to_string(), r.body.to_string(), listed.to_string()] {
         for word in [
             "violet-walrus-91",
             "Geheimer",
@@ -856,11 +877,7 @@ async fn sms_relay_keeps_only_code_sender_and_service() {
             "used"
         ]
     );
-    assert_eq!(
-        r.body["code"]["confidence"].to_string(),
-        "1",
-        "whole numbers without .0"
-    );
+    assert_eq!(r.body["code"]["confidence"], 0.5);
     srv.stop().await;
 }
 

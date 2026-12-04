@@ -194,12 +194,16 @@ pub async fn raw_status_line(port: u16, text: &str) -> String {
 pub fn entry(code: &str, dedupe: &str) -> NewCode {
     NewCode {
         code: code.into(),
-        source: "sms".into(),
+        source: codehop_core::Source::Sms,
         from: "Microsoft".into(),
+        service_id: None,
+        service_name: None,
         domains: vec!["live.com".into()],
+        auto_submit: false,
+        finance: false,
         confidence: 1.0,
+        received_at: None,
         dedupe_key: Some(dedupe.into()),
-        ..NewCode::default()
     }
 }
 

@@ -514,12 +514,12 @@ fn used_path_id(path: &str) -> Option<String> {
 fn ok_with_code(item: Option<&Item>) -> Response {
     Response::json(
         200,
-        &json!({ "ok": true, "code": item.map(Item::public_json) }),
+        &json!({ "ok": true, "code": item.map(crate::store::public_json) }),
     )
 }
 
 fn codes_json(items: &[Item]) -> Value {
-    Value::Array(items.iter().map(Item::public_json).collect())
+    Value::Array(items.iter().map(crate::store::public_json).collect())
 }
 
 async fn read_json<S: AsyncRead + AsyncWrite + Unpin>(
@@ -710,7 +710,7 @@ async fn wait<S: AsyncRead + AsyncWrite + Unpin>(
         let codes: Vec<Value> = all
             .iter()
             .filter(|c| is_new(c) && !c.used)
-            .map(Item::public_json)
+            .map(crate::store::public_json)
             .collect();
         let events: Vec<Value> = all
             .iter()

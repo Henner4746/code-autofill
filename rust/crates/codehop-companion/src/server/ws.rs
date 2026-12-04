@@ -15,7 +15,7 @@ use tokio_tungstenite::tungstenite::{Error as WsError, Message, error::CapacityE
 
 use super::http::{Conn, Head, Prefixed};
 use super::{Client, Ctx, WS_MAX_MESSAGE, authenticate, origin_allowed, request_url, stopped};
-use crate::store::{Item, StoreEvent};
+use crate::store::StoreEvent;
 
 /// The server pings every client this often and drops one that did not answer the previous ping.
 const PING_EVERY: Duration = Duration::from_secs(20);
@@ -136,7 +136,7 @@ async fn session<S: AsyncRead + AsyncWrite + Unpin>(
             },
             ev = events.recv() => {
                 let payload = match ev {
-                    Ok(StoreEvent::Code(item)) => json!({ "type": "code", "code": Item::public_json(&item) }),
+                    Ok(StoreEvent::Code(item)) => json!({ "type": "code", "code": crate::store::public_json(&item) }),
                     Ok(StoreEvent::Used(item)) => json!({ "type": "used", "id": item.id }),
                     Err(broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(broadcast::error::RecvError::Closed) => break,

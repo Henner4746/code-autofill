@@ -522,14 +522,26 @@ pub struct ReadMail {
     /// The plain text, or the HTML converted to text when there is no plain text.
     pub text: String,
     pub auth_results: Vec<String>,
+    /// The Date header, if it parses.
     pub date: Option<i64>,
-    /// The plain text parts were empty (the text, if any, came from HTML).
+    /// No text came out of the mail. After a fetch without the HTML alternatives this means the text/plain parts
+    /// were empty and the HTML is needed. (codehop-core gives the text, not whether it came from HTML; a mail with an
+    /// empty text/plain alternative and further inline HTML outside of it is therefore not fetched a second time.)
     pub plain_empty: bool,
 }
 
-/// Parses an RFC 822 message.
+/// Parses an RFC 822 message with codehop-core.
 pub fn parse_mail(raw: &[u8]) -> ReadMail {
-    mail_bridge::parse(raw)
+    let m = codehop_core::mail::from_rfc822(raw, codehop_core::Source::Gmail, "", None, false, 0);
+    ReadMail {
+        plain_empty: m.text.trim().is_empty(),
+        from: m.from,
+        from_name: m.from_name,
+        subject: m.subject,
+        text: m.text,
+        auth_results: m.auth_results,
+        date: (m.received_at != 0).then_some(m.received_at),
+    }
 }
 
 /// Reads message `m` (a row of the first FETCH). `whole_below`: for tests, 0 takes the part-by-part path for
@@ -556,50 +568,6 @@ pub async fn read_mail<S: AsyncRead + AsyncWrite + Unpin>(
             ))
         }
         _ => Ok(mail),
-    }
-}
-
-// TODO(core): replace with codehop_core::mail RFC 822 parsing once it is settled (core-requests.md, item 5).
-mod mail_bridge {
-    use super::ReadMail;
-
-    pub fn parse(raw: &[u8]) -> ReadMail {
-        let text = String::from_utf8_lossy(raw).replace("\r\n", "\n");
-        let (head, body) = text.split_once("\n\n").unwrap_or((&text, ""));
-        let mut fields: Vec<(String, String)> = Vec::new();
-        for line in head.lines() {
-            if line.starts_with([' ', '\t']) {
-                if let Some(last) = fields.last_mut() {
-                    last.1.push(' ');
-                    last.1.push_str(line.trim());
-                }
-            } else if let Some((k, v)) = line.split_once(':') {
-                fields.push((k.trim().to_lowercase(), v.trim().to_string()));
-            }
-        }
-        let get = |n: &str| fields.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone());
-        let from_raw = get("from").unwrap_or_default();
-        let (from_name, from) = match from_raw.rsplit_once('<') {
-            Some((name, addr)) => (
-                name.trim().trim_matches('"').to_string(),
-                addr.trim_end_matches('>').to_string(),
-            ),
-            None => (String::new(), from_raw.clone()),
-        };
-        let text = body.trim_end_matches('\n').to_string();
-        ReadMail {
-            from,
-            from_name,
-            subject: get("subject").unwrap_or_default(),
-            plain_empty: text.is_empty(),
-            text,
-            auth_results: fields
-                .iter()
-                .filter(|(k, _)| k == "authentication-results")
-                .map(|(_, v)| v.clone())
-                .collect(),
-            date: get("date").and_then(|d| crate::util::parse_date_ms(&d)),
-        }
     }
 }
 

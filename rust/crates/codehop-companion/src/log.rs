@@ -100,8 +100,7 @@ impl Log {
 
 /// For logs only: the first 2 characters of a code plus a fixed mask, so neither the code nor its length shows.
 pub fn redact_code(code: &str) -> String {
-    let head: String = code.chars().take(2).collect();
-    format!("{head}••••")
+    codehop_core::policy::redact_code(code)
 }
 
 #[cfg(test)]
