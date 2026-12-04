@@ -87,8 +87,11 @@ pub fn load_services(files: &[std::path::PathBuf], log: &Log) {
         Ok(text) => {
             let (services, report) = Services::with_local(text.trim_start_matches('\u{feff}'));
             if let Some(e) = &report.error {
+                // The built-in list stays in use
                 log.warn(format!("{} {e}", crate::t!("services.localUnreadable")));
-            } else if report.skipped > 0 {
+                return;
+            }
+            if report.skipped > 0 {
                 log.warn(crate::t!(
                     "services.localEntriesSkipped",
                     count = report.skipped

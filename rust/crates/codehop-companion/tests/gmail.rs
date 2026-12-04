@@ -404,6 +404,36 @@ async fn body_an_html_part_is_capped_lower_than_a_text_part() {
     );
 }
 
+/// The benchmark's newsletter: HTML plus three inline images of 200 KB each. Only the HTML is fetched.
+#[tokio::test]
+async fn body_a_newsletter_with_inline_images_loads_only_its_html() {
+    let server = FakeGmail::start().await;
+    let rows: String = (0..220)
+        .map(|i| format!("<tr><td style=\"padding:4px 8px;font-family:Arial,sans-serif;color:#333\">Zeile {i} mit Hinweisen zum Konto und zur Sicherheit.</td></tr>\n"))
+        .collect();
+    let html = format!(
+        "<html><body><table><tr><td><p>Your verification code is <b>482913</b>.</p></td></tr>\n{rows}</table></body></html>"
+    );
+    let mut raw = crlf(format!("{HEAD}Content-Type: multipart/related; boundary=\"r1\"\n\n--r1\nContent-Type: text/html; charset=utf-8\n\n{html}\n").as_bytes());
+    for i in 1..=3 {
+        raw.extend(crlf(format!("--r1\nContent-Type: image/jpeg\nContent-ID: <img{i}>\nContent-Disposition: inline; filename=\"img{i}.jpg\"\nContent-Transfer-Encoding: base64\n\n").as_bytes()));
+        raw.extend(b64(&pdf(200 * 1024 + i)));
+        raw.extend_from_slice(b"\r\n");
+    }
+    raw.extend_from_slice(b"--r1--\r\n");
+    assert!(raw.len() > 600 * 1024);
+    let f = fetch_like_gmail(&server, &raw, false).await;
+    assert_eq!(f.fetches.len(), 2);
+    assert_eq!(f.fetches[1].body_keys(), ["1", "1.MIME"]);
+    assert!(
+        f.bytes < WHOLE_BELOW + html.len() + 8 * 1024,
+        "fetched {} bytes",
+        f.bytes
+    );
+    assert!(f.mail.text.contains("482913"));
+    assert_eq!(f.mail, parse_mail(&raw));
+}
+
 #[tokio::test]
 async fn body_works_when_the_server_answers_mime_sections_with_nothing() {
     let server = FakeGmail::start().await;
