@@ -241,7 +241,8 @@ in the source and was never released, so its changes are listed here.
   crashing the app.
 - Companion: a Gmail mail of 64 KB or more whose text could not be loaded
   (connection reset) was skipped for good; it is now read again, up to
-  three times, before the mails after it.
+  three times, before the mails after it, also after a slow reconnect;
+  the catch-up after a (re)connect uses the same retries.
 - Companion, Android app: a code whose mail reached the companion seconds
   after its own receive time could be missed by the phone's long poll.
   `/api/wait` accepts `after`, the `now` of the previous answer, compared

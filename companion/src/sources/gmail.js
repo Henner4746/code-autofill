@@ -41,7 +41,7 @@ function watchFolder({ user, pass, specialUse, onMessage, log, ImapClient }) {
   const name = specialUse === '\\Junk' ? 'gmail/spam' : 'gmail/all';
 
   const enqueue = (fn) => (chain = chain.then(fn).catch((e) => log.warn(`[${name}]`, e.message)));
-  const failures = new Map(); // uid -> failed attempts
+  const failures = new Map(); // uid -> { tries, at: time of the last counted try }
   let retryTimer = null;
   const retrySoon = () => {
     if (retryTimer || stopped) return;
@@ -72,9 +72,13 @@ function watchFolder({ user, pass, specialUse, onMessage, log, ImapClient }) {
             await handle(c, m);
             failures.delete(m.uid);
           } catch (e) {
-            const tries = (failures.get(m.uid) || 0) + 1;
+            // Nudges and new mails also run processNew: a try counts only once per RETRY_MS, so a short outage
+            // while the user waits for a code (and nudges) cannot use up all tries within seconds
+            const f = failures.get(m.uid) || { tries: 0, at: 0 };
+            const now = Date.now();
+            const tries = now - f.at >= RETRY_MS ? f.tries + 1 : f.tries;
             if (tries < MAX_TRIES) {
-              failures.set(m.uid, tries);
+              failures.set(m.uid, { tries, at: tries > f.tries ? now : f.at });
               log.warn(t('gmail.retry', { name, message: e.message }));
               retrySoon();
               return;
@@ -152,22 +156,24 @@ function watchFolder({ user, pass, specialUse, onMessage, log, ImapClient }) {
         return;
       }
       const box = await client.mailboxOpen(folder.path, { readOnly: true });
-      if (uidValidity !== null && String(box.uidValidity) !== String(uidValidity)) lastUid = null;
+      if (uidValidity !== null && String(box.uidValidity) !== String(uidValidity)) {
+        lastUid = null;
+        failures.clear();
+      }
       uidValidity = String(box.uidValidity);
       if (lastUid == null) {
         // On start: catch up on the mails of the last 10 minutes
         const since = Math.floor(Date.now() / 1000) - 600;
         const uids = (await client.search({ gmraw: `after:${since}` }, { uid: true })) || [];
-        lastUid = Math.max(0, (box.uidNext || 1) - 1);
-        if (uids.length) {
-          const msgs = await client.fetchAll(uids, META_QUERY, { uid: true });
-          for (const m of msgs) if (!isOwn(m)) await handle(client, m);
-        }
+        // Those mails are read by processNew below, with its retries, instead of being skipped when one fails
+        lastUid = uids.length ? Math.min(...uids) - 1 : Math.max(0, (box.uidNext || 1) - 1);
       }
       backoff = 2000;
       lastError = null;
       state = t('state.idle');
       log.info(t('gmail.connected', { name, path: folder.path }));
+      // After every (re)connect: the catch-up above, and a mail whose retry came while the connection was down
+      enqueue(processNew);
     } catch (e) {
       const msg = e.authenticationFailed || /AUTHENTICATIONFAILED|Invalid credentials/i.test(e.message + (e.responseText || ''))
         ? t('gmail.authFailed')
