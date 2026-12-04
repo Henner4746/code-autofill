@@ -18,6 +18,12 @@ path = "src/lib.rs"
 name = "codehop-companion"
 path = "src/main.rs"
 
+[features]
+# Lets the environment variable CODEHOP_UPDATE_URL point the updater at another release API (a local fake server
+# for the manual end-to-end test). Debug builds always honour it; release builds only with this feature, which the
+# release workflow never turns on, so a published companion talks to api.github.com only.
+update-url-override = []
+
 [dependencies]
 codehop-core = { path = "../codehop-core", features = ["full-encoding", "update"] }
 tokio = { version = "1.47", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "signal", "process", "fs"] }

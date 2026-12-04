@@ -88,6 +88,10 @@ pub(crate) static EN: &[(&str, &str)] = &[
         "setup.done",
         "Done. Start with:  codehop-companion   (or autostart: codehop-companion autostart install)",
     ),
+    (
+        "setup.autoUpdate",
+        "The companion updates itself from the signed GitHub releases (one check a day). To turn this off, add \"autoUpdate\": false to config.json.",
+    ),
     ("setup.tokens.title", "=== Chrome extension ==="),
     (
         "setup.tokens.extensionToken",
@@ -400,9 +404,126 @@ pub(crate) static EN: &[(&str, &str)] = &[
         "Could not read the firewall rules",
     ),
     ("doctor.version.ok", "Codehop companion {version}"),
+    ("doctor.update.check", "Automatic updates"),
+    (
+        "doctor.update.off",
+        "Automatic updates are off (\"autoUpdate\": false in config.json)",
+    ),
+    (
+        "doctor.update.never",
+        "Automatic updates on, no check yet (the first runs a few minutes after start)",
+    ),
+    (
+        "doctor.update.current",
+        "Automatic updates on, {version} is the newest version (checked {time})",
+    ),
+    (
+        "doctor.update.pending",
+        "Update {version} found (checked {time}); it installs as soon as no code is waiting",
+    ),
+    (
+        "doctor.update.failed",
+        "Last update check failed ({time}): {reason}",
+    ),
+    (
+        "doctor.update.failedHint",
+        "Run \"codehop-companion update\" to try again now; the log (companion.log) has the details",
+    ),
+    (
+        "doctor.update.rolledBack",
+        "Update {version} did not start and was rolled back; it is not installed automatically again",
+    ),
+    (
+        "update.noWriteAccess",
+        "[update] Automatic updates need write access to {dir}; no updates are installed",
+    ),
+    (
+        "update.stateFailed",
+        "[update] Cannot write {path}: {message}",
+    ),
+    (
+        "update.rateLimited",
+        "[update] GitHub asked to wait; next check after {time}",
+    ),
+    ("update.failed", "[update] Update failed: {reason}"),
+    ("update.current", "[update] {version} is the newest version"),
+    (
+        "update.skipRolledBack",
+        "[update] {version} was rolled back before and is not installed automatically again",
+    ),
+    (
+        "update.available",
+        "[update] Version {version} found, downloading",
+    ),
+    (
+        "update.verified",
+        "[update] {version} downloaded; signature, size and SHA-256 are correct",
+    ),
+    (
+        "update.postponed",
+        "[update] A code is waiting; {version} is installed once it is used or expired (next try in {minutes} minutes)",
+    ),
+    (
+        "update.installing",
+        "[update] Installing {version} and restarting",
+    ),
+    (
+        "update.restarted",
+        "[update] {version} is running; {from} exits",
+    ),
+    (
+        "update.rolledBack",
+        "[update] {version} rolled back, {from} keeps running: {reason}",
+    ),
+    (
+        "update.startedAfterUpdate",
+        "[update] Updated from {from} to {version}",
+    ),
+    ("update.cli.current", "Installed: {version}"),
+    ("update.cli.latest", "Latest release: {version}"),
+    ("update.cli.upToDate", "Up to date."),
+    (
+        "update.cli.available",
+        "Update {version} available. Install it with: codehop-companion update",
+    ),
+    (
+        "update.cli.running",
+        "The companion is running ({version}, port {port}); asking it to update itself ...",
+    ),
+    (
+        "update.cli.oldCompanion",
+        "The running companion cannot update itself (it is older than 2.0). Stop it, then run \"codehop-companion update\" again.",
+    ),
+    ("update.cli.noAnswer", "the companion did not answer"),
+    (
+        "update.cli.postponed",
+        "Update {version} is downloaded and verified. A code is waiting; the companion installs it as soon as the code is used or expired.",
+    ),
+    (
+        "update.cli.installing",
+        "Update {version} is downloaded and verified; the companion restarts ...",
+    ),
+    ("update.cli.done", "Done: the companion runs {version}."),
+    (
+        "update.cli.notRestarted",
+        "The companion did not report {version} within {seconds} seconds. \"codehop-companion doctor\" and companion.log tell what happened.",
+    ),
+    (
+        "update.cli.downloading",
+        "Downloading {name} {version} ({size} bytes) ...",
+    ),
+    (
+        "update.cli.verified",
+        "Signature, size and SHA-256 are correct.",
+    ),
+    (
+        "update.cli.installedFiles",
+        "Installed {version}: {path}. It runs from the next start of the companion.",
+    ),
+    ("update.cli.failed", "Update failed: {reason}"),
     (
         "cli.usage",
-        "Usage: codehop-companion [run [--log]] | setup [tokens|gmail|outlook|phone] | doctor | autostart install|remove [--what-if]",
+        "Usage: codehop-companion [run [--log]] | setup [tokens|gmail|outlook|phone] | doctor | update [--check] | autostart install|remove [--what-if]",
     ),
 ];
 
@@ -493,6 +614,10 @@ pub(crate) static DE: &[(&str, &str)] = &[
     (
         "setup.done",
         "Fertig. Starten mit:  codehop-companion   (oder Autostart: codehop-companion autostart install)",
+    ),
+    (
+        "setup.autoUpdate",
+        "Der Companion aktualisiert sich selbst aus den signierten GitHub-Releases (eine Prüfung am Tag). Abschalten: \"autoUpdate\": false in config.json eintragen.",
     ),
     ("setup.tokens.title", "=== Chrome-Erweiterung ==="),
     (
@@ -830,8 +955,131 @@ pub(crate) static DE: &[(&str, &str)] = &[
         "Die Firewall-Regeln konnten nicht gelesen werden",
     ),
     ("doctor.version.ok", "Codehop-Companion {version}"),
+    ("doctor.update.check", "Automatische Updates"),
+    (
+        "doctor.update.off",
+        "Automatische Updates sind aus (\"autoUpdate\": false in config.json)",
+    ),
+    (
+        "doctor.update.never",
+        "Automatische Updates an, noch keine Prüfung (die erste läuft einige Minuten nach dem Start)",
+    ),
+    (
+        "doctor.update.current",
+        "Automatische Updates an, {version} ist die neueste Version (geprüft {time})",
+    ),
+    (
+        "doctor.update.pending",
+        "Update {version} gefunden (geprüft {time}); es wird installiert, sobald kein Code mehr wartet",
+    ),
+    (
+        "doctor.update.failed",
+        "Letzte Update-Prüfung fehlgeschlagen ({time}): {reason}",
+    ),
+    (
+        "doctor.update.failedHint",
+        "\"codehop-companion update\" ausführen, um es jetzt erneut zu versuchen; Einzelheiten stehen im Protokoll (companion.log)",
+    ),
+    (
+        "doctor.update.rolledBack",
+        "Update {version} ist nicht gestartet und wurde zurückgenommen; es wird nicht noch einmal automatisch installiert",
+    ),
+    (
+        "update.noWriteAccess",
+        "[update] Automatische Updates brauchen Schreibrechte für {dir}; es werden keine Updates installiert",
+    ),
+    (
+        "update.stateFailed",
+        "[update] {path} kann nicht geschrieben werden: {message}",
+    ),
+    (
+        "update.rateLimited",
+        "[update] GitHub bittet um eine Pause; nächste Prüfung nach {time}",
+    ),
+    ("update.failed", "[update] Update fehlgeschlagen: {reason}"),
+    (
+        "update.current",
+        "[update] {version} ist die neueste Version",
+    ),
+    (
+        "update.skipRolledBack",
+        "[update] {version} wurde schon einmal zurückgenommen und wird nicht noch einmal automatisch installiert",
+    ),
+    (
+        "update.available",
+        "[update] Version {version} gefunden, wird geladen",
+    ),
+    (
+        "update.verified",
+        "[update] {version} geladen; Signatur, Größe und SHA-256 stimmen",
+    ),
+    (
+        "update.postponed",
+        "[update] Ein Code wartet; {version} wird installiert, sobald er benutzt oder abgelaufen ist (nächster Versuch in {minutes} Minuten)",
+    ),
+    (
+        "update.installing",
+        "[update] {version} wird installiert, der Companion startet neu",
+    ),
+    (
+        "update.restarted",
+        "[update] {version} läuft; {from} beendet sich",
+    ),
+    (
+        "update.rolledBack",
+        "[update] {version} zurückgenommen, {from} läuft weiter: {reason}",
+    ),
+    (
+        "update.startedAfterUpdate",
+        "[update] Aktualisiert von {from} auf {version}",
+    ),
+    ("update.cli.current", "Installiert: {version}"),
+    ("update.cli.latest", "Neueste Version: {version}"),
+    ("update.cli.upToDate", "Auf dem neuesten Stand."),
+    (
+        "update.cli.available",
+        "Update {version} verfügbar. Installieren mit: codehop-companion update",
+    ),
+    (
+        "update.cli.running",
+        "Der Companion läuft ({version}, Port {port}); er wird gebeten, sich selbst zu aktualisieren ...",
+    ),
+    (
+        "update.cli.oldCompanion",
+        "Der laufende Companion kann sich nicht selbst aktualisieren (er ist älter als 2.0). Ihn beenden und \"codehop-companion update\" erneut ausführen.",
+    ),
+    ("update.cli.noAnswer", "der Companion hat nicht geantwortet"),
+    (
+        "update.cli.postponed",
+        "Update {version} ist geladen und geprüft. Ein Code wartet; der Companion installiert es, sobald der Code benutzt oder abgelaufen ist.",
+    ),
+    (
+        "update.cli.installing",
+        "Update {version} ist geladen und geprüft; der Companion startet neu ...",
+    ),
+    (
+        "update.cli.done",
+        "Fertig: der Companion läuft mit {version}.",
+    ),
+    (
+        "update.cli.notRestarted",
+        "Der Companion hat sich nicht innerhalb von {seconds} Sekunden mit {version} gemeldet. \"codehop-companion doctor\" und companion.log zeigen, was passiert ist.",
+    ),
+    (
+        "update.cli.downloading",
+        "{name} {version} wird geladen ({size} Bytes) ...",
+    ),
+    (
+        "update.cli.verified",
+        "Signatur, Größe und SHA-256 stimmen.",
+    ),
+    (
+        "update.cli.installedFiles",
+        "{version} installiert: {path}. Es läuft ab dem nächsten Start des Companions.",
+    ),
+    ("update.cli.failed", "Update fehlgeschlagen: {reason}"),
     (
         "cli.usage",
-        "Aufruf: codehop-companion [run [--log]] | setup [tokens|gmail|outlook|phone] | doctor | autostart install|remove [--what-if]",
+        "Aufruf: codehop-companion [run [--log]] | setup [tokens|gmail|outlook|phone] | doctor | update [--check] | autostart install|remove [--what-if]",
     ),
 ];

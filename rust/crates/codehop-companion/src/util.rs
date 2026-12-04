@@ -87,6 +87,20 @@ pub fn iso_millis(ms: i64) -> String {
         .to_string()
 }
 
+/// Epoch milliseconds as local `YYYY-MM-DD HH:MM` (logs, the doctor); `-` for 0 or less.
+pub fn local_time(ms: i64) -> String {
+    if ms <= 0 {
+        return "-".to_string();
+    }
+    chrono::DateTime::from_timestamp_millis(ms)
+        .map(|d| {
+            d.with_timezone(&chrono::Local)
+                .format("%Y-%m-%d %H:%M")
+                .to_string()
+        })
+        .unwrap_or_else(|| "-".to_string())
+}
+
 /// `Date.parse` for the forms the companion meets: RFC 3339 / ISO 8601 and RFC 2822 dates. None if neither.
 pub fn parse_date_ms(s: &str) -> Option<i64> {
     let s = s.trim();

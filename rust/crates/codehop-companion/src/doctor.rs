@@ -254,6 +254,8 @@ pub trait Probes: Sync {
     fn firewall_rule<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Option<(u32, u32)>>;
     fn imap_reachable<'a>(&'a self, host: &'a str) -> BoxFuture<'a, bool>;
     fn tls_reachable<'a>(&'a self, host: &'a str) -> BoxFuture<'a, bool>;
+    /// The text of `update-state.json`, None if there is none.
+    fn update_state(&self) -> Option<String>;
 }
 
 /// The real system.
@@ -276,6 +278,23 @@ async fn command_output(program: &str, args: &[&str]) -> Option<(i32, String)> {
 
 /// GET /health on host:port: true for 200 with `{"ok":true}`.
 pub async fn health(host: &str, port: u16) -> bool {
+    health_json(host, port)
+        .await
+        .is_some_and(|v| v.get("ok") == Some(&Value::Bool(true)))
+}
+
+/// The version a companion on host:port reports in `GET /health` (`None` if nothing answers, or a companion
+/// before 2.0 that reports none).
+pub async fn health_version(host: &str, port: u16) -> Option<String> {
+    let v = health_json(host, port).await?;
+    if v.get("ok") != Some(&Value::Bool(true)) {
+        return None;
+    }
+    v.get("version").and_then(Value::as_str).map(str::to_string)
+}
+
+/// The JSON body of a 200 answer to GET /health.
+async fn health_json(host: &str, port: u16) -> Option<Value> {
     let attempt = async {
         let mut s = tokio::net::TcpStream::connect((host, port)).await.ok()?;
         s.write_all(
@@ -288,15 +307,12 @@ pub async fn health(host: &str, port: u16) -> bool {
         s.read_to_end(&mut out).await.ok()?;
         let text = String::from_utf8_lossy(&out);
         let (head, body) = text.split_once("\r\n\r\n")?;
-        let ok_status = head.lines().next()?.split(' ').nth(1)? == "200";
-        let v: Value = serde_json::from_str(body).ok()?;
-        Some(ok_status && v.get("ok") == Some(&Value::Bool(true)))
+        if head.lines().next()?.split(' ').nth(1)? != "200" {
+            return None;
+        }
+        serde_json::from_str::<Value>(body).ok()
     };
-    tokio::time::timeout(TIMEOUT, attempt)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or(false)
+    tokio::time::timeout(TIMEOUT, attempt).await.ok().flatten()
 }
 
 /// Waits for the IMAP greeting on a connected stream: true for "* OK", false for anything else, a timeout, an
@@ -411,6 +427,10 @@ impl Probes for SystemProbes {
                 Ok(Ok(_))
             )
         })
+    }
+
+    fn update_state(&self) -> Option<String> {
+        std::fs::read_to_string(crate::update::state::path()).ok()
     }
 }
 
@@ -633,6 +653,54 @@ async fn check_firewall(cfg: &Config, p: &dyn Probes) -> Check {
     )
 }
 
+/// Automatic updates: off, never checked, up to date, an update waiting, a rolled back update, or the reason the
+/// last check failed. Reads `update-state.json` only.
+pub fn check_update(cfg: &Config, p: &dyn Probes) -> Check {
+    if !p.windows() {
+        return warn(
+            t!("doctor.windowsOnly", check = t!("doctor.update.check")),
+            None,
+        );
+    }
+    let auto = cfg.auto_update();
+    let st = p
+        .update_state()
+        .map(|t| crate::update::state::parse(&t))
+        .unwrap_or_default();
+    let current = p.version();
+    let time = crate::util::local_time(st.last_check);
+    if let Some(v) = st
+        .rolled_back
+        .as_deref()
+        .filter(|v| codehop_core::update::is_newer(&current, v))
+    {
+        return warn(
+            t!("doctor.update.rolledBack", version = v),
+            Some(t!("doctor.update.failedHint")),
+        );
+    }
+    if let Some(reason) = &st.error {
+        return warn(
+            t!("doctor.update.failed", time = time, reason = reason),
+            Some(t!("doctor.update.failedHint")),
+        );
+    }
+    if !auto {
+        return ok(t!("doctor.update.off"));
+    }
+    if st.last_check <= 0 {
+        return ok(t!("doctor.update.never"));
+    }
+    match st
+        .latest
+        .as_deref()
+        .filter(|l| codehop_core::update::is_newer(&current, l))
+    {
+        Some(latest) => ok(t!("doctor.update.pending", version = latest, time = time)),
+        None => ok(t!("doctor.update.current", version = current, time = time)),
+    }
+}
+
 /// Runs every check. Checks that need the configuration are skipped when it is missing or broken.
 pub async fn run_checks(p: &dyn Probes) -> Vec<Check> {
     let mut results = vec![check_version(&p.version())];
@@ -664,6 +732,7 @@ pub async fn run_checks(p: &dyn Probes) -> Vec<Check> {
     results.extend([secrets, gmail, outlook, port]);
     results.extend(tasks);
     results.push(firewall);
+    results.push(check_update(&cfg, p));
     results
 }
 

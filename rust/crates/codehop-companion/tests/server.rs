@@ -30,7 +30,10 @@ async fn basics_auth_and_origins() {
         200,
         "health needs no token"
     );
-    assert_eq!(get(p, "/health", &[]).await.body, json!({ "ok": true }));
+    assert_eq!(
+        get(p, "/health", &[]).await.body,
+        json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") })
+    );
     assert_eq!(get(p, "/api/codes", &[]).await.status, 401, "missing token");
 
     // wrong token

@@ -1,7 +1,12 @@
-//! `codehop-companion` (run): the companion itself (port of companion/src/index.js).
+//! `codehop-companion` (run): the companion itself (port of companion/src/index.js), with the self-update.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde_json::json;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::config;
 use crate::ingest;
@@ -13,6 +18,7 @@ use crate::sources::outlook::{GRAPH, OutlookOptions, start_outlook};
 use crate::sources::{OnMessage, Source};
 use crate::store::CodeStore;
 use crate::t;
+use crate::update::{self, Handoff, Updater, swap::SystemRelauncher};
 
 /// Nudges within this many milliseconds of the previous one are ignored.
 const NUDGE_GAP_MS: i64 = 2000;
@@ -30,13 +36,88 @@ pub fn services_local_files() -> Vec<PathBuf> {
     v
 }
 
-/// Runs the companion until Ctrl+C. Returns the process exit code.
+/// How the server and the sources of one round ended.
+enum Ended {
+    /// Ctrl+C or a start failure: exit with this code.
+    Exit(i32),
+    /// An update swapped the program files; server and sources are stopped, the port is free.
+    Update(Handoff, String, u16),
+}
+
+/// Runs the companion until Ctrl+C or until an update has started the new version. Returns the process exit code.
+///
+/// After an update that did not come up (see [`crate::update`]) the files are back to this version and the server
+/// and the sources start again in this process.
 pub async fn run(log: Log) -> i32 {
+    let updated_from = std::env::var(update::swap::UPDATED_FROM_ENV)
+        .ok()
+        .filter(|v| !v.is_empty());
+    if let Some(from) = &updated_from {
+        log.info(t!(
+            "update.startedAfterUpdate",
+            from = from,
+            version = update::VERSION
+        ));
+    }
+    let mut port_just_freed = updated_from.is_some();
+    loop {
+        match run_round(&log, port_just_freed).await {
+            Ended::Exit(code) => return code,
+            Ended::Update(handoff, host, port) => {
+                let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+                let cwd =
+                    std::env::current_dir().unwrap_or_else(|_| handoff.paths.dir().to_path_buf());
+                let relauncher = SystemRelauncher { host, port };
+                if update::relaunch(
+                    &handoff,
+                    &relauncher,
+                    &args,
+                    &cwd,
+                    &update::state::path(),
+                    &crate::store::system_clock(),
+                    &log,
+                    update::READY_TIMEOUT,
+                )
+                .await
+                {
+                    return 0;
+                }
+                port_just_freed = true;
+            }
+        }
+    }
+}
+
+/// Binds the server; when the port was just given up by another process (an update), retries for up to 20 seconds
+/// while it is still in use.
+async fn start_server(
+    opts: ServerOptions,
+    deps: ServerDeps,
+    retry: bool,
+) -> std::io::Result<server::Server> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        match server::start(opts.clone(), deps.clone()).await {
+            Err(e)
+                if retry
+                    && e.kind() == std::io::ErrorKind::AddrInUse
+                    && tokio::time::Instant::now() < deadline =>
+            {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            r => return r,
+        }
+    }
+}
+
+async fn run_round(log: &Log, port_just_freed: bool) -> Ended {
+    let log = log.clone();
+    let start_ms = crate::util::now_ms();
     let cfg = match config::load() {
         Ok(c) => c,
         Err(e) => {
             log.error(format!("{}: {e}", config::config_path().display()));
-            return 1;
+            return Ended::Exit(1);
         }
     };
     ingest::load_services(&services_local_files(), &log);
@@ -58,7 +139,7 @@ pub async fn run(log: Log) -> i32 {
             Ok(s) => crate::secrets::gmail_app_password(&s),
             Err(e) => {
                 log.error(format!("{}: {e}", crate::secrets::SECRETS_FILE));
-                return 1;
+                return Ended::Exit(1);
             }
         }
     } else {
@@ -94,6 +175,7 @@ pub async fn run(log: Log) -> i32 {
     let on_nudge = {
         let sources = sources.clone();
         let log = log.clone();
+        let last_nudge = last_nudge.clone();
         Arc::new(move |_client: Client, hostname: &str| {
             let now = crate::util::now_ms();
             {
@@ -125,8 +207,47 @@ pub async fn run(log: Log) -> i32 {
 
     let Some(port) = cfg.port() else {
         log.error(t!("doctor.config.badPort", port = cfg.port_text()));
-        return 1;
+        return Ended::Exit(1);
     };
+
+    // The updater: a code that waits (unused and not expired), or a nudge within the burst window (an OTP field
+    // is open and a client waits for its code), postpones an install
+    let busy: update::BusyFn = {
+        let store = store.clone();
+        let last_nudge = last_nudge.clone();
+        let window_ms = (cfg.burst_seconds().max(0.0) * 1000.0) as i64;
+        Arc::new(move || {
+            let nudged = *last_nudge.lock().unwrap();
+            store.recent().iter().any(|c| !c.used)
+                || (nudged > 0 && crate::util::now_ms() - nudged < window_ms.max(NUDGE_GAP_MS))
+        })
+    };
+    let updater = Updater::new(
+        update::Settings::for_this_install(&cfg, start_ms),
+        crate::store::system_clock(),
+        busy,
+        log.clone(),
+    );
+    let (update_tx, update_rx) = mpsc::channel::<update::Request>(4);
+    let (handoff_tx, mut handoff_rx) = oneshot::channel::<Handoff>();
+    let updater_task = tokio::spawn(updater.run(update_rx, handoff_tx));
+    let on_update: server::UpdateFn = Arc::new(move || {
+        let tx = update_tx.clone();
+        Box::pin(async move {
+            let (reply_tx, reply_rx) = oneshot::channel();
+            let failed = || {
+                json!({ "ok": true, "current": update::VERSION, "result": "failed", "latest": null,
+                        "reason": "the updater is not running" })
+            };
+            if tx.send(update::Request { reply: reply_tx }).await.is_err() {
+                return failed();
+            }
+            reply_rx
+                .await
+                .map(|r| r.json())
+                .unwrap_or_else(|_| failed())
+        })
+    });
     let opts = ServerOptions {
         host: cfg.host(),
         port,
@@ -139,26 +260,38 @@ pub async fn run(log: Log) -> i32 {
         store,
         on_nudge,
         status,
+        on_update: Some(on_update),
         log: log.clone(),
     };
-    let server = match server::start(opts, deps).await {
+    let host = cfg.host();
+    let server = match start_server(opts, deps, port_just_freed).await {
         Ok(s) => s,
-        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-            // A second instance (or another program) on the port: one clear line
-            log.error(t!("server.portInUse", port = port));
-            return 1;
-        }
         Err(e) => {
-            log.error(format!("{} {e}", t!("server.error")));
-            return 1;
+            if e.kind() == std::io::ErrorKind::AddrInUse {
+                // A second instance (or another program) on the port: one clear line
+                log.error(t!("server.portInUse", port = port));
+            } else {
+                log.error(format!("{} {e}", t!("server.error")));
+            }
+            updater_task.abort();
+            for s in sources.iter() {
+                s.stop();
+            }
+            return Ended::Exit(1);
         }
     };
     log.info(t!("index.config", path = config::config_path().display()));
 
-    let _ = tokio::signal::ctrl_c().await;
+    let ended = tokio::select! {
+        _ = tokio::signal::ctrl_c() => Ended::Exit(0),
+        Ok(handoff) = &mut handoff_rx => {
+            Ended::Update(handoff, crate::doctor::probe_host(&host), port)
+        }
+    };
+    updater_task.abort();
     for s in sources.iter() {
         s.stop();
     }
     server.stop().await;
-    0
+    ended
 }

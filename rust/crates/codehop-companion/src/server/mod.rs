@@ -111,6 +111,10 @@ pub struct ServerOptions {
 
 pub type NudgeFn = Arc<dyn Fn(Client, &str) + Send + Sync>;
 pub type StatusFn = Arc<dyn Fn() -> Value + Send + Sync>;
+/// Runs an update request (`POST /api/update`) and returns the JSON answer.
+pub type UpdateFn = Arc<
+    dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = Value> + Send>> + Send + Sync,
+>;
 
 /// What the server works with besides its options.
 #[derive(Clone)]
@@ -118,6 +122,8 @@ pub struct ServerDeps {
     pub store: Arc<CodeStore>,
     pub on_nudge: NudgeFn,
     pub status: StatusFn,
+    /// The updater, for `POST /api/update`; `None` answers that path with 404 `not_found`.
+    pub on_update: Option<UpdateFn>,
     pub log: Log,
 }
 
@@ -572,7 +578,10 @@ async fn route<S: AsyncRead + AsyncWrite + Unpin>(
     let path = url.path().to_string();
     let method = head.method.as_str();
     if method == "GET" && path == "/health" {
-        return Ok(Some(Response::json(200, &json!({ "ok": true }))));
+        return Ok(Some(Response::json(
+            200,
+            &json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") }),
+        )));
     }
     if !origin_allowed(head.header("origin")) {
         return Ok(Some(fail("origin_not_allowed")));
@@ -672,6 +681,17 @@ async fn route<S: AsyncRead + AsyncWrite + Unpin>(
 
     if method == "GET" && path == "/api/status" {
         return Ok(Some(Response::json(200, &(ctx.deps.status)())));
+    }
+
+    // Check for an update now and install it (codehop-companion update). Only from this PC, with the extension
+    // token; the answer comes once the check and the download are done.
+    if method == "POST" && path == "/api/update" {
+        if let Some(update) = &ctx.deps.on_update {
+            if client != Client::Extension {
+                return Ok(Some(fail("extension_only")));
+            }
+            return Ok(Some(Response::json(200, &update().await)));
+        }
     }
 
     Ok(Some(fail("not_found")))

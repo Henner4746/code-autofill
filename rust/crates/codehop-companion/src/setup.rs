@@ -299,6 +299,7 @@ pub async fn main(what: Option<&str>) -> i32 {
         phone(&mut cfg);
     }
     println!("\n{}", t!("setup.done"));
+    println!("{}", t!("setup.autoUpdate"));
     0
 }
 

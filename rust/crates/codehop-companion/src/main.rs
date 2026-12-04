@@ -3,9 +3,10 @@
 //!   codehop-companion [run [--log]]                  run the companion (--log: write companion.log in the data dir)
 //!   codehop-companion setup [tokens|gmail|outlook|phone]
 //!   codehop-companion doctor                         read-only self-check
+//!   codehop-companion update [--check]               check for a new version now and install it (--check: only report)
 //!   codehop-companion autostart install|remove [--what-if]
 
-use codehop_companion::{app, autostart, config, doctor, log::Log, setup, t};
+use codehop_companion::{app, autostart, config, doctor, log::Log, setup, t, update};
 
 fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_multi_thread()
@@ -46,6 +47,8 @@ fn main() {
             // Only the message: a stack or error object could drag secrets along
             doctor::main().await
         }),
+        ["update"] => runtime().block_on(update::cli::main(false)),
+        ["update", "--check"] => runtime().block_on(update::cli::main(true)),
         ["autostart", "install"] => autostart::run(false, false),
         ["autostart", "install", "--what-if"] => autostart::run(false, true),
         ["autostart", "remove"] => autostart::run(true, false),

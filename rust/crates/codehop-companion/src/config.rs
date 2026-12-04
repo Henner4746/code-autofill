@@ -194,6 +194,15 @@ impl Config {
         number(self.get(&["burst", "intervalSeconds"]), 3.0)
     }
 
+    /// `autoUpdate`: automatic updates from GitHub releases. On unless set to `false` (or another falsy value); the
+    /// key is not part of the defaults, so config.json only carries it when the user adds it.
+    pub fn auto_update(&self) -> bool {
+        match self.get(&["autoUpdate"]) {
+            None | Some(Value::Null) => true,
+            v => truthy(v),
+        }
+    }
+
     /// Fills missing tokens with 24 random bytes in base64url (32 characters). Returns true if one was created.
     pub fn ensure_tokens(&mut self) -> bool {
         let mut changed = false;
@@ -304,6 +313,16 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.starts_with("{\n  \"port\": 47823,"));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn auto_update_defaults_to_on() {
+        assert!(Config::from_user(&json!({})).auto_update());
+        assert!(Config::from_user(&json!({ "autoUpdate": true })).auto_update());
+        assert!(Config::from_user(&json!({ "autoUpdate": null })).auto_update());
+        assert!(!Config::from_user(&json!({ "autoUpdate": false })).auto_update());
+        assert!(!Config::from_user(&json!({ "autoUpdate": 0 })).auto_update());
+        assert!(defaults().get("autoUpdate").is_none());
     }
 
     #[test]

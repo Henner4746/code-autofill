@@ -50,6 +50,7 @@ struct Fake {
     calls_firewall: AtomicUsize,
     calls_imap: AtomicUsize,
     calls_tls: AtomicUsize,
+    update_state: Option<String>,
 }
 
 fn healthy() -> Fake {
@@ -87,6 +88,7 @@ fn healthy() -> Fake {
         calls_firewall: AtomicUsize::new(0),
         calls_imap: AtomicUsize::new(0),
         calls_tls: AtomicUsize::new(0),
+        update_state: None,
     }
 }
 
@@ -136,6 +138,9 @@ impl Probes for Fake {
             self.calls_imap.fetch_add(1, Ordering::SeqCst);
             self.imap
         })
+    }
+    fn update_state(&self) -> Option<String> {
+        self.update_state.clone()
     }
     fn tls_reachable<'a>(&'a self, _: &'a str) -> BoxFuture<'a, bool> {
         Box::pin(async move {
@@ -337,7 +342,7 @@ async fn healthy_setup_is_all_ok_and_prints_no_secret() {
         vec![Status::Ok; results.len()],
         "{report}"
     );
-    assert_eq!(results.len(), 11);
+    assert_eq!(results.len(), 12);
     for secret in [EXT, PHONE, APP_PASSWORD, "refresh-secret-xyz", CLIENT_ID] {
         assert!(!report.contains(secret), "{secret}");
     }
@@ -648,4 +653,68 @@ async fn health_reads_the_companion_answer() {
     });
     assert!(health("127.0.0.1", port).await);
     assert!(!health("127.0.0.1", port).await);
+}
+
+#[tokio::test]
+async fn update_line_reports_the_updater_state() {
+    let _g = english();
+    let line = |state: Option<serde_json::Value>, config: Option<serde_json::Value>| {
+        let mut p = healthy();
+        p.update_state = state.map(|s| s.to_string());
+        if let Some(c) = config {
+            p.config = Some(c.to_string());
+        }
+        let cfg = check_config(p.config.as_deref(), "config.json").0.unwrap();
+        check_update(&cfg, &p)
+    };
+    let never = line(None, None);
+    assert_eq!(never.status, Status::Ok);
+    assert!(has(&never.text, "no check yet"), "{}", never.text);
+
+    let current = line(
+        Some(json!({ "lastCheck": 1_800_000_000_000i64, "latest": "2.0.0-dev" })),
+        None,
+    );
+    assert_eq!(current.status, Status::Ok);
+    assert!(has(&current.text, "2.0.0-dev"), "{}", current.text);
+
+    let pending = line(
+        Some(json!({ "lastCheck": 1_800_000_000_000i64, "latest": "2.0.1" })),
+        None,
+    );
+    assert_eq!(pending.status, Status::Ok);
+    assert!(has(&pending.text, "2.0.1"), "{}", pending.text);
+    assert!(has(&pending.text, "no code is waiting"), "{}", pending.text);
+
+    let failed = line(
+        Some(json!({ "lastCheck": 1_800_000_000_000i64, "error": "network error: timed out" })),
+        None,
+    );
+    assert_eq!(failed.status, Status::Warn);
+    assert!(
+        has(&failed.text, "network error: timed out"),
+        "{}",
+        failed.text
+    );
+    assert!(failed.hint.unwrap().contains("codehop-companion update"));
+
+    let rolled = line(Some(json!({ "rolledBack": "2.0.1", "error": "x" })), None);
+    assert_eq!(rolled.status, Status::Warn);
+    assert!(has(&rolled.text, "2.0.1"), "{}", rolled.text);
+
+    let off = line(
+        Some(json!({ "lastCheck": 1 })),
+        Some(
+            json!({ "port": 47823, "tokens": { "extension": EXT, "phone": PHONE }, "autoUpdate": false }),
+        ),
+    );
+    assert_eq!(off.status, Status::Ok);
+    assert!(has(&off.text, "off"), "{}", off.text);
+
+    let mut linux = healthy();
+    linux.windows = false;
+    let cfg = check_config(linux.config.as_deref(), "config.json")
+        .0
+        .unwrap();
+    assert_eq!(check_update(&cfg, &linux).status, Status::Warn);
 }

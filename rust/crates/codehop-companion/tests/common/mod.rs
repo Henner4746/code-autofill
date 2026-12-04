@@ -1,6 +1,7 @@
 //! Helpers shared by the integration tests: a server on an ephemeral port, a raw HTTP client and a WebSocket client.
 #![allow(dead_code)]
 
+pub mod fake_github;
 pub mod fake_graph;
 pub mod fake_imap;
 
@@ -43,6 +44,7 @@ pub struct Start {
     pub hmac: Option<String>,
     pub clock: Option<Arc<AtomicI64>>,
     pub log: Log,
+    pub on_update: Option<server::UpdateFn>,
 }
 
 impl Default for Start {
@@ -53,6 +55,7 @@ impl Default for Start {
             hmac: None,
             clock: None,
             log: Log::quiet(),
+            on_update: None,
         }
     }
 }
@@ -77,6 +80,7 @@ pub async fn start(s: Start) -> TestServer {
         store: store.clone(),
         on_nudge: Arc::new(move |c, h| n.lock().unwrap().push((c, h.to_string()))),
         status: Arc::new(|| server::status_json(Vec::new(), 0)),
+        on_update: s.on_update,
         log: s.log,
     };
     let server = server::start(opts, deps).await.unwrap();
