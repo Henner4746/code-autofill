@@ -16,8 +16,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.Editable
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.TextWatcher
 import android.text.format.DateUtils
 import android.text.style.TtsSpan
 import android.view.HapticFeedbackConstants
@@ -96,7 +98,9 @@ class MainActivity : Activity() {
     private val earlierRows = mutableListOf<Pair<Code, View>>()
 
     private var setupExpanded = false
-    private var smsRefused = false
+
+    /** An SMS request was denied in this session; together with [smsBlocked] it shows the restricted-settings helper. */
+    private var smsDenied = false
     private var notificationsRefused = false
 
     private enum class AccountState { SIGNED_OUT, WATCHING, EXPIRED, ERROR }
@@ -111,6 +115,10 @@ class MainActivity : Activity() {
         val title: Int,
         val reason: Int,
         val action: Int,
+        /** Keeps its button once done (an action that can be repeated, like sending a test code). */
+        val repeatable: Boolean = false,
+        /** Shown instead of "Done" when the step is done. */
+        val doneText: Int = R.string.done,
         val run: () -> Unit,
     )
 
@@ -159,7 +167,6 @@ class MainActivity : Activity() {
     override fun onPause() {
         CodeRepo.unlisten(onCodes)
         main.removeCallbacks(tick)
-        saveClientIds()
         super.onPause()
     }
 
@@ -167,13 +174,12 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         val denied = grantResults.isNotEmpty() && grantResults[0] != PackageManager.PERMISSION_GRANTED
         val perm = permissions.firstOrNull()
-        // Denied without a dialog: either "don't ask again" or, for apps installed as an APK on Android 13+,
-        // a restricted setting. Both are fixed in App info, so the checklist offers that next.
-        if (denied && perm != null && !shouldShowRequestPermissionRationale(perm)) {
-            when (requestCode) {
-                REQ_SMS -> smsRefused = true
-                REQ_NOTIFICATIONS -> notificationsRefused = true
-            }
+        // Any denied SMS request shows the restricted-settings helper: for apps installed as an APK on Android 13+
+        // the request is refused without a dialog, and App info is where it is unlocked.
+        if (denied && requestCode == REQ_SMS) smsDenied = true
+        // Notifications denied without a dialog ("don't ask again"): the step opens the system settings instead
+        if (denied && perm != null && requestCode == REQ_NOTIFICATIONS && !shouldShowRequestPermissionRationale(perm)) {
+            notificationsRefused = true
         }
         refresh()
     }
@@ -302,10 +308,18 @@ class MainActivity : Activity() {
             toast(getString(R.string.saved))
             refresh()
         }
-        // Own OAuth client IDs (e.g. a personal Google project without the warning screen)
+        // Own OAuth client IDs (e.g. a personal Google project without the warning screen), saved as they are
+        // typed: the sign-in buttons use them right away, also without leaving the field first
         for ((p, field) in clientFields) {
             field.setText(prefs.clientIdOverride(p))
-            field.setOnFocusChangeListener { _, has -> if (!has) saveClientIds() }
+            field.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) {
+                    val v = s?.toString().orEmpty().trim()
+                    if (v != prefs.clientIdOverride(p)) prefs.setClientIdOverride(p, v)
+                }
+            })
         }
 
         findViewById<View>(R.id.privacy).setOnClickListener { showPrivacy() }
@@ -324,24 +338,14 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_ADVANCED, advanced.visibility == View.VISIBLE)
         outState.putBoolean(STATE_SETUP, setupExpanded)
+        outState.putBoolean(STATE_SMS_DENIED, smsDenied)
     }
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
         super.onRestoreInstanceState(savedInstanceState)
         showAdvanced(savedInstanceState.getBoolean(STATE_ADVANCED))
         setupExpanded = savedInstanceState.getBoolean(STATE_SETUP)
-    }
-
-    private fun saveClientIds() {
-        var changed = false
-        for ((p, field) in clientFields) {
-            val v = field.text.toString().trim()
-            if (v != prefs.clientIdOverride(p)) {
-                prefs.setClientIdOverride(p, v)
-                changed = true
-            }
-        }
-        if (changed) accountsKey = ""
+        smsDenied = savedInstanceState.getBoolean(STATE_SMS_DENIED)
     }
 
     private fun showPrivacy() {
@@ -357,7 +361,7 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         val codes = CodeRepo.recent()
-        val ids = codes.map { it.id }
+        val ids = codes.map { "${it.id}:${it.used}" }
         if (ids != shownCodes) renderCodes(codes) else updateTimes()
 
         val acc = Provider.entries.associateWith { accountState(it) }
@@ -381,6 +385,13 @@ class MainActivity : Activity() {
 
     private fun smsGranted() = checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
 
+    /**
+     * Asked before and the system would not show the dialog again ("don't ask again" or a restricted setting).
+     * Before the first request the rationale is false too, which is why [Prefs.smsAsked] is needed.
+     */
+    private fun smsBlocked() =
+        prefs.smsAsked && !smsGranted() && !shouldShowRequestPermissionRationale(Manifest.permission.RECEIVE_SMS)
+
     private fun hasTelephony() = packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
 
     /** Header: one line that says whether Codehop is working, with an icon and words. */
@@ -403,7 +414,7 @@ class MainActivity : Activity() {
     // ------------------------------------------------ Codes
 
     private fun renderCodes(codes: List<Code>) {
-        shownCodes = codes.map { it.id }
+        shownCodes = codes.map { "${it.id}:${it.used}" }
         val latest = codes.firstOrNull()
         heroShown = latest
         hero.visibility = if (latest != null) View.VISIBLE else View.GONE
@@ -420,6 +431,8 @@ class MainActivity : Activity() {
                 setIcon(heroCaution, cautionIcon(caution), cautionColor(caution))
                 heroCautionHint.setText(if (caution == Caution.FINANCE) R.string.caution_hint_finance else R.string.caution_hint_sender)
             }
+            // Used on another device (or here): greyed out, still copyable
+            heroCode.alpha = if (latest.used) USED_ALPHA else 1f
             heroProgress.max = ((latest.expiresAt - latest.receivedAt) / 1000).toInt().coerceAtLeast(1)
             setCopyLabel(copied = false)
         }
@@ -431,7 +444,10 @@ class MainActivity : Activity() {
         earlier.visibility = if (rest.isEmpty()) View.GONE else View.VISIBLE
         for (c in rest) {
             val row = layoutInflater.inflate(R.layout.item_code, earlier, false)
-            row.findViewById<TextView>(R.id.code).text = verbatim(Format.groupCode(c.code), c.code)
+            row.findViewById<TextView>(R.id.code).apply {
+                text = verbatim(Format.groupCode(c.code), c.code)
+                if (c.used) alpha = USED_ALPHA
+            }
             val caution = Policy.caution(c)
             row.findViewById<TextView>(R.id.caution).apply {
                 if (caution != null) {
@@ -451,24 +467,22 @@ class MainActivity : Activity() {
     private fun updateTimes() {
         val now = System.currentTimeMillis()
         heroShown?.let { c ->
-            heroMeta.text = getString(R.string.joined, c.sourceName, age(c, now))
+            heroMeta.text = withUsed(c, getString(R.string.joined, c.sourceName, c.ageText(this, now)))
             val left = ((c.expiresAt - now) / 1000).coerceAtLeast(0)
             heroProgress.progress = left.toInt()
             // "9:52" rather than "09:52"
             heroExpiry.text = getString(R.string.expires_in, DateUtils.formatElapsedTime(left).removePrefix("0"))
         }
         for ((c, row) in earlierRows) {
-            val meta = getString(R.string.joined, c.label, age(c, now))
+            val meta = withUsed(c, getString(R.string.joined, c.label, c.ageText(this, now)))
             row.findViewById<TextView>(R.id.meta).text = meta
             val spoken = Policy.caution(c)?.let { getString(R.string.joined, meta, Notifier.cautionText(this, it)) } ?: meta
             row.contentDescription = copyDescription(c, spoken)
         }
     }
 
-    private fun age(c: Code, now: Long): String {
-        val minutes = ((now - c.receivedAt) / 60_000).toInt()
-        return if (minutes < 1) getString(R.string.age_now) else resources.getQuantityString(R.plurals.age_minutes, minutes, minutes)
-    }
+    /** "SMS · 2 min ago · Used" for a code that was used on another device (or reported from here). */
+    private fun withUsed(c: Code, meta: String) = if (c.used) getString(R.string.joined, meta, getString(R.string.code_used)) else meta
 
     /** "Copy code 123 456, Amazon · SMS · 2 min ago", with the digits marked so TalkBack reads them one by one. */
     private fun copyDescription(c: Code, meta: String): CharSequence {
@@ -486,8 +500,9 @@ class MainActivity : Activity() {
     }
 
     private fun copy(c: Code, v: View, fromHero: Boolean) {
-        // Android 13+ confirms a copy itself (clipboard overlay), so the toast would only repeat it
-        CodeRepo.copy(this, c.code, c.expiresAt, silent = Build.VERSION.SDK_INT >= 33)
+        // Android 13+ confirms a copy itself (clipboard overlay), so the toast would only repeat it.
+        // A code the paired PC knows is reported as used there.
+        CodeRepo.copyByUser(this, c, silent = Build.VERSION.SDK_INT >= 33)
         v.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         if (fromHero) {
             setCopyLabel(copied = true)
@@ -557,11 +572,19 @@ class MainActivity : Activity() {
         val autofillOk = getSystemService(AutofillManager::class.java)?.hasEnabledAutofillServices() == true
         return buildList {
             if (hasTelephony()) {
+                val blocked = !sms && smsBlocked()
                 add(Step("sms", sms, false, R.string.check_sms, R.string.check_sms_reason, R.string.allow) {
-                    requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), REQ_SMS)
+                    // A blocked request would return at once without a dialog: go where it can be allowed
+                    if (blocked) {
+                        openAppInfo()
+                    } else {
+                        prefs.smsAsked = true
+                        requestPermissions(arrayOf(Manifest.permission.RECEIVE_SMS), REQ_SMS)
+                    }
                 })
-                // Apps installed as an APK on Android 13+ may have SMS as a "restricted setting": App info unlocks it
-                if (!sms && smsRefused) {
+                // Apps installed as an APK on Android 13+ may have SMS as a "restricted setting": App info unlocks it.
+                // Only after a denied request or when the permission is blocked, never before the first tap.
+                if (!sms && (smsDenied || blocked)) {
                     add(Step("restricted", false, false, R.string.check_restricted, R.string.restricted_hint, R.string.app_info) { openAppInfo() })
                 }
             }
@@ -580,6 +603,14 @@ class MainActivity : Activity() {
             add(Step("autofill", autofillOk, true, R.string.check_autofill, R.string.check_autofill_reason, R.string.enable) {
                 open(Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:$packageName")))
             })
+            // Try the whole path without waiting for a real code: notification, clipboard, keyboard strip, tile
+            val testShown = CodeRepo.recent().any { it.test }
+            add(
+                Step(
+                    "test", testShown, true, R.string.check_test, R.string.check_test_reason, R.string.send_test,
+                    repeatable = true, doneText = R.string.check_test_sent,
+                ) { CodeRepo.addTest(this@MainActivity) },
+            )
         }
     }
 
@@ -622,9 +653,9 @@ class MainActivity : Activity() {
                 imageTintList = getColorStateList(if (s.done) R.color.primary else R.color.on_surface_variant)
             }
             row.findViewById<TextView>(R.id.title).setText(s.title)
-            row.findViewById<TextView>(R.id.detail).setText(if (s.done) R.string.done else s.reason)
+            row.findViewById<TextView>(R.id.detail).setText(if (s.done) s.doneText else s.reason)
             row.findViewById<Button>(R.id.action).apply {
-                visibility = if (s.done) View.GONE else View.VISIBLE
+                visibility = if (s.done && !s.repeatable) View.GONE else View.VISIBLE
                 setText(s.action)
                 setOnClickListener { s.run() }
             }
@@ -765,5 +796,9 @@ class MainActivity : Activity() {
         const val REQ_NOTIFICATIONS = 2
         const val STATE_ADVANCED = "advancedOpen"
         const val STATE_SETUP = "setupOpen"
+        const val STATE_SMS_DENIED = "smsDenied"
+
+        /** Alpha of a used code (Material's disabled-content emphasis). */
+        const val USED_ALPHA = 0.38f
     }
 }

@@ -67,11 +67,19 @@ class BootReceiver : BroadcastReceiver() {
     }
 }
 
+/** "Copy" in a code notification (button or body). */
 class CopyReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        val code = intent.getStringExtra("code") ?: return
-        val expiresAt = intent.getLongExtra("expiresAt", System.currentTimeMillis() + 10 * 60_000L)
-        CodeRepo.copy(ctx, code, expiresAt)
+        val known = intent.getStringExtra("id")?.let { CodeRepo.get(it) }
+        if (known != null) {
+            // Also tells the paired PC that the code was used, if it knows the code
+            CodeRepo.copyByUser(ctx, known)
+        } else {
+            // The process was restarted since the notification was posted: the code is only in the intent
+            val code = intent.getStringExtra("code") ?: return
+            val expiresAt = intent.getLongExtra("expiresAt", System.currentTimeMillis() + 10 * 60_000L)
+            CodeRepo.copy(ctx, code, expiresAt)
+        }
         ctx.getSystemService(NotificationManager::class.java).cancel(intent.getIntExtra("nid", 0))
     }
 }

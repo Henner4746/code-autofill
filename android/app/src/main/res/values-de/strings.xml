@@ -24,6 +24,7 @@
     <string name="caution_hint_finance">Wird nicht automatisch kopiert. Prüfe Betrag und Empfänger, bevor du bestätigst.</string>
     <string name="a11y_copy_row">Code %1$s kopieren, %2$s</string>
     <string name="section_earlier">Frühere Codes</string>
+    <string name="code_used">Verwendet</string>
 
     <!-- Leerer Zustand -->
     <string name="empty_title">Warte auf Codes</string>
@@ -46,6 +47,11 @@
     <string name="check_background_reason">Sonst pausiert Android Codehop, und Codes aus Mails kommen verspätet an.</string>
     <string name="check_autofill">Vorschläge in der Tastaturleiste</string>
     <string name="check_autofill_reason">Optional. Zeigt Codes direkt über der Tastatur und ersetzt den bisherigen Autofill-Dienst.</string>
+    <string name="check_test">Testcode senden</string>
+    <string name="check_test_reason">Zeigt den Probe-Code 000 000 so, wie ein echter Code ankommt: Benachrichtigung, Tastaturleiste und Schnelleinstellungen-Kachel. Er verlässt dieses Handy nie.</string>
+    <string name="check_test_sent">Testcode gesendet. Sieh in der Benachrichtigung und in der Tastaturleiste nach.</string>
+    <string name="send_test">Senden</string>
+    <string name="test_service">Test</string>
     <string name="allow">Erlauben</string>
     <string name="configure">Einstellen</string>
     <string name="enable">Aktivieren</string>
@@ -114,7 +120,7 @@
     <string name="ch_sync_desc">Dauerhafte Benachrichtigung, solange die App auf Codes vom PC wartet</string>
     <string name="notif_copy">%1$s kopieren</string>
     <string name="notif_public_title">Code von %1$s</string>
-    <string name="notif_in_clipboard"> · in Zwischenablage</string>
+    <string name="notif_in_clipboard">" · in Zwischenablage"</string>
     <string name="ch_codes_quiet_name">Zu prüfende Codes</string>
     <string name="ch_codes_quiet_desc">Codes aus Spam, von nicht bestätigten Absendern, Banken und Zahlungsdiensten. Werden lautlos angezeigt und nie automatisch kopiert.</string>
     <string name="caution_spam">Spam</string>
@@ -133,8 +139,14 @@
     <string name="reauth_title">Bei %1$s neu anmelden</string>
     <string name="reauth_text">Die Anmeldung ist abgelaufen. Antippen, um dich neu anzumelden.</string>
 
+    <!-- Schnelleinstellungen-Kachel -->
+    <string name="tile_check_mail">Tippen, um Mails zu prüfen</string>
+    <string name="tile_check_mail_a11y">Kein neuer Code. Mails jetzt prüfen</string>
+    <string name="tile_copy_a11y">Code von %1$s kopieren</string>
+
     <string name="err_token">Token falsch</string>
     <string name="err_denied">Zugriff verweigert</string>
     <string name="err_http">Fehler %1$d</string>
+    <string name="err_http_code">Fehler %1$d (%2$s)</string>
     <string name="err_sms_forward">SMS-Weiterleitung: %1$s</string>
 </resources>

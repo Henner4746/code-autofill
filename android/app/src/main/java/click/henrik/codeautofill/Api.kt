@@ -1,6 +1,7 @@
 package click.henrik.codeautofill
 
 import android.content.Context
+import android.net.Uri
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -18,13 +19,26 @@ class Api(private val ctx: Context) {
         return c
     }
 
+    /** Non-2xx answer; [error] is the companion's stable error code (`{"error":"…","message":"…"}`) if it sent one. */
+    class ApiError(val status: Int, val error: String?, message: String) : IllegalStateException(message)
+
     private fun HttpURLConnection.body(): String {
         val code = responseCode
         val stream = if (code in 200..299) inputStream else errorStream
         val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
-        if (code !in 200..299) throw IllegalStateException(
-            when (code) { 401 -> ctx.getString(R.string.err_token); 403 -> ctx.getString(R.string.err_denied); else -> ctx.getString(R.string.err_http, code) }
-        )
+        if (code !in 200..299) {
+            val error = runCatching { JSONObject(text).optString("error") }.getOrNull()?.takeIf { it.isNotEmpty() }
+            throw ApiError(
+                code,
+                error,
+                when {
+                    code == 401 -> ctx.getString(R.string.err_token)
+                    code == 403 -> ctx.getString(R.string.err_denied)
+                    error != null -> ctx.getString(R.string.err_http_code, code, error)
+                    else -> ctx.getString(R.string.err_http, code)
+                },
+            )
+        }
         return text
     }
 
@@ -55,14 +69,42 @@ class Api(private val ctx: Context) {
         }
     }
 
-    /** Long-Polling: wartet bis zu 45 s auf neue Codes (Gmail/Outlook/SMS). */
-    fun waitCodes(since: Long): Pair<List<Code>, Long> {
+    /** One answer of [waitCodes]: new codes, PC ids of codes marked used meanwhile, and the next `since`. */
+    class Wait(val codes: List<Code>, val used: List<String>, val now: Long)
+
+    /** Long-Polling: wartet bis zu 45 s auf neue Codes (Gmail/Outlook/SMS) oder `used`-Ereignisse. */
+    fun waitCodes(since: Long): Wait {
         val c = open("/api/wait?since=$since", 60_000)
         try {
             val o = JSONObject(c.body())
             val arr = o.optJSONArray("codes")
             val list = (0 until (arr?.length() ?: 0)).map { Code.fromJson(arr!!.getJSONObject(it), Services.load(ctx)) }
-            return list to o.optLong("now", System.currentTimeMillis())
+            val events = o.optJSONArray("events")
+            val used = (0 until (events?.length() ?: 0)).mapNotNull { i ->
+                events!!.optJSONObject(i)?.takeIf { it.optString("type") == "used" }?.optString("id")?.takeIf { it.isNotEmpty() }
+            }
+            return Wait(list, used, o.optLong("now", System.currentTimeMillis()))
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /**
+     * Tells the PC that the code with its id [pcId] was used here, so every other device greys it out.
+     * Idempotent on the companion. Returns false if the PC no longer knows the code (404 `code_not_found`).
+     */
+    fun markUsed(pcId: String): Boolean {
+        val c = open("/api/codes/${Uri.encode(pcId)}/used", 10_000)
+        try {
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.setFixedLengthStreamingMode(0)
+            c.outputStream.close()
+            c.body()
+            return true
+        } catch (e: ApiError) {
+            if (e.status == 404) return false
+            throw e
         } finally {
             c.disconnect()
         }

@@ -26,6 +26,14 @@ class Prefs(ctx: Context) {
         get() = p.getString("lastError", "") ?: ""
         set(v) = p.edit().putString("lastError", v).apply()
 
+    /**
+     * The SMS permission was requested at least once. Not a user setting: it tells "never asked" apart from
+     * "blocked" (both report no rationale), so the restricted-settings helper is not shown before the first tap.
+     */
+    var smsAsked: Boolean
+        get() = p.getBoolean("smsAsked", false)
+        set(v) = p.edit().putBoolean("smsAsked", v).apply()
+
     /** PC-Kopplung (optional): nur nötig, um SMS-Codes auch im Chrome am PC zu haben */
     val configured get() = url.isNotEmpty() && token.isNotEmpty()
 

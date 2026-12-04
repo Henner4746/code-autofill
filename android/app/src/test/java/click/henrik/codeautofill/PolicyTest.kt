@@ -153,41 +153,77 @@ class PolicyTest {
 
     @Test
     fun companionDecisionIsKept() {
-        fun c(autoSubmit: Boolean, serviceId: String? = null, preview: String = "Code 482913", spam: Boolean = false, verified: Boolean? = null) =
-            Policy.classifyCompanion(services, autoSubmit, spam, verified, serviceId, preview)
+        fun c(autoSubmit: Boolean, serviceId: String? = null, finance: Boolean = false, spam: Boolean = false, verified: Boolean? = null) =
+            Policy.classifyCompanion(services, autoSubmit, spam, verified, serviceId, finance)
 
         c(true, "github").let { assertEquals(Trust.TRUSTED, it.trust); assertFalse(it.finance) }
-        // Withheld because of the bank: trusted, finance
+        // Withheld because of the bank: trusted, finance (known locally, and flagged by the companion)
         c(false, "paypal").let { assertEquals(Trust.TRUSTED, it.trust); assertTrue(it.finance) }
-        // Withheld because of TAN wording
-        c(false, "github", "Ihre TAN für die Überweisung: 718293").let { assertEquals(Trust.TRUSTED, it.trust); assertTrue(it.finance) }
-        // Withheld with no local explanation: the sender was not trusted
+        c(false, "paypal", finance = true).let { assertEquals(Trust.TRUSTED, it.trust); assertTrue(it.finance) }
+        // Withheld because of TAN wording: only the companion saw the text, its finance flag says so
+        c(false, "github", finance = true).let { assertEquals(Trust.TRUSTED, it.trust); assertTrue(it.finance) }
+        c(false, finance = true).let { assertEquals(Trust.TRUSTED, it.trust); assertTrue(it.finance) }
+        // Withheld with no explanation: the sender was not trusted
         c(false, "github").let { assertEquals(Trust.UNVERIFIED, it.trust) }
         c(false).let { assertEquals(Trust.UNVERIFIED, it.trust) }
         // Explicit flags win
         c(true, "github", spam = true).let { assertEquals(Trust.SPAM, it.trust) }
         c(true, "github", verified = false).let { assertEquals(Trust.UNVERIFIED, it.trust) }
         c(false, "github", verified = true).let { assertEquals(Trust.TRUSTED, it.trust); assertTrue(it.finance) }
+        c(false, "github", finance = true, spam = true).let { assertEquals(Trust.SPAM, it.trust); assertTrue(it.finance) }
         // The companion allowed it, but the app knows the service as a bank: still never offered directly
         c(true, "paypal").let { assertTrue(it.finance) }
+        // A finance flag always blocks the fast path, even next to autoSubmit
+        c(true, "github", finance = true).let { assertFalse(Policy.offeredDirectly(it.trust, it.finance)) }
     }
 
     @Test
     fun companionJsonToCode() {
         val o = JSONObject()
             .put("id", "abc").put("code", "482193").put("source", "gmail").put("from", "PayPal <service@paypal.de>")
-            .put("serviceId", "paypal").put("serviceName", "PayPal").put("autoSubmit", false).put("preview", "Ihr PayPal-Code")
+            .put("serviceId", "paypal").put("serviceName", "PayPal").put("autoSubmit", false).put("finance", true)
             .put("receivedAt", 1000L).put("expiresAt", 601_000L)
         val c = Code.fromJson(o, services)
         assertEquals(Trust.TRUSTED, c.trust)
         assertTrue(c.finance)
         assertFalse(Policy.autoCopy(c))
         assertEquals(Caution.FINANCE, Policy.caution(c))
+        // The companion's id is kept for POST /api/codes/:id/used and for its "used" events
+        assertEquals("abc", c.pcId)
+        assertFalse(c.used)
+        assertFalse(c.test)
 
         val plain = Code.fromJson(JSONObject().put("id", "x").put("code", "8312").put("serviceId", JSONObject.NULL).put("autoSubmit", true), services)
         assertEquals(Trust.TRUSTED, plain.trust)
         assertFalse(plain.finance)
         assertTrue(Policy.autoCopy(plain))
         assertNull(Policy.caution(plain))
+    }
+
+    @Test
+    fun companionFinanceFlagReplacesPreview() {
+        // TAN wording for an otherwise ordinary service: the companion flags it, the app no longer sees the text
+        val tan = JSONObject()
+            .put("id", "t").put("code", "718293").put("serviceId", "github").put("autoSubmit", false).put("finance", true)
+        Code.fromJson(tan, services).let {
+            assertTrue(it.finance)
+            assertFalse(Policy.autoCopy(it))
+            assertFalse(Policy.inlineAutofill(it))
+            assertEquals(Caution.FINANCE, Policy.caution(it))
+        }
+        // A leftover "preview" field from an old companion is ignored: no finance flag, no finance code
+        val old = JSONObject()
+            .put("id", "o").put("code", "482913").put("serviceId", "github").put("autoSubmit", true)
+            .put("preview", "Ihre TAN für die Überweisung")
+        Code.fromJson(old, services).let { assertFalse(it.finance); assertTrue(Policy.autoCopy(it)) }
+        // Missing "finance" (companion up to 1.1) counts as false
+        val legacy = JSONObject().put("id", "l").put("code", "482913").put("serviceId", "github").put("autoSubmit", true)
+        assertFalse(Code.fromJson(legacy, services).finance)
+    }
+
+    @Test
+    fun companionUsedFlagIsRead() {
+        val o = JSONObject().put("id", "u").put("code", "482913").put("autoSubmit", true).put("used", true)
+        assertTrue(Code.fromJson(o, services).used)
     }
 }

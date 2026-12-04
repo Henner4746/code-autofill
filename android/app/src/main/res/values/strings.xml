@@ -32,6 +32,8 @@
     <string name="caution_hint_finance">Not copied automatically. Check the amount and the recipient before you confirm.</string>
     <string name="a11y_copy_row">Copy code %1$s, %2$s</string>
     <string name="section_earlier">Earlier codes</string>
+    <!-- A code that was entered on another device (shown greyed out) -->
+    <string name="code_used">Used</string>
 
     <!-- Empty state -->
     <string name="empty_title">Waiting for codes</string>
@@ -54,6 +56,12 @@
     <string name="check_background_reason">Otherwise Android pauses Codehop and codes from mail arrive late.</string>
     <string name="check_autofill">Suggestions in the keyboard strip</string>
     <string name="check_autofill_reason">Optional. Offers codes right above the keyboard and replaces your current autofill service.</string>
+    <string name="check_test">Send test code</string>
+    <string name="check_test_reason">Shows the dummy code 000 000 the way a real code arrives: notification, keyboard strip and Quick Settings tile. It never leaves this phone.</string>
+    <string name="check_test_sent">Test code sent. Check the notification and the keyboard strip.</string>
+    <string name="send_test">Send</string>
+    <!-- Service name of the dummy code -->
+    <string name="test_service">Test</string>
     <string name="allow">Allow</string>
     <string name="configure">Set up</string>
     <string name="enable">Enable</string>
@@ -122,7 +130,8 @@
     <string name="ch_sync_desc">Persistent notification while the app waits for codes from your PC</string>
     <string name="notif_copy">Copy %1$s</string>
     <string name="notif_public_title">Code from %1$s</string>
-    <string name="notif_in_clipboard"> · on clipboard</string>
+    <!-- Quoted: a leading space is otherwise dropped -->
+    <string name="notif_in_clipboard">" · on clipboard"</string>
     <string name="ch_codes_quiet_name">Codes to check</string>
     <string name="ch_codes_quiet_desc">Codes from spam, unverified senders, banks and payment services. Shown silently and never copied automatically.</string>
     <string name="caution_spam">Spam</string>
@@ -141,8 +150,15 @@
     <string name="reauth_title">Sign in to %1$s again</string>
     <string name="reauth_text">Your sign-in expired. Tap to sign in again.</string>
 
+    <!-- Quick Settings tile -->
+    <string name="tile_check_mail">Tap to check mail</string>
+    <string name="tile_check_mail_a11y">No new code. Check mail now</string>
+    <string name="tile_copy_a11y">Copy code from %1$s</string>
+
     <string name="err_token">Wrong token</string>
     <string name="err_denied">Access denied</string>
     <string name="err_http">Error %1$d</string>
+    <!-- %2$s is the companion's error code, e.g. rate_limited -->
+    <string name="err_http_code">Error %1$d (%2$s)</string>
     <string name="err_sms_forward">SMS forwarding: %1$s</string>
 </resources>

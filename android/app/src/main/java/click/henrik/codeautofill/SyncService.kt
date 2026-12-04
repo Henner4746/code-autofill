@@ -18,7 +18,8 @@ import kotlin.concurrent.thread
  * Holt Codes im Hintergrund:
  *  - direkt aus Gmail / Outlook (nach Anmeldung in der App), mostly in bursts: every 3 s for 2 minutes once an
  *    OTP field asks for autofill or the app is opened, otherwise every 90 s while the screen is on (see [PollSchedule]);
- *  - optional vom eigenen PC (Long-Polling), falls die App mit dem PC-Dienst gekoppelt ist.
+ *  - optional vom eigenen PC (Long-Polling), falls die App mit dem PC-Dienst gekoppelt ist; the same poll brings
+ *    `used` events, so a code entered on the PC is greyed out here and its notification removed.
  * Kein Server eines Dritten: Mails werden direkt bei Google/Microsoft gelesen und nur auf dem Gerät ausgewertet.
  * Stops itself when no account is usable and no PC is paired.
  */
@@ -226,9 +227,11 @@ class SyncService : Service() {
                     prefs.lastError = ""
                     setPc(getString(R.string.sync_connected))
                 }
-                val (codes, now) = Api(this).waitCodes(since)
-                for (c in codes) CodeRepo.add(this, c)
-                since = maxOf(since, codes.maxOfOrNull { it.receivedAt } ?: since, now - 60_000)
+                val w = Api(this).waitCodes(since)
+                for (c in w.codes) CodeRepo.add(this, c)
+                // Used on another device (or echoed back after this phone reported it): grey out, drop the notification
+                for (id in w.used) CodeRepo.markUsed(this, id)
+                since = maxOf(since, w.codes.maxOfOrNull { it.receivedAt } ?: since, w.now - 60_000)
                 prefs.lastSync = System.currentTimeMillis()
                 prefs.lastError = ""
                 backoff = 2_000L

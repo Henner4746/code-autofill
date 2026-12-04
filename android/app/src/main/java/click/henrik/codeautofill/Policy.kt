@@ -75,9 +75,10 @@ object Policy {
     /**
      * Code that the paired PC (companion) found. The companion already decided `autoSubmit`, which is false for
      * untrusted senders, banks/payment services and TAN wording. If the companion sends explicit `spam` or
-     * `verified` flags they are used; otherwise a withheld code that the local finance check cannot explain is
+     * `verified` flags they are used; otherwise a withheld code that the finance check cannot explain is
      * treated as coming from an unverified sender.
-     * @param preview the first 80 characters of the message as sent by the companion
+     * @param financeFlag the companion's `finance` field (bank/payment service or TAN/payment wording); the
+     *   companion sends no message text since 1.2, so the wording check happens there
      */
     fun classifyCompanion(
         services: Services,
@@ -85,10 +86,10 @@ object Policy {
         spam: Boolean,
         verified: Boolean?,
         serviceId: String?,
-        preview: String?,
+        financeFlag: Boolean,
     ): Verdict {
         val service = services.byId(serviceId)
-        val finance = service?.finance == true || paymentContext(preview)
+        val finance = service?.finance == true || financeFlag
         val trust = when {
             spam -> Trust.SPAM
             verified == false -> Trust.UNVERIFIED

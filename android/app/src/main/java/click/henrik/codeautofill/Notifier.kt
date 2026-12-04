@@ -78,6 +78,7 @@ object Notifier {
         val copy = PendingIntent.getBroadcast(
             ctx, nid,
             Intent(ctx, CopyReceiver::class.java)
+                .putExtra("id", c.id)
                 .putExtra("code", c.code)
                 .putExtra("expiresAt", c.expiresAt)
                 .putExtra("nid", nid),
