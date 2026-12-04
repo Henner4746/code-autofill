@@ -223,11 +223,18 @@ jobs:
   android:
     name: Android
     runs-on: ubuntu-latest
-    # A cold build takes about 3.5 minutes; this only stops a hung one.
-    timeout-minutes: 20
+    # A cold build takes about 3.5 minutes plus the native library (cargo-ndk for three ABIs and the binding check
+    # need about 8 more); this only stops a hung one.
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: android
+    env:
+      # The versions rust/crates/codehop-android/README.md lists for releases. RUSTUP_TOOLCHAIN makes every cargo and
+      # rustc call use it, also the ones Gradle starts.
+      RUSTUP_TOOLCHAIN: "1.95.0"
+      CARGO_NDK_VERSION: "4.1.2"
+      CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -235,14 +242,19 @@ jobs:
           # The merge commit and the base branch tip, for changed-paths.
           fetch-depth: 2
 
-      # Pull requests that touch neither the app nor the companion files it
-      # builds and tests with (services.json, test fixtures) skip the remaining steps.
+      # Pull requests that touch neither the app, its native library (codehop-android and
+      # codehop-core, the workspace files) nor the companion files codehop-core embeds and
+      # tests with (services.json, test fixtures) skip the remaining steps.
       - name: Does the pull request touch the Android app?
         id: changes
         uses: ./.github/actions/changed-paths
         with:
           paths: |
             android/
+            rust/Cargo.toml
+            rust/Cargo.lock
+            rust/crates/codehop-android/
+            rust/crates/codehop-core/
             companion/src/services.json
             companion/test/fixtures/
             .github/workflows/ci.yml
@@ -273,12 +285,52 @@ jobs:
           # visible to that pull request, never to main or to other branches.
           cache-read-only: false
 
+      # rustup is preinstalled on the runners; the three Android targets of the native library.
+      - name: Rust toolchain and Android targets
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt \
+            --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          rustc --version
+
+      - name: Install cargo-ndk
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        run: cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
+
+      # The NDK version android/app/build.gradle.kts pins (ndkVersion), so the library is built
+      # with the same compiler as a release.
+      - name: Android NDK
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        run: |
+          ndk=$(sed -n 's/^ *ndkVersion = "\([0-9.]*\)".*/\1/p' app/build.gradle.kts)
+          echo "Installing NDK $ndk"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > /dev/null
+
+      - name: Native library (format, Clippy, tests)
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        working-directory: rust
+        run: |
+          cargo fmt -p codehop-android --check
+          cargo clippy --locked -p codehop-android --all-targets -- -D warnings
+          cargo test --locked -p codehop-android
+
       # Configuration cache: lets Gradle run the tasks of the one :app project in
       # parallel (lint, unit tests and packaging overlap). Not used by the CodeQL
-      # build, which must compile everything in one traced, serial run.
+      # build, which must compile everything in one traced, serial run. The debug
+      # APK includes the native library (task cargoNdkBuild).
       - name: Lint, unit tests and debug APK
         if: ${{ steps.changes.outputs.changed == 'true' }}
         run: ./gradlew lintDebug testDebugUnitTest assembleDebug --configuration-cache --parallel --stacktrace
+
+      # The committed Kotlin bindings must be what UniFFI generates from the current Rust API.
+      - name: Kotlin bindings of the native library are current
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        run: |
+          ./gradlew generateRustBindings --configuration-cache --stacktrace
+          if ! git diff --exit-code -- app/src/main/java/click/henrik/codeautofill/core/; then
+            echo "::error::The committed Kotlin bindings are out of date. Run ./gradlew generateRustBindings in android/ and commit the result."
+            exit 1
+          fi
 
       - name: Upload lint and test reports
         if: ${{ failure() && steps.changes.outputs.changed == 'true' }}

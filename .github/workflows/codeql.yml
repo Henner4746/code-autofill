@@ -84,7 +84,8 @@ jobs:
           build-mode: ${{ matrix.build-mode }}
 
       # The Kotlin extractor only sees code that is actually compiled in this run:
-      # no build cache, no up-to-date tasks, no Kotlin daemon.
+      # no build cache, no up-to-date tasks, no Kotlin daemon. The native library
+      # (Rust) is left out: CodeQL analyses the Kotlin, and the APK is not used.
       # Maven Central sometimes answers runners with HTTP 429; dependencies already
       # downloaded stay in ~/.gradle, so a later attempt only fetches what is missing.
       - name: Build debug APK for analysis
@@ -95,7 +96,7 @@ jobs:
           for attempt in 1 2 3; do
             if ./gradlew assembleDebug \
                 --no-daemon --no-build-cache --no-configuration-cache --rerun-tasks \
-                -Pkotlin.compiler.execution.strategy=in-process; then
+                -Pkotlin.compiler.execution.strategy=in-process -Pcodehop.skipRust=true; then
               exit 0
             fi
             echo "Build attempt $attempt failed; retrying after $((attempt * 60)) s"
