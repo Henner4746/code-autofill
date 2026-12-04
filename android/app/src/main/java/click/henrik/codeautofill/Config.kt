@@ -7,7 +7,8 @@ package click.henrik.codeautofill
  * "Erweitert" eintragen und haben Vorrang.
  */
 object Config {
-    const val GOOGLE_CLIENT_ID = ""
+    // Google Cloud project "Codehop" (mail-sorter-501915), Android client bound to the release key, custom URI scheme enabled
+    const val GOOGLE_CLIENT_ID = "138485231941-aojgs5mor43f09j1ot2ctdor6jgjbb9c.apps.googleusercontent.com"
     // Entra app registration "Codehop" (personal Microsoft accounts only, Mail.Read delegated)
     const val MICROSOFT_CLIENT_ID = "503a5aa6-0d2d-43f5-a77a-74fdbd074b6b"
 
