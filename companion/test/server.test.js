@@ -281,6 +281,35 @@ test('long-poll /api/wait delivers used events', async (t) => {
   assert.deepEqual(r4.body.codes.map((c) => c.id), [next.id]);
 });
 
+test('long-poll with after: a code ingested later than its own time is still delivered', async (t) => {
+  const srv = await start();
+  t.after(srv.stop);
+  const wait = (q) => request(srv.port, { path: `/api/wait?${q}`, headers: bearer(TOKENS.phone) });
+
+  const first = srv.store.add(entry({ code: '246802', dedupeKey: 'first' }));
+  const r1 = await wait('since=0&after=0');
+  assert.deepEqual(r1.body.codes.map((c) => c.id), [first.id]);
+  // The mail arrived 3 s before the previous answer but reached the companion only now (IMAP or Graph delay)
+  const pending = wait(`since=${r1.body.now}&after=${r1.body.now + 1}`);
+  await delay(100);
+  const late = srv.store.add(entry({ dedupeKey: 'late', receivedAt: r1.body.now - 3000 }));
+  const r2 = await pending;
+  assert.deepEqual(r2.body.codes.map((c) => c.id), [late.id]);
+
+  // Not sent again once the client moves `after` on
+  const next = wait(`after=${r2.body.now + 1}`);
+  assert.equal(await Promise.race([next, delay(300).then(() => 'waiting')]), 'waiting');
+
+  // Without `after` the old comparison on the code's own time stays (older apps)
+  const legacy = wait(`since=${r1.body.now}`);
+  assert.equal(await Promise.race([legacy, delay(300).then(() => 'waiting')]), 'waiting');
+
+  // A new code answers both waiting polls (and lets the server stop without waiting 45 s for them)
+  const fresh = srv.store.add(entry({ code: '135790', dedupeKey: 'fresh' }));
+  assert.deepEqual((await next).body.codes.map((c) => c.id), [fresh.id]);
+  assert.deepEqual((await legacy).body.codes.map((c) => c.id), [fresh.id]);
+});
+
 test('old clients that know nothing about used keep working', async (t) => {
   const srv = await start();
   t.after(srv.stop);
@@ -452,7 +481,7 @@ test('SMS relay: only code, sender and service are kept; the text is gone after 
   assert.equal(r.status, 200);
   const [item] = srv.store.recent();
   assert.deepEqual(Object.keys(item).sort(), [
-    'autoSubmit', 'code', 'confidence', 'domains', 'expiresAt', 'finance', 'from', 'id', 'receivedAt', 'serviceId', 'serviceName', 'source', 'used', 'usedAt',
+    'addedAt', 'autoSubmit', 'code', 'confidence', 'domains', 'expiresAt', 'finance', 'from', 'id', 'receivedAt', 'serviceId', 'serviceName', 'source', 'used', 'usedAt',
   ]);
   assert.equal(item.code, '8312');
   assert.equal(item.from, 'Microsoft');

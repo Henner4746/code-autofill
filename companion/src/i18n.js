@@ -31,6 +31,7 @@ const STRINGS = {
     'ingest.code': '[code] {source} {sender} -> {code} (domains: {domains}, auto: {auto})',
 
     'services.localUnreadable': '[services] services.local.json could not be read:',
+    'services.localEntriesSkipped': '[services] services.local.json: {count} entries without id, name or with a malformed list were ignored',
 
     'server.error': '[server] Error:',
     'server.tooLarge': 'request body too large',
@@ -41,6 +42,8 @@ const STRINGS = {
     'server.portInUse': '[server] port {port} is already in use; is the companion already running? (npm run doctor)',
 
     'gmail.error': '[{name}] Error: {message}',
+    'gmail.retry': '[{name}] Could not load a new mail ({message}); trying again shortly',
+    'gmail.skipped': '[{name}] Gave up on a mail that could not be loaded: {message}',
     'gmail.folderMissing': 'Folder {folder} is not visible over IMAP (Gmail > Settings > Labels > "Show in IMAP")',
     'gmail.connected': '[{name}] connected: {path}',
     'gmail.authFailed': 'Sign-in failed - check the app password (it stops working when the Google password changes)',
@@ -194,6 +197,7 @@ const STRINGS = {
     'ingest.code': '[code] {source} {sender} -> {code} (Domains: {domains}, auto: {auto})',
 
     'services.localUnreadable': '[services] services.local.json konnte nicht gelesen werden:',
+    'services.localEntriesSkipped': '[services] services.local.json: {count} Einträge ohne id, name oder mit fehlerhafter Liste wurden ignoriert',
 
     'server.error': '[server] Fehler:',
     'server.tooLarge': 'Anfrage zu groß',
@@ -204,6 +208,8 @@ const STRINGS = {
     'server.portInUse': '[server] Port {port} ist schon belegt; läuft der Companion bereits? (npm run doctor)',
 
     'gmail.error': '[{name}] Fehler: {message}',
+    'gmail.retry': '[{name}] Neue Mail nicht ladbar ({message}); neuer Versuch gleich',
+    'gmail.skipped': '[{name}] Mail nach mehreren Versuchen übersprungen: {message}',
     'gmail.folderMissing': 'Ordner {folder} nicht per IMAP sichtbar (Gmail > Einstellungen > Labels > "In IMAP anzeigen")',
     'gmail.connected': '[{name}] verbunden: {path}',
     'gmail.authFailed': 'Anmeldung fehlgeschlagen – App-Passwort prüfen (wird bei Passwortänderung ungültig)',

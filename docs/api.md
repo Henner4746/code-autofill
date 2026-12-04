@@ -228,11 +228,13 @@ Long-poll for new codes — the Android app uses this instead of a WebSocket.
 
 | Query | Meaning |
 |---|---|
-| `since` | Epoch ms. Only codes with `receivedAt > since` and `used == false` are returned, and only `used` events for codes marked used after `since`. Default `0`. |
+| `after` | Recommended (since 1.2). The `now` of the previous answer. Returns unused codes that reached the companion at or after that time, and `used` events from then on. Default: not set, `since` applies. |
+| `since` | Older cursor, used when `after` is missing. Epoch ms. Only codes with `receivedAt > since` and `used == false` are returned, and only `used` events for codes marked used after `since`. Default `0`. |
 
 - If matching codes or events already exist, the response is immediate.
 - Otherwise the request is held open for up to **45 seconds** and answered as soon as the next new code arrives or the next code is marked used (or with empty lists on timeout). Changes from the same event-loop turn, such as a new code and a `used` event, come in one answer.
-- Use the returned `now` as the next `since`. Each event is then delivered once per poll chain.
+- Send the returned `now` as the next `after`. `since` compares the code's own time (`receivedAt` is the time the mail or SMS was received), and a mail can reach the companion seconds later than that; a client that polled in between would not get it with `since`. With `after` nothing is lost; something added in the same millisecond as `now` can come a second time, so keep codes and events by `id`.
+- Clients that must also talk to older companions send both: `?since=…&after=…`.
 
 ```json
 {
@@ -245,7 +247,7 @@ Long-poll for new codes — the Android app uses this instead of a WebSocket.
 `events` has the same objects as the WebSocket [`used` message](#websocket-ws); remove or grey out those codes. Clients that only read `codes` and `now` (Codehop Android up to 1.1) keep working: for them a `used` event is just a poll that returns no codes.
 
 ```bash
-curl "http://192.168.1.20:47823/api/wait?since=0" -H "Authorization: Bearer <PHONE_TOKEN>"
+curl "http://192.168.1.20:47823/api/wait?after=0" -H "Authorization: Bearer <PHONE_TOKEN>"
 ```
 
 ### `POST /api/nudge`

@@ -239,6 +239,20 @@ in the source and was never released, so its changes are listed here.
 - Android app: a failed file rename no longer keeps an outdated sign-in
   token on disk; a sign-in that cannot be stored is reported instead of
   crashing the app.
+- Companion: a Gmail mail of 64 KB or more whose text could not be loaded
+  (connection reset) was skipped for good; it is now read again, up to
+  three times, before the mails after it.
+- Companion, Android app: a code whose mail reached the companion seconds
+  after its own receive time could be missed by the phone's long poll.
+  `/api/wait` accepts `after`, the `now` of the previous answer, compared
+  with the time the code reached the companion; the app sends it together
+  with the older `since`, so old and new versions work with each other.
+- Companion: unusable entries in `services.local.json` (no `id` or `name`,
+  a list field that is not a list) are skipped with a warning.
+- Android app: after a restart, a mail code read in the last few minutes is
+  no longer offered a second time; a network lost while the service starts
+  is noticed; a token file interrupted by a crash falls back to its
+  complete temporary copy.
 - Android app: used codes keep a readable contrast; at 200 % font size the
   caution hint stays aligned and the client-ID fields are no longer cut off.
 - Extension: with three or more codes the suggestion bar scrolls and keeps

@@ -56,6 +56,8 @@ class CodeStore extends EventEmitter {
       finance: !!entry.finance,
       confidence: entry.confidence,
       receivedAt,
+      // When the code reached this store; receivedAt is the provider's time and can be seconds older (long-poll `since`)
+      addedAt: now,
       expiresAt,
       used: false,
       usedAt: null,

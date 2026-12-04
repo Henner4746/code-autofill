@@ -15,13 +15,25 @@ const i18n = require('./i18n');
 const SERVICES = require('./services.json');
 
 /** Entries of services.local.json, or [] when the file is missing, unreadable or not a JSON array. */
+const LIST_FIELDS = ['domains', 'mailDomains', 'smsSenders', 'keywords'];
+const isStringList = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
+
+function isValidEntry(s) {
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return false;
+  if (typeof s.id !== 'string' || !s.id || typeof s.name !== 'string' || !s.name) return false;
+  return LIST_FIELDS.every((f) => s[f] === undefined || isStringList(s[f]));
+}
+
 function loadLocal(file = path.join(__dirname, '..', 'services.local.json')) {
   try {
     if (!fs.existsSync(file)) return [];
     const list = JSON.parse(fs.readFileSync(file, 'utf8'));
     // A single object instead of an array would otherwise crash the companion on start
     if (!Array.isArray(list)) throw new Error('expected a JSON array');
-    return list;
+    // Entries the lookup below cannot use (no id or name, a list field that is not a list of strings) are left out
+    const valid = list.filter(isValidEntry);
+    if (valid.length < list.length) console.warn(i18n.t('services.localEntriesSkipped', { count: list.length - valid.length }));
+    return valid;
   } catch (e) {
     console.warn(i18n.t('services.localUnreadable'), e.message);
   }

@@ -96,4 +96,8 @@ test('services.local.json: a missing file, broken JSON or a non-array is ignored
   assert.deepEqual(loadLocal(file('broken.json', '{ nope')), []);
   assert.deepEqual(loadLocal(file('object.json', JSON.stringify(list[0]))), []);
   assert.equal(warn.mock.callCount(), 2);
+  // Unusable entries are left out with one warning, the usable ones stay
+  const mixed = [null, { id: 'x', domains: ['x.com'] }, { id: 'y', name: 'Y', domains: 'y.com' }, list[0]];
+  assert.deepEqual(loadLocal(file('mixed.json', JSON.stringify(mixed))), list);
+  assert.equal(warn.mock.callCount(), 3);
 });

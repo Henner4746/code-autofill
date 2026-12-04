@@ -9,6 +9,9 @@ const isOwn = (m) => !!(m.labels && (m.labels.has('\\Sent') || m.labels.has('\\D
 
 /** Highest UID IMAP allows (RFC 3501 nz-number). */
 const MAX_UID = 4294967295;
+// A mail whose text could not be loaded is tried again after RETRY_MS, at most MAX_TRIES times in all
+const RETRY_MS = 5000;
+const MAX_TRIES = 3;
 
 /**
  * Gmail over IMAP with an app password, push via IDLE.
@@ -38,6 +41,16 @@ function watchFolder({ user, pass, specialUse, onMessage, log, ImapClient }) {
   const name = specialUse === '\\Junk' ? 'gmail/spam' : 'gmail/all';
 
   const enqueue = (fn) => (chain = chain.then(fn).catch((e) => log.warn(`[${name}]`, e.message)));
+  const failures = new Map(); // uid -> failed attempts
+  let retryTimer = null;
+  const retrySoon = () => {
+    if (retryTimer || stopped) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (!stopped) enqueue(processNew);
+    }, RETRY_MS);
+    retryTimer.unref?.();
+  };
 
   async function processNew() {
     if (!client || !client.usable) return;
@@ -51,9 +64,26 @@ function watchFolder({ user, pass, specialUse, onMessage, log, ImapClient }) {
       const msgs = await c.fetchAll(`${lastUid + 1}:${MAX_UID}`, META_QUERY, { uid: true });
       for (const m of msgs) {
         if (m.uid <= lastUid) continue;
+        if (!isOwn(m)) {
+          // A large mail needs a second fetch for its text parts, which can fail (connection reset, Gmail UNAVAILABLE).
+          // lastUid then stays before this mail, so it is read again: soon, on the next new mail or after a reconnect.
+          // After MAX_TRIES it is skipped, so one broken mail cannot hold back the ones after it.
+          try {
+            await handle(c, m);
+            failures.delete(m.uid);
+          } catch (e) {
+            const tries = (failures.get(m.uid) || 0) + 1;
+            if (tries < MAX_TRIES) {
+              failures.set(m.uid, tries);
+              log.warn(t('gmail.retry', { name, message: e.message }));
+              retrySoon();
+              return;
+            }
+            failures.delete(m.uid);
+            log.warn(t('gmail.skipped', { name, message: e.message }));
+          }
+        }
         lastUid = m.uid;
-        if (isOwn(m)) continue;
-        await handle(c, m);
       }
     } finally {
       lock.release();
@@ -160,6 +190,7 @@ function watchFolder({ user, pass, specialUse, onMessage, log, ImapClient }) {
     status: () => ({ folder: name, state, error: lastError }),
     stop: () => {
       stopped = true;
+      clearTimeout(retryTimer);
       if (client) client.logout().catch(() => {});
     },
   };

@@ -547,3 +547,30 @@ test('gmail: new mail during IDLE is read once, sent mail, drafts and attachment
     gmail.stop();
   }
 });
+
+test('gmail: a large mail whose text fetch fails is read again, the mails after it too', async () => {
+  const server = new FakeGmail();
+  let failOnce = true;
+  const orig = server.ImapFlow.prototype.fetchOne;
+  server.ImapFlow.prototype.fetchOne = async function (uid, query, opts) {
+    if (failOnce && query.bodyParts) {
+      failOnce = false;
+      throw new Error('simulated connection reset');
+    }
+    return orig.call(this, uid, query, opts);
+  };
+  const big = crlf(
+    `${HEAD}Content-Type: multipart/mixed; boundary="b"\n\n--b\nContent-Type: text/plain; charset=utf-8\n\nDein Code: 482913\n` +
+      `--b\nContent-Type: application/octet-stream\nContent-Transfer-Encoding: base64\n\n${'QUFB'.repeat(19).concat('\n').repeat(1500)}--b--\n`,
+  );
+  const { gmail, got, ready } = run(server);
+  try {
+    await ready;
+    server.deliver('\\All', Buffer.from(big, 'latin1'));
+    server.deliver('\\All', Buffer.from(codeMail('111222'), 'latin1'));
+    await waitFor(() => got.length >= 2, 10_000);
+    assert.deepEqual(got.map((m) => m.text.trim()), ['Dein Code: 482913', 'Dein Code: 111222']);
+  } finally {
+    gmail.stop();
+  }
+});

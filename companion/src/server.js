@@ -254,13 +254,22 @@ function startServer({ cfg, store, onNudge, status, log = console, now = Date.no
       // `since`; clients that only read `codes` and `now` keep working unchanged.
       if (req.method === 'GET' && url.pathname === '/api/wait') {
         const since = Number(url.searchParams.get('since')) || 0;
+        // `after` (newer clients): the `now` of the previous answer. Codes are then compared by the time they reached
+        // the store. The older `since` compares the mail's or SMS's own time, which can be seconds before the code
+        // was ingested, so a client that polled in between could miss it; it is kept for clients that send it.
+        const afterParam = url.searchParams.get('after');
+        const after = afterParam == null ? null : Number(afterParam) || 0;
+        // With `after`, `>=`: something added in the same millisecond as the previous `now`, but after that answer, is
+        // sent rather than lost; something sent twice is harmless (clients key codes and events by id).
+        const isNew = (c) => (after == null ? c.receivedAt > since : c.addedAt >= after);
+        const usedNew = (c) => (after == null ? c.usedAt > since : c.usedAt >= after);
         const snapshot = () => {
-          // `now` is taken first, so nothing that happens after it can be skipped by the next `since`
+          // `now` is taken first, so nothing that happens after it can be skipped by the next request
           const now = Date.now();
           const all = store.recent();
           return {
-            codes: all.filter((c) => c.receivedAt > since && !c.used).map(publicCode),
-            events: all.filter((c) => c.used && c.usedAt > since).map((c) => ({ type: 'used', id: c.id })),
+            codes: all.filter((c) => isNew(c) && !c.used).map(publicCode),
+            events: all.filter((c) => c.used && usedNew(c)).map((c) => ({ type: 'used', id: c.id })),
             now,
           };
         };
