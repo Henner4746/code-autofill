@@ -14,7 +14,7 @@ const DEFAULTS = {
   // 127.0.0.1 = this PC only. For the phone app on the LAN: "0.0.0.0" (access only with a token).
   host: '0.0.0.0',
   tokens: { extension: '', phone: '' },
-  gmail: { enabled: false, user: '', appPassword: '', mailboxes: ['INBOX', '[Gmail]/Spam'] },
+  gmail: { enabled: false, user: '', appPassword: '' },
   outlook: { enabled: false, clientId: '', pollSeconds: 20 },
   // How long, and how often, the mailboxes are polled fast after a "nudge" (OTP field opened)
   burst: { seconds: 120, intervalSeconds: 3 },
