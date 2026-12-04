@@ -239,6 +239,13 @@ in the source and was never released, so its changes are listed here.
 - Android app: a failed file rename no longer keeps an outdated sign-in
   token on disk; a sign-in that cannot be stored is reported instead of
   crashing the app.
+- Android app: used codes keep a readable contrast; at 200 % font size the
+  caution hint stays aligned and the client-ID fields are no longer cut off.
+- Extension: with three or more codes the suggestion bar scrolls and keeps
+  its close button reachable; used codes in the popup keep a readable
+  contrast; the empty popup says where to sign in; the options page no
+  longer splits commands mid-word and announces status changes to screen
+  readers.
 
 ### Security
 
