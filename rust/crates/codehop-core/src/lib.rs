@@ -17,6 +17,7 @@ pub mod mailauth;
 pub mod origin;
 pub mod pairing;
 pub mod policy;
+pub mod schedule;
 pub mod services;
 pub mod store;
 
