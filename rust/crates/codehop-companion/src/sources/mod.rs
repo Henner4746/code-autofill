@@ -2,6 +2,7 @@
 
 pub mod gmail;
 pub mod gmail_body;
+pub mod msauth;
 pub mod net;
 pub mod outlook;
 

@@ -180,6 +180,14 @@ pub(crate) static EN: &[(&str, &str)] = &[
         "setup.outlook.hintPublicClient",
         "  -> Set \"Allow public client flows\" to Yes.",
     ),
+    (
+        "setup.outlook.browserDone",
+        "Signed in. You can close this window and return to Codehop.",
+    ),
+    (
+        "setup.outlook.browserFailed",
+        "The sign-in did not work. Close this window and try again in Codehop.",
+    ),
     ("setup.phone.title", "=== Android phone ==="),
     (
         "setup.phone.whichAddress",
@@ -586,6 +594,14 @@ pub(crate) static DE: &[(&str, &str)] = &[
     (
         "setup.outlook.hintPublicClient",
         "  -> \"Öffentliche Clientflows zulassen\" auf Ja stellen.",
+    ),
+    (
+        "setup.outlook.browserDone",
+        "Angemeldet. Du kannst dieses Fenster schließen und zu Codehop zurückkehren.",
+    ),
+    (
+        "setup.outlook.browserFailed",
+        "Die Anmeldung hat nicht geklappt. Schließe dieses Fenster und versuche es in Codehop noch einmal.",
     ),
     ("setup.phone.title", "=== Android-Handy ==="),
     (
