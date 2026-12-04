@@ -51,19 +51,19 @@ function wsClient(port, token, origin) {
     ws.on('message', (data) => {
       const msg = JSON.parse(String(data));
       messages.push(msg);
-      for (const w of [...waiters]) if (w.match(msg)) waiters.splice(waiters.indexOf(w), 1) && w.resolve(msg);
+      for (const w of [...waiters]) if (w.accepts(msg)) waiters.splice(waiters.indexOf(w), 1) && w.resolve(msg);
       if (msg.type === 'hello') resolve(client);
     });
     ws.on('error', reject);
     const client = {
       ws,
       messages,
-      next: (match) =>
+      next: (accepts) =>
         new Promise((res, rej) => {
-          const hit = messages.find(match);
+          const hit = messages.find(accepts);
           if (hit) return res(hit);
           const timer = setTimeout(() => rej(new Error('websocket message timeout')), 3000);
-          waiters.push({ match, resolve: (m) => (clearTimeout(timer), res(m)) });
+          waiters.push({ accepts, resolve: (m) => (clearTimeout(timer), res(m)) });
         }),
     };
   });
