@@ -43,6 +43,22 @@ source and was never released.
   CI runs it in a new job.
 - Companion: shared test fixtures with 49 extraction cases and 22 mail
   authentication cases.
+- Project website from `docs/` for GitHub Pages (default theme, no build
+  dependencies): home page with screenshots, both install paths, a privacy
+  summary and links to the guides.
+- Guide [docs/own-oauth-client.md](docs/own-oauth-client.md): your own Google
+  project (Personal mode without the unverified-app warning and user cap, or
+  External "In production"), Android and web clients, a Microsoft app
+  registration with both redirect URIs, and where to enter the IDs under
+  *Advanced*.
+- README "How it compares" table with sources: Apple Security Code AutoFill,
+  Google Messages and Chrome WebOTP, Chrome's experimental Gmail OTP flag,
+  password managers, Copy SMS Code, 2FHey and MessAuto.
+- ESLint with correctness rules only, kept in `tools/lint` (pinned eslint,
+  @eslint/js and globals with a lock file) so the components gain no
+  dependency. CI runs it in a new job.
+- `scripts/check-privacy.js` keeps `PRIVACY.md` and `docs/privacy.md`
+  identical; CI runs it in the consistency job.
 
 ### Changed
 
@@ -78,6 +94,11 @@ source and was never released.
   extension popup is labeled with text.
 - Documentation, README and store graphics rewritten without emoji or
   pictographic symbols.
+- Privacy policy: names every scope (`gmail.readonly`, `Mail.Read`,
+  `offline_access`, `openid`, `email`), adds the Chrome Web Store data-use
+  disclosure, a fuller German section and private contact through GitHub
+  security advisories. The same text is in the README and on the website;
+  `PRIVACY.md` stays at its address.
 
 ### Fixed
 

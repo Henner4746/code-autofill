@@ -29,10 +29,12 @@
 - [Überblick](#überblick)
 - [Funktionen](#funktionen)
 - [Funktionsweise](#funktionsweise)
+- [Im Vergleich](#im-vergleich)
 - [Voraussetzungen](#voraussetzungen)
 - [Installation](#installation)
 - [Konfiguration](#konfiguration)
 - [Sicherheitsmodell](#sicherheitsmodell)
+- [Datenschutz](#datenschutz)
 - [Unterstützte Dienste](#unterstützte-dienste)
 - [Häufige Fragen](#häufige-fragen)
 - [Roadmap](#roadmap)
@@ -56,7 +58,7 @@ Das Projekt besteht aus drei Komponenten. Jede funktioniert für sich; der Compa
 | Companion (optional) | [`companion/`](companion) | Node.js-Dienst auf einem Windows-PC. Empfängt SMS vom Handy und bringt diese Codes in Chrome. Kann außerdem Gmail über IMAP und Outlook.com über Microsoft Graph mit eigenen Zugangsdaten lesen. |
 
 > [!IMPORTANT]
-> **Googles Überprüfung steht noch aus.** Ab Version 1.2.0 nutzt die Anmeldung mit Google und Microsoft die eigenen öffentlichen OAuth-Clients des Projekts. Lesezugriff auf Gmail ist ein eingeschränkter Bereich (restricted scope), und Google hat die App noch nicht überprüft. Bis dahin warnt Google, dass die App nicht überprüft ist, und begrenzt, wie viele Konten sich anmelden können. Lehnt Google die Anmeldung ab, kann man unter **Erweitert** in App oder Erweiterung eine eigene Google-Client-ID eintragen (eine Schritt-für-Schritt-Anleitung folgt in einer späteren Version) oder Gmail über den [Companion](#pc-dazunehmen-sms-codes-in-chrome-dazu-gmail-per-imap-und-outlook-über-den-companion) lesen, der nicht von der Registrierung des Maintainers abhängt.
+> **Googles Überprüfung steht noch aus.** Ab Version 1.2.0 nutzt die Anmeldung mit Google und Microsoft die eigenen öffentlichen OAuth-Clients des Projekts. Lesezugriff auf Gmail ist ein eingeschränkter Bereich (restricted scope), und Google hat die App noch nicht überprüft. Bis dahin warnt Google, dass die App nicht überprüft ist, und begrenzt, wie viele Konten sich anmelden können. Lehnt Google die Anmeldung ab, kann man unter **Erweitert** in App oder Erweiterung eine eigene Google-Client-ID eintragen, wie in [Use your own OAuth client IDs](docs/own-oauth-client.md) beschrieben (Englisch, mit deutscher Kurzfassung), oder Gmail über den [Companion](#pc-dazunehmen-sms-codes-in-chrome-dazu-gmail-per-imap-und-outlook-über-den-companion) lesen, der nicht von der Registrierung des Maintainers abhängt.
 
 ## Funktionen
 
@@ -91,6 +93,34 @@ Auf jedem Weg wird der absendende Dienst über den SMS-Absendernamen, die geprü
 
 Die vollständige Pipeline, die Bewertungsregeln und die Entscheidungstabelle für das automatische Absenden beschreibt [docs/how-it-works.md](docs/how-it-works.md) (Englisch).
 
+## Im Vergleich
+
+Auch andere Werkzeuge füllen oder kopieren Einmal-Codes. Die Tabelle vergleicht die Eigenschaften, um die herum Codehop gebaut ist. Sie gibt die unten genannten Quellen mit Stand Dezember 2026 wieder; Funktionen ändern sich, Korrekturen sind willkommen.
+
+| | Ursprungsbindung | Outlook.com | SMS vom Handy zum PC | Ohne Google-Konto nutzbar | Open Source |
+|---|---|---|---|---|---|
+| **Codehop** | Ja, für jeden Code: automatisch nur auf den Login-Domains des sendenden Dienstes | Ja, direkte Anmeldung über Microsoft Graph | Ja, zu Chrome unter Windows mit dem optionalen Companion | Ja für SMS und Outlook.com; Gmail braucht das eigene Google-Konto | Ja, MIT |
+| **Apple Security Code AutoFill**[^apple-otc][^apple-mac][^apple-mail] | Für SMS im domaingebundenen Format `@example.com #123456` | Codes aus Konten, die in Apple Mail eingerichtet sind (ab iOS 17 bzw. macOS Sonoma) | Auf einen Mac, von einem iPhone, das seine SMS weiterleitet | Ja; nur Apple-Geräte | Nein |
+| **Google Messages und Chrome WebOTP**[^messages][^webotp] | Für SMS im WebOTP-Format `@example.com #123456`, in Chrome | Nein | Nur SMS im WebOTP-Format, zu Chrome am Desktop, das mit demselben Google-Konto angemeldet ist wie Chrome auf dem Handy | Für Messages nicht dokumentiert; WebOTP geräteübergreifend: nein | Nein |
+| **Chrome-Flag „Enable Gmail OTP Autofill“**[^gmail-otp] | Nicht dokumentiert | Nein, nur Gmail | Nein | Nein, liest Gmail | Experimentell und standardmäßig aus (Chrome Canary) |
+| **Passwortmanager** (eingebautes TOTP)[^bitwarden][^keepassxc] | Ja, für selbst erzeugte Codes, passend zur gespeicherten Website | Nein, sie lesen keine Mails | Nein | Ja | Teils, zum Beispiel Bitwarden und KeePassXC |
+| **Copy SMS Code** (OTP Helper, F-Droid)[^otphelper] | Nein; Codes landen in der Zwischenablage | Indirekt, über Benachrichtigungen einer Mail-App | Nein | Ja | Ja, AGPL-3.0 |
+| **2FHey**, **MessAuto** (macOS)[^2fhey][^messauto] | Nein; Codes werden kopiert oder ins aktive Feld eingefügt | 2FHey: nein. MessAuto: Konten in Apple Mail | Auf einen Mac, dessen Nachrichten-App die SMS des iPhones empfängt | Ja | Ja: 2FHey CC0-1.0 (fertige App separat verkauft), MessAuto MIT |
+
+Jedes Werkzeug hat Stärken, die die Tabelle nicht zeigt: Die Funktionen von Apple und Google brauchen keine zusätzliche App, und Passwortmanager schützen Konten ganz ohne SMS oder Mail. Wo ein Dienst eine Authenticator-App oder einen Passkey anbietet, ist das weiterhin die stärkere Wahl.
+
+[^apple-otc]: Apple Developer, [One-time codes](https://developer.apple.com/documentation/security/one-time-codes).
+[^apple-mac]: MacRumors, [How to use Security Code AutoFill in iOS 12 and macOS Mojave](https://www.macrumors.com/how-to/use-secure-code-autofill-ios-12-macos-mojave/).
+[^apple-mail]: Techlicious, [Safari's new feature auto-fills verification codes](https://www.techlicious.com/blog/effortless-logins-safaris-new-feature-auto-fills-verification-codes/).
+[^messages]: Google Messages-Hilfe, [More features in Google Messages](https://support.google.com/messages/answer/10456318) (Bestätigungscodes kopieren).
+[^webotp]: Chrome for Developers, [Verify phone numbers on the web with the WebOTP API](https://developer.chrome.com/docs/identity/web-apis/web-otp).
+[^gmail-otp]: PiunikaWeb, [Chrome testing Gmail OTP autofill](https://piunikaweb.com/2026/08/26/chrome-testing-gmail-otp-autofill/) (August 2026).
+[^bitwarden]: Bitwarden Help, [Integrated authenticator](https://bitwarden.com/help/integrated-authenticator/).
+[^keepassxc]: [KeePassXC](https://keepassxc.org/).
+[^otphelper]: F-Droid, [Copy SMS Code - OTP Helper](https://f-droid.org/packages/io.github.jd1378.otphelper/); Quellcode unter [jd1378/otphelper](https://github.com/jd1378/otphelper).
+[^2fhey]: [SoFriendly/2fhey](https://github.com/SoFriendly/2fhey).
+[^messauto]: [LeeeSe/MessAuto](https://github.com/LeeeSe/MessAuto).
+
 ## Voraussetzungen
 
 | Komponente | Voraussetzung |
@@ -111,7 +141,7 @@ Android 17 hält SMS mit Einmalcodes bis zu drei Stunden vor SMS-lesenden Apps z
 Builds der Android-App und der Erweiterung liegen dem [neuesten Release](https://github.com/Henner4746/code-autofill/releases/latest) bei.
 
 > [!NOTE]
-> Die Android-App und der Companion sind auf Englisch und Deutsch verfügbar. Die Oberfläche der Erweiterung ist derzeit auf Deutsch.
+> Die Android-App, die Erweiterung und der Companion sind auf Englisch und Deutsch verfügbar. Die Erweiterung richtet sich nach der Sprache des Browsers.
 
 ### Nur Handy: Anmeldung mit Google oder Microsoft
 
@@ -174,6 +204,7 @@ Die Dokumentation ist auf Englisch:
 | [docs/setup-chrome.md](docs/setup-chrome.md) | Installation der Erweiterung, Anmeldung, Companion-Token, Berechtigungen |
 | [docs/setup-gmail.md](docs/setup-gmail.md) | Gmail per direkter Anmeldung oder über den Companion (App-Passwort, IMAP-Ordner) |
 | [docs/setup-outlook.md](docs/setup-outlook.md) | Outlook.com per direkter Anmeldung oder über den Companion (App-Registrierung in Entra) |
+| [docs/own-oauth-client.md](docs/own-oauth-client.md) | Eigenes Google-Projekt und eigene Microsoft-App-Registrierung, einzutragen unter **Erweitert** |
 | [docs/how-it-works.md](docs/how-it-works.md#configuration-reference) | Pipeline, Entscheidungstabelle und Konfigurationsreferenz des Companion |
 | [docs/api.md](docs/api.md) | HTTP- und WebSocket-API des Companion, SMS-Weiterleitungen von Drittanbietern, HMAC-Signaturen |
 | [docs/services.md](docs/services.md) | Dienste-Tabelle und Ergänzungen über `services.local.json` |
@@ -193,6 +224,12 @@ Ein Autofill für Einmalcodes darf nicht zum Werkzeug für deren Phishing werden
 - **Optionales HMAC.** Ist `smsHmacSecret` gesetzt, muss jede SMS-Zustellung an den Companion einen gültigen `X-Signature`-Header tragen.
 
 Das Bedrohungsmodell und seine Grenzen beschreiben [SECURITY.md](SECURITY.md) und [docs/how-it-works.md](docs/how-it-works.md#security-model) (Englisch). Sicherheitslücken bitte wie in [SECURITY.md](SECURITY.md) beschrieben vertraulich melden, nicht über ein öffentliches Issue.
+
+## Datenschutz
+
+Codehop hat keinen eigenen Server: kein Codehop-Konto, keine Analyse, keine Werbung. Die Android-App liest eingehende SMS, und App und Chrome-Erweiterung lesen Mails direkt bei Google oder Microsoft, nur lesend und nur, um Einmal-Codes zu finden. Die Verarbeitung findet ausschließlich auf deinem Gerät statt oder, mit dem optionalen Companion, auf deinem eigenen PC. Codes liegen höchstens 10 Minuten im Arbeitsspeicher und werden nie auf die Festplatte geschrieben oder an jemanden gesendet. Die Nutzung und Weitergabe von Informationen, die Codehop über Google-APIs erhält, entspricht der [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), einschließlich der Anforderungen zur eingeschränkten Nutzung (Limited Use).
+
+Die vollständige Erklärung mit allen Berechtigungen und der Angabe für den Chrome Web Store steht in [PRIVACY.md](PRIVACY.md) (Englisch, mit deutschem Abschnitt) und auf der [Projekt-Website](https://henner4746.github.io/code-autofill/privacy.html).
 
 ## Unterstützte Dienste
 
@@ -231,7 +268,7 @@ Nein. App und Erweiterung verbinden sich nur mit Google und Microsoft, um die An
 <details>
 <summary><b>Warum warnt Google, die App sei nicht überprüft?</b></summary>
 
-Google zeigt diese Warnung bei Apps, die Mailzugriff anfordern, bis die App Googles Überprüfung bestanden hat. Das Google-Projekt von Codehop hat diese Überprüfung noch nicht abgeschlossen. Zum Fortfahren **Erweitert** und dann **Weiter zu …** mit dem dort angezeigten App-Namen wählen. Mit einer eigenen Client-ID nennt die Warnung das eigene Projekt.
+Google zeigt diese Warnung bei Apps, die Mailzugriff anfordern, bis die App Googles Überprüfung bestanden hat. Das Google-Projekt von Codehop hat diese Überprüfung noch nicht abgeschlossen. Zum Fortfahren **Erweitert** und dann **Weiter zu …** mit dem dort angezeigten App-Namen wählen. Mit einer eigenen Client-ID nennt die Warnung das eigene Projekt; ein Google-Projekt im Personal-Modus zeigt gar keine Warnung. Siehe [Use your own OAuth client IDs](docs/own-oauth-client.md).
 </details>
 
 <details>
@@ -244,8 +281,7 @@ Nein. Finanzdienste sind als „nie automatisch abschicken“ markiert, und jede
 
 **Als Nächstes**
 
-- Googles App-Überprüfung für den Gmail-Lesezugriff und eine Anleitung für eigene Client-IDs
-- Englische Oberfläche für die Erweiterung und den Einrichtungsassistenten
+- Googles App-Überprüfung für den Gmail-Lesezugriff
 
 **Später**
 
@@ -260,11 +296,14 @@ Die Änderungen jeder Version stehen in [CHANGELOG.md](CHANGELOG.md) (Englisch).
 
 ## Mitwirken
 
-Beiträge sind willkommen, insbesondere neue Einträge für die Dienste-Tabelle und Testfälle für die Code-Erkennung. Vor einem Pull Request bitte [CONTRIBUTING.md](CONTRIBUTING.md) und den [Verhaltenskodex](CODE_OF_CONDUCT.md) lesen und die Tests ausführen:
+Beiträge sind willkommen, insbesondere neue Einträge für die Dienste-Tabelle und Testfälle für die Code-Erkennung. Vor einem Pull Request bitte [CONTRIBUTING.md](CONTRIBUTING.md) und den [Verhaltenskodex](CODE_OF_CONDUCT.md) lesen und die Tests und den Linter ausführen:
 
 ```powershell
 cd companion
 npm test
+cd ..
+npm ci --prefix tools/lint
+npx --prefix tools/lint eslint -c tools/lint/eslint.config.js .
 ```
 
 Keine echten Codes, Telefonnummern, Mailadressen oder Tokens in Issues, Tests oder Screenshots verwenden.

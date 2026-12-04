@@ -23,7 +23,7 @@ There are two ways to connect Gmail. Use one of them, not both for the same acco
 Both read new mail, including Spam, with the read-only scope `gmail.readonly`. Nothing is marked as read, moved or deleted. Codes found in Spam are only suggested, never auto-submitted. To disconnect, sign out in the app or extension and remove access at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
 
 > [!IMPORTANT]
-> From version 1.2.0, the app and the extension use the project's own Google OAuth clients. `gmail.readonly` is a restricted scope, and Google has not yet verified the app. Until it has, Google limits how many accounts can sign in. If Google refuses the sign-in, enter your own Google client ID under **Advanced** (a step-by-step guide follows in a later release), or use Option 2.
+> From version 1.2.0, the app and the extension use the project's own Google OAuth clients. `gmail.readonly` is a restricted scope, and Google has not yet verified the app. Until it has, Google limits how many accounts can sign in. If Google refuses the sign-in, enter your own Google client ID under **Advanced** (see [Use your own OAuth client IDs](own-oauth-client.md)), or use Option 2.
 >
 > While the OAuth project used for sign-in has not passed Google's verification, Google shows *"Google hasn't verified this app"*. Tap **Advanced** and then **Go to …** followed by the app name shown there.
 

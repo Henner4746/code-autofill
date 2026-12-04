@@ -22,7 +22,7 @@ There are two ways to connect a personal Microsoft mailbox (outlook.com, hotmail
 
 Both sign in against `login.microsoftonline.com/consumers` (personal accounts only) with OAuth 2.0 and PKCE, and read **Inbox** and **Junk Email** with the delegated scope `Mail.Read`. Nothing is marked as read, moved or deleted. Codes found in Junk Email are only suggested, never auto-submitted. To disconnect, sign out in the app or extension and remove the app at [account.live.com/consent/Manage](https://account.live.com/consent/Manage).
 
-From version 1.2.0, the app and the extension use the project's own Microsoft Entra registration (a public client, personal accounts only). Microsoft shows its name, Codehop, on the consent screen. If you prefer your own registration, enter its application ID under **Advanced**; it takes precedence over the built-in one. A step-by-step guide follows in a later release.
+From version 1.2.0, the app and the extension use the project's own Microsoft Entra registration (a public client, personal accounts only). Microsoft shows its name, Codehop, on the consent screen. If you prefer your own registration, enter its application ID under **Advanced**; it takes precedence over the built-in one. See [Use your own OAuth client IDs](own-oauth-client.md#microsoft).
 
 ## Option 2: Through the companion
 

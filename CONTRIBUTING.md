@@ -16,8 +16,9 @@ Questions about setup or usage belong in
 | `android/`            | Kotlin app: SMS codes, Gmail and Outlook after sign-in, keyboard suggestions |
 | `extension/`          | Chrome MV3 extension: sign-in, code field detection, fill and submit          |
 | `companion/`          | Optional Node.js service: SMS from the phone, Gmail IMAP, Outlook, local API  |
-| `docs/`               | Architecture, setup and troubleshooting guides                               |
+| `docs/`               | Architecture, setup and troubleshooting guides; also the GitHub Pages site    |
 | `scripts/`            | Repository checks, for example `check-versions.js`                           |
+| `tools/lint/`         | ESLint setup for all JavaScript; its only dependencies live here             |
 | `store/`, `fastlane/` | Store listings and submission notes for the Android app                      |
 
 ## Development setup
@@ -87,9 +88,30 @@ After a version change, check that all places agree:
 node scripts/check-versions.js
 ```
 
+`PRIVACY.md` (linked from Google's OAuth consent screen) and `docs/privacy.md`
+(the project website) carry the same text. Edit `PRIVACY.md`, then copy it over
+and check:
+
+```bash
+node scripts/check-privacy.js --write
+node scripts/check-privacy.js
+```
+
+ESLint checks the JavaScript in `companion/`, `extension/` and `scripts/` with
+correctness rules only (no formatting rules). It lives in `tools/lint`, so the
+components gain no dependency. Run it from the repository root:
+
+```bash
+npm ci --prefix tools/lint
+npx --prefix tools/lint eslint -c tools/lint/eslint.config.js .
+```
+
+Rules that still report findings in the current code are set to `warn` in
+`tools/lint/eslint.config.js`; new code should not add warnings.
+
 CI runs the companion tests on Windows and Ubuntu (Node 22 and 24, one leg with
-coverage), the extension tests, the version and shared-file consistency checks, and
-Android lint, unit tests and a debug build. CodeQL and OpenSSF Scorecard run on main.
+coverage), the extension tests, ESLint, the version, shared-file and privacy-text
+consistency checks, and Android lint, unit tests and a debug build. CodeQL and OpenSSF Scorecard run on main.
 
 ## Adding a service
 

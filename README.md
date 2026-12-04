@@ -29,10 +29,12 @@ English | [Deutsch](README.de.md)
 - [Overview](#overview)
 - [Features](#features)
 - [How it works](#how-it-works)
+- [How it compares](#how-it-compares)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Configuration](#configuration)
 - [Security model](#security-model)
+- [Privacy](#privacy)
 - [Supported services](#supported-services)
 - [FAQ](#faq)
 - [Roadmap](#roadmap)
@@ -56,7 +58,7 @@ The project has three components. Each one works on its own; the companion is op
 | Companion (optional) | [`companion/`](companion) | Node.js service on a Windows PC. Receives SMS from the phone and brings those codes into Chrome. Can also read Gmail over IMAP and Outlook.com over Microsoft Graph with your own credentials. |
 
 > [!IMPORTANT]
-> **Google verification is pending.** From version 1.2.0, sign-in with Google and Microsoft uses the project's own public OAuth clients. Read access to Gmail is a restricted scope, and Google has not yet verified the app. Until it has, Google warns that the app is unverified and limits how many accounts can sign in. If Google sign-in is refused, you can enter your own Google client ID under **Advanced** in the app or the extension (a step-by-step guide follows in a later release), or read Gmail through the [companion](#add-your-pc-sms-codes-in-chrome-plus-gmail-imap-and-outlook-through-the-companion), which does not depend on the maintainer's registration.
+> **Google verification is pending.** From version 1.2.0, sign-in with Google and Microsoft uses the project's own public OAuth clients. Read access to Gmail is a restricted scope, and Google has not yet verified the app. Until it has, Google warns that the app is unverified and limits how many accounts can sign in. If Google sign-in is refused, you can enter your own Google client ID under **Advanced** in the app or the extension, as described in [Use your own OAuth client IDs](docs/own-oauth-client.md), or read Gmail through the [companion](#add-your-pc-sms-codes-in-chrome-plus-gmail-imap-and-outlook-through-the-companion), which does not depend on the maintainer's registration.
 
 ## Features
 
@@ -91,6 +93,34 @@ In every path, the sending service is identified from the SMS sender name, the v
 
 The full pipeline, the scoring rules and the auto-submit decision table are described in [docs/how-it-works.md](docs/how-it-works.md).
 
+## How it compares
+
+Other tools fill or copy one-time codes too. This table compares the properties Codehop was built around. It reflects the sources listed below as of December 2026; features change, and corrections are welcome.
+
+| | Origin binding | Outlook.com | SMS from the phone to the PC | Works without a Google account | Open source |
+|---|---|---|---|---|---|
+| **Codehop** | Yes, for every code: filled in automatically only on the sending service's login domains | Yes, direct sign-in with Microsoft Graph | Yes, to Chrome on Windows with the optional companion | Yes for SMS and Outlook.com; Gmail needs your Google account | Yes, MIT |
+| **Apple Security Code AutoFill**[^apple-otc][^apple-mac][^apple-mail] | For SMS in the domain-bound format `@example.com #123456` | Codes from accounts set up in Apple Mail (iOS 17, macOS Sonoma or later) | To a Mac, from an iPhone that forwards its text messages | Yes; Apple devices only | No |
+| **Google Messages and Chrome WebOTP**[^messages][^webotp] | For SMS in the WebOTP format `@example.com #123456`, in Chrome | No | Only WebOTP-format SMS, to desktop Chrome signed in to the same Google account as Chrome on the phone | Not documented for Messages; cross-device WebOTP: no | No |
+| **Chrome "Enable Gmail OTP Autofill" flag**[^gmail-otp] | Not documented | No, Gmail only | No | No, it reads Gmail | Experimental and off by default (Chrome Canary) |
+| **Password managers** (built-in TOTP)[^bitwarden][^keepassxc] | Yes, for codes they generate themselves, matched to the saved site | No, they do not read mail | No | Yes | Some, for example Bitwarden and KeePassXC |
+| **Copy SMS Code** (OTP Helper, F-Droid)[^otphelper] | No; codes are copied to the clipboard | Indirectly, through notifications of a mail app | No | Yes | Yes, AGPL-3.0 |
+| **2FHey**, **MessAuto** (macOS)[^2fhey][^messauto] | No; codes are copied or pasted into the focused field | 2FHey: no. MessAuto: accounts in Apple Mail | To a Mac whose Messages app receives the iPhone's SMS | Yes | Yes: 2FHey CC0-1.0 (binaries sold separately), MessAuto MIT |
+
+Each tool has strengths the table does not show: Apple's and Google's features need no extra app, and password managers protect accounts without relying on SMS or mail at all. Where a service offers an authenticator app or a passkey, that remains the stronger choice.
+
+[^apple-otc]: Apple Developer, [One-time codes](https://developer.apple.com/documentation/security/one-time-codes).
+[^apple-mac]: MacRumors, [How to use Security Code AutoFill in iOS 12 and macOS Mojave](https://www.macrumors.com/how-to/use-secure-code-autofill-ios-12-macos-mojave/).
+[^apple-mail]: Techlicious, [Safari's new feature auto-fills verification codes](https://www.techlicious.com/blog/effortless-logins-safaris-new-feature-auto-fills-verification-codes/).
+[^messages]: Google Messages Help, [More features in Google Messages](https://support.google.com/messages/answer/10456318) (copying verification codes).
+[^webotp]: Chrome for Developers, [Verify phone numbers on the web with the WebOTP API](https://developer.chrome.com/docs/identity/web-apis/web-otp).
+[^gmail-otp]: PiunikaWeb, [Chrome testing Gmail OTP autofill](https://piunikaweb.com/2026/08/26/chrome-testing-gmail-otp-autofill/) (August 2026).
+[^bitwarden]: Bitwarden Help, [Integrated authenticator](https://bitwarden.com/help/integrated-authenticator/).
+[^keepassxc]: [KeePassXC](https://keepassxc.org/).
+[^otphelper]: F-Droid, [Copy SMS Code - OTP Helper](https://f-droid.org/packages/io.github.jd1378.otphelper/); source at [jd1378/otphelper](https://github.com/jd1378/otphelper).
+[^2fhey]: [SoFriendly/2fhey](https://github.com/SoFriendly/2fhey).
+[^messauto]: [LeeeSe/MessAuto](https://github.com/LeeeSe/MessAuto).
+
 ## Requirements
 
 | Component | Requirement |
@@ -111,7 +141,7 @@ Android 17 holds back SMS that contain one-time codes from SMS-reading apps for 
 Builds of the Android app and the extension are attached to the [latest release](https://github.com/Henner4746/code-autofill/releases/latest).
 
 > [!NOTE]
-> The Android app and the companion are available in English and German. The extension's interface is currently in German.
+> The Android app, the extension and the companion are available in English and German. The extension follows the browser's language.
 
 ### Phone only: sign in with Google or Microsoft
 
@@ -172,6 +202,7 @@ The app and the extension keep their settings on the device. The companion store
 | [docs/setup-chrome.md](docs/setup-chrome.md) | Extension installation, sign-in, companion token, permissions |
 | [docs/setup-gmail.md](docs/setup-gmail.md) | Gmail by direct sign-in or through the companion (app password, IMAP folders) |
 | [docs/setup-outlook.md](docs/setup-outlook.md) | Outlook.com by direct sign-in or through the companion (Entra app registration) |
+| [docs/own-oauth-client.md](docs/own-oauth-client.md) | Your own Google project and Microsoft app registration, entered under **Advanced** |
 | [docs/how-it-works.md](docs/how-it-works.md#configuration-reference) | Pipeline, decision table and the companion's configuration reference |
 | [docs/api.md](docs/api.md) | Companion HTTP and WebSocket API, third-party SMS forwarders, HMAC signatures |
 | [docs/services.md](docs/services.md) | Service table and `services.local.json` overrides |
@@ -191,6 +222,12 @@ An autofill tool for one-time codes must not become a tool for phishing them. Th
 - **Optional HMAC.** With `smsHmacSecret` set, every SMS submission to the companion must carry a valid `X-Signature` header.
 
 The threat model and its limits are described in [SECURITY.md](SECURITY.md) and [docs/how-it-works.md](docs/how-it-works.md#security-model). To report a vulnerability, follow [SECURITY.md](SECURITY.md). Do not open a public issue.
+
+## Privacy
+
+Codehop has no server of its own: no Codehop account, no analytics, no advertising. The Android app reads incoming SMS, and the app and the Chrome extension read mail directly from Google or Microsoft with read-only access, only to find one-time codes. All processing happens on your device or, with the optional companion, on your own PC. Codes stay in memory for at most 10 minutes and are never written to disk or sent to anyone. Codehop's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+
+The full policy, with every scope by name and the Chrome Web Store disclosure, is in [PRIVACY.md](PRIVACY.md) and on the [project website](https://henner4746.github.io/code-autofill/privacy.html).
 
 ## Supported services
 
@@ -229,7 +266,7 @@ No. The app and the extension connect only to Google and Microsoft to sign you i
 <details>
 <summary><b>Why does Google warn that the app is unverified?</b></summary>
 
-Google shows this warning for apps that request mail access until the app has passed Google's verification. Codehop's Google project has not completed that verification yet. To continue, select **Advanced** and then **Go to …** followed by the app name shown there. If you use your own client ID, the warning names your own project.
+Google shows this warning for apps that request mail access until the app has passed Google's verification. Codehop's Google project has not completed that verification yet. To continue, select **Advanced** and then **Go to …** followed by the app name shown there. If you use your own client ID, the warning names your own project; a Google project in Personal mode shows no warning at all. See [Use your own OAuth client IDs](docs/own-oauth-client.md).
 </details>
 
 <details>
@@ -242,8 +279,7 @@ No. Financial services are marked as never auto-submit, and any message that men
 
 **Next**
 
-- Google's app verification for Gmail read access, and a guide for using your own client ID
-- English interface for the extension and the setup wizard
+- Google's app verification for Gmail read access
 
 **Later**
 
@@ -258,11 +294,14 @@ Changes in each release are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Contributing
 
-Contributions are welcome, in particular new entries for the service table and test cases for code extraction. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) before opening a pull request, and run the tests:
+Contributions are welcome, in particular new entries for the service table and test cases for code extraction. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) before opening a pull request, and run the tests and the linter:
 
 ```powershell
 cd companion
 npm test
+cd ..
+npm ci --prefix tools/lint
+npx --prefix tools/lint eslint -c tools/lint/eslint.config.js .
 ```
 
 Never include real codes, phone numbers, email addresses or tokens in issues, tests or screenshots.

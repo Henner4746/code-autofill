@@ -17,7 +17,7 @@
 Mail is read directly from Google or Microsoft; SMS text goes only to your own PC, and only if you pair the app with the companion. There is no Codehop server and no cloud relay.
 
 <p align="center">
-  <img src="../assets/screenshot-gboard.png" width="420" alt="Screenshot: a code appears as a chip in the Gboard suggestion strip above the keyboard">
+  <img src="https://raw.githubusercontent.com/Henner4746/code-autofill/main/assets/screenshot-gboard.png" width="420" alt="Screenshot: a code appears as a chip in the Gboard suggestion strip above the keyboard">
   <br><sub>Screenshot (Android 17 emulator, Gboard): a new code appears in the suggestion strip within seconds. One tap inserts it.</sub>
 </p>
 
@@ -64,7 +64,7 @@ Spam is checked as well (Gmail *Spam*, Outlook *Junk Email*).
 > **Google verification is pending.** From version 1.2.0, the app uses the project's own public OAuth clients for Google and Microsoft. Read access to Gmail is a restricted scope, and Google has not yet verified the app. Until it has:
 >
 > - Google shows *"Google hasn't verified this app"*. Tap **Advanced** and then **Go to …** followed by the app name shown there.
-> - Google limits how many accounts can sign in. If Google refuses the sign-in, enter your own client ID under **Advanced > Own Google client ID** (a step-by-step guide follows in a later release), or use the [PC companion](#add-your-pc-pair-with-the-companion), which reads Gmail with an app password and delivers the codes to the phone.
+> - Google limits how many accounts can sign in. If Google refuses the sign-in, enter your own client ID under **Advanced > Own Google client ID** (see [Use your own OAuth client IDs](own-oauth-client.md)), or use the [PC companion](#add-your-pc-pair-with-the-companion), which reads Gmail with an app password and delivers the codes to the phone.
 >
 > A client ID entered under **Advanced** takes precedence over the built-in one, for Google and for Microsoft.
 
@@ -96,7 +96,7 @@ Inline suggestions need a keyboard that supports them, such as **Gboard**. Andro
 
 ## Add your PC: pair with the companion
 
-This part is optional. Pair the app with the [companion](../companion) on your Windows PC if you want SMS codes from the phone to be filled in Chrome on the PC, or if you use the companion's own Gmail and Outlook sources instead of direct sign-in. The pairing settings are under **Advanced** in the app.
+This part is optional. Pair the app with the [companion](https://github.com/Henner4746/code-autofill/tree/main/companion) on your Windows PC if you want SMS codes from the phone to be filled in Chrome on the PC, or if you use the companion's own Gmail and Outlook sources instead of direct sign-in. The pairing settings are under **Advanced** in the app.
 
 ### 1. Run the pairing setup
 
