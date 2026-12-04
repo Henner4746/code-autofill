@@ -61,7 +61,9 @@ Dateien in diesem Ordner:
 6. **Name des Release-APKs und Signaturschlüssel müssen passen (Reproducible Builds).**
    - `Binaries:` erwartet das Asset `code-autofill-1.0.0.apk` im GitHub-Release `v1.0.0`, also
      `https://github.com/Henner4746/code-autofill/releases/download/v1.0.0/code-autofill-1.0.0.apk`.
-     Wenn das Asset anders heißt, passe die Zeile `Binaries:` an. `%v` steht für die versionName.
+     Ab 1.2.0 heißen die Assets `codehop-<version>.apk` (gebaut von `.github/workflows/release.yml`).
+     Die Zeile `Binaries:` erwartet deshalb `codehop-%v.apk`; der Build 1.0.0 setzt mit `binary:` seine eigene URL.
+     Wenn ein Asset anders heißt, passe die Zeile `Binaries:` an. `%v` steht für die versionName.
    - `AllowedAPKSigningKeys:` ist der SHA-256 des Zertifikats `CN=Code Autofill, O=Henner4746`.
      Er wurde am 2026-12-03 aus `app-release.apk` gelesen (`8340d8a0…dc87d`).
      Prüfe ihn am endgültigen Release-APK:
@@ -166,8 +168,8 @@ Danach vergleichen:
 
 ```bash
 pip install apksigcopier   # falls nicht vorhanden
-curl -LO https://github.com/Henner4746/code-autofill/releases/download/v1.2.0/code-autofill-1.2.0.apk
-apksigcopier compare code-autofill-1.2.0.apk --unsigned ~/fdroiddata/unsigned/click.henrik.codeautofill_3.apk && echo REPRODUCIBLE
+curl -LO https://github.com/Henner4746/code-autofill/releases/download/v1.2.0/codehop-1.2.0.apk
+apksigcopier compare codehop-1.2.0.apk --unsigned ~/fdroiddata/unsigned/click.henrik.codeautofill_3.apk && echo REPRODUCIBLE
 ```
 
 - **Wenn `REPRODUCIBLE` erscheint:** Datei so lassen.

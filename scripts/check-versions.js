@@ -12,10 +12,14 @@
 //   - fastlane/metadata/android/*/changelogs/<n>.txt
 //                                        highest <n> per locale must equal versionCode
 //
-// The script only reads files. Exit code 0 when everything matches, 1 on any
-// mismatch or unreadable source, 2 on an internal error.
+// With --expect <version> the reference versionName must also equal <version>.
+// A leading "v" is ignored, so a release tag such as v1.2.0 can be passed as is.
+// The release workflow uses this to refuse a tag that disagrees with the source.
 //
-// Usage: node scripts/check-versions.js
+// The script only reads files. Exit code 0 when everything matches, 1 on any
+// mismatch or unreadable source, 2 on an internal error or a bad argument.
+//
+// Usage: node scripts/check-versions.js [--expect <version>]
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -145,7 +149,33 @@ function collect() {
   return { rows, errors };
 }
 
+/** Parses `--expect <v>` or `--expect=<v>`; returns the version without a leading "v", or null. */
+function parseExpect(argv) {
+  let value = null;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--expect') {
+      value = argv[++i];
+      if (value === undefined || value === '') throw new Error('--expect needs a version, e.g. --expect v1.2.0');
+    } else if (arg.startsWith('--expect=')) {
+      value = arg.slice('--expect='.length);
+      if (value === '') throw new Error('--expect needs a version, e.g. --expect=v1.2.0');
+    } else {
+      throw new Error(`unknown argument: ${arg}`);
+    }
+  }
+  return value === null ? null : value.replace(/^v/, '');
+}
+
 function main() {
+  let expectedVersion;
+  try {
+    expectedVersion = parseExpect(process.argv.slice(2));
+  } catch (e) {
+    console.error(`check-versions: ${e.message}`);
+    process.exitCode = 2;
+    return;
+  }
   const { rows, errors } = collect();
 
   const ref = (field) => {
@@ -171,6 +201,14 @@ function main() {
     const label = `${row.file} ${row.field}`.padEnd(width);
     console.log(`${ok ? 'ok      ' : 'MISMATCH'}  ${label}  ${row.value}${ok ? '' : `  (expected ${expected ?? '?'})`}`);
     if (!ok) mismatches.push({ ...row, expected });
+  }
+
+  // Release tag (--expect) against the reference versionName
+  if (expectedVersion !== null) {
+    const ok = versionName !== null && expectedVersion === versionName;
+    const label = '--expect (release tag)'.padEnd(width);
+    console.log(`${ok ? 'ok      ' : 'MISMATCH'}  ${label}  ${expectedVersion}${ok ? '' : `  (android versionName is ${versionName ?? '?'})`}`);
+    if (!ok) mismatches.push({ file: '--expect', field: '(release tag)', value: expectedVersion, expected: versionName });
   }
 
   if (errors.length) {

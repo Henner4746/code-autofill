@@ -59,6 +59,18 @@ source and was never released.
   dependency. CI runs it in a new job.
 - `scripts/check-privacy.js` keeps `PRIVACY.md` and `docs/privacy.md`
   identical; CI runs it in the consistency job.
+- Release workflow `.github/workflows/release.yml` for tags `v*`: refuses a
+  tag that disagrees with the versions in the source, builds the APK (signed
+  when the signing secrets are set, otherwise `codehop-<version>-unsigned.apk`)
+  and checks its certificate against the key pinned for F-Droid, packs
+  `codehop-chrome-extension-<version>.zip` and `codehop-companion-<version>.zip`
+  reproducibly, writes `SHA256SUMS.txt`, adds build provenance attestations
+  and saves a draft release. `scripts/check-versions.js` gained
+  `--expect <version>` for this.
+- Maintainer guides [docs/maintainers/releasing.md](docs/maintainers/releasing.md)
+  (version bump, signing secrets, tagging, verifying checksums and
+  attestations) and [docs/maintainers/distribution.md](docs/maintainers/distribution.md)
+  (store channels, formerly the internal memo `store/STORES.md`).
 
 ### Changed
 
@@ -68,6 +80,11 @@ source and was never released.
   pairing scheme `codeautofill://`, the data folder `%USERPROFILE%\.code-autofill`
   and the autofill service class stay the same, so existing installs and
   settings keep working.
+- Release assets are named `codehop-*`; the F-Droid metadata expects
+  `codehop-<version>.apk` from 1.2.0 on (1.0.0 keeps its old asset URL).
+- Brand assets show the Codehop wordmark: logo, social preview, demo and
+  keyboard images, store feature graphic and phone screenshots. The store
+  "how it works" screenshot no longer says the companion is required.
 - Companion: `npm run autostart` migrates the old "Code Autofill" scheduled
   task and firewall rule to "Codehop". It is idempotent and supports
   `-WhatIf`.

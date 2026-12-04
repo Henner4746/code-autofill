@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="560" viewBox="0 0 1040 560" role="img" aria-labelledby="t d">
-  <title id="t">Code Autofill architecture</title>
+  <title id="t">Codehop architecture</title>
   <desc id="d">SMS (via the Android app), Gmail and Outlook.com feed one-time codes into the Companion service running on your PC. The Companion extracts and verifies codes, maps them to login domains and keeps them in RAM for 10 minutes. It pushes them to the Chrome extension over a loopback WebSocket and to the Android app via long-polling.</desc>
   <style>
     text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#1f2328}
