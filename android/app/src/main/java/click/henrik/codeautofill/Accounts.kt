@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import click.henrik.codeautofill.core.MailProvider
 import net.openid.appauth.AuthState
 import net.openid.appauth.AuthorizationException
 import net.openid.appauth.AuthorizationRequest
@@ -40,6 +41,13 @@ enum class Provider(val id: String, val label: String) {
 
     val scopes: String get() = if (this == GOOGLE) Config.GOOGLE_SCOPES else Config.MICROSOFT_SCOPES
     val requestCode: Int get() = 4100 + ordinal
+
+    /** The same provider as the native library names it. */
+    val core: MailProvider get() = if (this == GOOGLE) MailProvider.GOOGLE else MailProvider.MICROSOFT
+
+    companion object {
+        fun of(p: MailProvider): Provider = if (p == MailProvider.GOOGLE) GOOGLE else MICROSOFT
+    }
 }
 
 /**

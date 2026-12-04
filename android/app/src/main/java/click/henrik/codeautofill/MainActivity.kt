@@ -39,6 +39,11 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
+import click.henrik.codeautofill.core.PairingCheck
+import click.henrik.codeautofill.core.PairingReason
+import click.henrik.codeautofill.core.checkPairing
+import click.henrik.codeautofill.core.pcConnected
+import click.henrik.codeautofill.core.pcConnectedUntil
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -272,27 +277,27 @@ class MainActivity : Activity() {
     /**
      * codeautofill://pair?url=http://192.168.x.x:47823&token=... (sent from the PC via adb).
      * Any app or web page can fire this link, so nothing is stored until the user confirms, and
-     * only hosts on the local network or Tailscale are accepted (see [Pairing]).
+     * only hosts on the local network or Tailscale are accepted (see [checkPairing]).
      */
     private fun handlePairing(intent: Intent?) {
         val uri = intent?.data ?: return
         if (uri.scheme != "codeautofill" || uri.host != "pair") return
         val url = uri.getQueryParameter("url").orEmpty()
         val token = uri.getQueryParameter("token").orEmpty()
-        when (val check = Pairing.check(url, token)) {
-            is Pairing.Check.Ok -> AlertDialog.Builder(this)
+        when (val check = checkPairing(url, token)) {
+            is PairingCheck.Ok -> AlertDialog.Builder(this)
                 .setTitle(getString(R.string.pair_confirm_title, check.display))
                 .setMessage(getString(R.string.pair_confirm_text, check.display))
                 .setPositiveButton(R.string.pair_confirm_button) { _, _ -> applyPairing(check) }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
-            is Pairing.Check.Rejected -> AlertDialog.Builder(this)
+            is PairingCheck.Rejected -> AlertDialog.Builder(this)
                 .setTitle(R.string.pair_rejected_title)
                 .setMessage(
                     when (check.reason) {
-                        Pairing.Reason.HOST_NOT_ALLOWED -> getString(R.string.pair_rejected_host, check.display ?: "")
-                        Pairing.Reason.BAD_TOKEN -> getString(R.string.pair_rejected_token)
-                        Pairing.Reason.BAD_URL -> getString(R.string.pair_invalid)
+                        PairingReason.HOST_NOT_ALLOWED -> getString(R.string.pair_rejected_host, check.display ?: "")
+                        PairingReason.BAD_TOKEN -> getString(R.string.pair_rejected_token)
+                        PairingReason.BAD_URL -> getString(R.string.pair_invalid)
                     },
                 )
                 .setPositiveButton(android.R.string.ok, null)
@@ -300,7 +305,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun applyPairing(ok: Pairing.Check.Ok) {
+    private fun applyPairing(ok: PairingCheck.Ok) {
         prefs.url = ok.url
         prefs.token = ok.token
         urlField.setText(prefs.url)
@@ -563,7 +568,7 @@ class MainActivity : Activity() {
         if (latest != null) {
             heroService.text = latest.displayName
             heroCode.text = verbatim(Format.groupCode(latest.code), latest.code)
-            val caution = Policy.caution(latest)
+            val caution = latest.caution
             heroCaution.visibility = if (caution == null) View.GONE else View.VISIBLE
             heroCautionHint.visibility = heroCaution.visibility
             if (caution != null) {
@@ -593,7 +598,7 @@ class MainActivity : Activity() {
                 text = verbatim(Format.groupCode(c.code), c.code)
                 if (c.used) alpha = USED_ALPHA
             }
-            val caution = Policy.caution(c)
+            val caution = c.caution
             row.findViewById<TextView>(R.id.caution).apply {
                 if (caution != null) {
                     text = Notifier.cautionText(this@MainActivity, caution)
@@ -634,7 +639,7 @@ class MainActivity : Activity() {
             if (meta == row.metaText) continue
             row.metaText = meta
             row.meta.text = meta
-            val spoken = Policy.caution(c)?.let { getString(R.string.joined, meta, Notifier.cautionText(this, it)) } ?: meta
+            val spoken = c.caution?.let { getString(R.string.joined, meta, Notifier.cautionText(this, it)) } ?: meta
             row.view.contentDescription = copyDescription(c, spoken)
         }
     }
@@ -894,7 +899,7 @@ class MainActivity : Activity() {
     private fun pcState(): PcState {
         val last = PcLink.lastSync(this)
         val url = prefs.url
-        val inputs = PcInputs(prefs.configured, url, PcLink.lastError(this), PcLinkBook.connected(last, System.currentTimeMillis()))
+        val inputs = PcInputs(prefs.configured, url, PcLink.lastError(this), pcConnected(last, System.currentTimeMillis()))
         val state = pcCached?.takeIf { inputs == pcInputs } ?: when {
             !inputs.configured -> PcState(R.drawable.ic_todo, R.color.on_surface_variant, getString(R.string.status_unpaired), false)
             inputs.error.isNotEmpty() -> PcState(R.drawable.ic_error, R.color.error, getString(R.string.status_error, inputs.error), false)
@@ -905,7 +910,7 @@ class MainActivity : Activity() {
             pcCached = it
         }
         // A later answer moves this on; the tick looks again at this time (see [nextTickMs])
-        pcConnectedUntil = if (state.connected) last + PcLinkBook.CONNECTED_MS else 0L
+        pcConnectedUntil = if (state.connected) pcConnectedUntil(last) else 0L
         return state
     }
 

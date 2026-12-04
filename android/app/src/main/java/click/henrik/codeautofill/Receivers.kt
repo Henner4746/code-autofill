@@ -6,8 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import android.provider.Telephony
-import java.net.SocketTimeoutException
-import java.util.UUID
+import click.henrik.codeautofill.core.PcAddress
+import click.henrik.codeautofill.core.PcException
+import click.henrik.codeautofill.core.pcForwardSms
+import click.henrik.codeautofill.core.smsBudgetMs
+import click.henrik.codeautofill.core.smsCode
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -17,18 +20,19 @@ import java.util.concurrent.TimeUnit
  * keyboard strip). Only afterwards, and only if a code was found, the SMS is forwarded once to the
  * paired PC so Chrome there gets it too. An SMS without a code never leaves the phone.
  *
- * Nothing runs on the main thread: the SMS is read, parsed and checked on one background thread (goAsync), so
- * SMS are handled one after the other in the order they arrived, and all of it ends within [SmsBudget.TOTAL_MS].
+ * Nothing runs on the main thread: the SMS is read, handed to the native library (which finds and classifies the
+ * code) and forwarded on one background thread (goAsync), so SMS are handled one after the other in the order they
+ * arrived, and all of it ends within the receiver's budget ([smsBudgetMs]).
  */
 class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
-        val deadline = SystemClock.elapsedRealtime() + SmsBudget.TOTAL_MS
+        val arrived = SystemClock.elapsedRealtime()
         val app = ctx.applicationContext
         val pending = goAsync()
         worker.execute {
             try {
-                handle(app, intent, deadline)
+                handle(app, intent, arrived + smsBudgetMs())
             } finally {
                 pending.finish()
             }
@@ -43,40 +47,27 @@ class SmsReceiver : BroadcastReceiver() {
         for ((from, msgs) in bySender) {
             val text = msgs.joinToString("") { it.displayMessageBody ?: it.messageBody ?: "" }
             val ts = msgs.first().timestampMillis.takeIf { it > 0 } ?: System.currentTimeMillis()
-            val found = Extract.find(text) ?: continue
-            // Bank, payment and TAN codes are shown but never copied or suggested without a tap.
-            // The service list is parsed here on the first SMS of the process, then kept (Services.load).
-            val v = Policy.classifySms(Services.load(ctx), from, text, found.originDomain)
-            CodeRepo.add(
-                ctx,
-                Code(
-                    UUID.randomUUID().toString(), found.code, "sms", v.service?.name, from, ts, ts + CODE_TTL_MS,
-                    trust = v.trust, finance = v.finance,
-                ),
-            )
+            // Bank, payment and TAN codes are shown but never copied or suggested without a tap
+            val code = smsCode(from, text, ts, System.currentTimeMillis()) ?: continue
+            CodeRepo.add(ctx, code)
             toForward += Triple(from, text, ts)
         }
-        if (toForward.isEmpty() || !Prefs(ctx).configured) return
-        for ((from, text, ts) in toForward) forward(ctx, from, text, ts, deadline)
+        if (toForward.isEmpty()) return
+        val address = Prefs(ctx).address ?: return
+        for ((from, text, ts) in toForward) forward(ctx, address, from, text, ts, deadline)
     }
 
-    /**
-     * Single attempt with short timeouts (3 s connect, 5 s read, less when the receiver's time runs out): the
-     * code is already on the phone.
-     */
-    private fun forward(ctx: Context, from: String, text: String, ts: Long, deadline: Long) {
+    /** Single attempt with short timeouts, less when the receiver's time runs out: the code is already on the phone. */
+    private fun forward(ctx: Context, address: PcAddress, from: String, text: String, ts: Long, deadline: Long) {
         try {
-            val (connect, read) = SmsBudget.forwardTimeouts(deadline - SystemClock.elapsedRealtime())
-                ?: throw SocketTimeoutException("timeout")
-            Api(ctx).postSms(from, text, ts, connectTimeoutMs = connect, readTimeoutMs = read)
+            pcForwardSms(address, from, text, ts, deadline - SystemClock.elapsedRealtime())
         } catch (e: Exception) {
-            PcLink.failed(ctx, ctx.getString(R.string.err_sms_forward, e.message ?: e.javaClass.simpleName))
+            val reason = if (e is PcException) pcErrorText(ctx, e) else e.message ?: e.javaClass.simpleName
+            PcLink.failed(ctx, ctx.getString(R.string.err_sms_forward, reason))
         }
     }
 
     private companion object {
-        const val CODE_TTL_MS = 10 * 60_000L
-
         /** One thread for all SMS, in arrival order; it ends when idle, so no thread is kept for a rare event. */
         val worker = ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS, LinkedBlockingQueue())
     }

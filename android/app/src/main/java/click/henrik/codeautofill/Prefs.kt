@@ -1,6 +1,10 @@
 package click.henrik.codeautofill
 
 import android.content.Context
+import click.henrik.codeautofill.core.LinkWrite
+import click.henrik.codeautofill.core.PcAddress
+import click.henrik.codeautofill.core.PcException
+import click.henrik.codeautofill.core.PcLinkBook
 
 class Prefs(ctx: Context) {
     private val p = ctx.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -25,7 +29,7 @@ class Prefs(ctx: Context) {
     val lastError: String get() = p.getString("lastError", "") ?: ""
 
     /** Writes what [PcLinkBook] decided must survive a restart, in one apply. */
-    fun writeLink(w: PcLinkBook.Write) {
+    fun writeLink(w: LinkWrite) {
         val e = p.edit()
         w.lastSync?.let { e.putLong("lastSync", it) }
         w.lastError?.let { e.putString("lastError", it) }
@@ -42,6 +46,14 @@ class Prefs(ctx: Context) {
 
     /** Paired with a PC (optional): only needed to get SMS codes in Chrome on the PC as well. */
     val configured get() = url.isNotEmpty() && token.isNotEmpty()
+
+    /** Address and token of the paired PC, or null when not paired. */
+    val address: PcAddress?
+        get() {
+            val u = url
+            val t = token
+            return if (u.isNotEmpty() && t.isNotEmpty()) PcAddress(u, t) else null
+        }
 
     /** Own OAuth client ID (e.g. a personal Google project) instead of the built-in one; empty = built-in. */
     fun clientIdOverride(p: Provider): String = p_.getString("clientId_${p.id}", "") ?: ""
@@ -81,10 +93,10 @@ object PcLink {
     private fun book(ctx: Context): PcLinkBook = book ?: Prefs(ctx).let { PcLinkBook(it.lastSync, it.lastError) }.also { book = it }
 
     @Synchronized
-    fun lastSync(ctx: Context): Long = book(ctx).lastSync
+    fun lastSync(ctx: Context): Long = book(ctx).lastSync()
 
     @Synchronized
-    fun lastError(ctx: Context): String = book(ctx).lastError
+    fun lastError(ctx: Context): String = book(ctx).lastError()
 
     /**
      * The PC answered. Written under the lock, so the settings never end up older than a later decision. The main
@@ -93,7 +105,7 @@ object PcLink {
     fun synced(ctx: Context, now: Long = System.currentTimeMillis()) {
         val shownChanges = synchronized(this) {
             val b = book(ctx)
-            val changes = !b.connected(now) || b.lastError.isNotEmpty()
+            val changes = !b.connected(now) || b.lastError().isNotEmpty()
             b.synced(now)?.let { Prefs(ctx).writeLink(it) }
             changes
         }
@@ -104,10 +116,25 @@ object PcLink {
     fun failed(ctx: Context, error: String) {
         val shownChanges = synchronized(this) {
             val b = book(ctx)
-            val changes = b.lastError != error
+            val changes = b.lastError() != error
             b.failed(error)?.let { Prefs(ctx).writeLink(it) }
             changes
         }
         if (shownChanges) StatusEvents.changed()
     }
+}
+
+/** The text shown for a failed request to the paired PC (the companion's error codes in the app's language). */
+fun pcErrorText(ctx: Context, e: PcException): String = when (e) {
+    is PcException.Http -> {
+        val status = e.status.toInt()
+        val error = e.error
+        when {
+            status == 401 -> ctx.getString(R.string.err_token)
+            status == 403 -> ctx.getString(R.string.err_denied)
+            error != null -> ctx.getString(R.string.err_http_code, status, error)
+            else -> ctx.getString(R.string.err_http, status)
+        }
+    }
+    is PcException.Io -> e.reason
 }
