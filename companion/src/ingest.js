@@ -16,7 +16,7 @@ function messageText(msg) {
 }
 
 /**
- * Gemeinsamer Weg für alle Quellen: Nachricht -> Code + Herkunft -> Speicher.
+ * The common path for every source: message -> code + origin -> store.
  * @param {import('./store').CodeStore} store
  * @param {{source:'sms'|'gmail'|'outlook', from:string, fromName?:string, subject?:string,
  *          text:string, receivedAt?:number, id?:string, authResults?:string[], spam?:boolean,
@@ -36,21 +36,21 @@ function ingest(store, msg, log = console) {
     originDomain: found.originDomain,
   });
 
-  // Mails: Automatisch absenden nur, wenn der Absender echt ist (DMARC/DKIM) und die Mail nicht im Spam lag.
-  // Sonst erscheint der Code nur in der Vorschlagsleiste.
+  // Mail: submit automatically only when the sender is genuine (DMARC/DKIM) and the mail was not in spam.
+  // Otherwise the code is only offered in the suggestion bar.
   const domains = origin.domains;
   let trusted = domains.length > 0;
   if (msg.source !== 'sms') {
     const addr = String(msg.from || '').toLowerCase();
     const fromDomain = registrable(addr.split('@').pop());
-    // Mails, die Microsoft intern zustellt (eigene Sicherheitsmails an Outlook.com), tragen oft gar keinen
-    // Authentication-Results-Header – von außen kommende Mails bekommen ihn immer. Daher: fehlt er bei
-    // Outlook ganz und ist der Absender Microsoft selbst, gilt die Mail als echt.
+    // Mail that Microsoft delivers internally (its own security mails to Outlook.com) often has no
+    // Authentication-Results header at all, while mail from outside always gets one. So for Outlook, when the
+    // header is missing entirely and the sender is Microsoft itself, the mail counts as genuine.
     const internalMs = msg.source === 'outlook' && !(msg.authResults || []).length && origin.service && origin.service.id === 'microsoft';
     trusted = trusted && !msg.spam && (internalMs || senderVerified(msg.authResults, fromDomain));
   }
-  // TAN / Zahlungsfreigaben nie automatisch bestätigen – nur anbieten
-  // Wortgrenzen per Lookaround statt \b: \b behandelt Umlaute ("Überweisung") nicht als Buchstaben
+  // Never confirm a TAN or payment approval automatically, only offer it
+  // Word boundaries via lookarounds instead of \b: \b does not treat umlauts ("Überweisung") as letters
   const paymentContext = /(?<![\p{L}\p{N}])(m?tan|pushtan|überweisung|ueberweisung|zahlungsfreigabe|transaktion|transaction|payment|zahlung|auftrag)(?![\p{L}\p{N}])/iu.test(fullText);
   // Bank/payment service or TAN wording. Sent to clients as a flag, so they need no message text to tell.
   const finance = !!(origin.service && origin.service.noAuto) || paymentContext;

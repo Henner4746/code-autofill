@@ -30,11 +30,14 @@ const STRINGS = {
 
     'ingest.code': '[code] {source} {sender} -> {code} (domains: {domains}, auto: {auto})',
 
+    'services.localUnreadable': '[services] services.local.json could not be read:',
+
     'server.error': '[server] Error:',
     'server.tooLarge': 'request body too large',
     'server.listening': '[server] running on http://{host}:{port}',
     'server.wsConnected': '[ws] {client} connected',
     'server.wsDisconnected': '[ws] {client} disconnected',
+    'server.wsError': '[ws] {client} error: {message}',
 
     'gmail.error': '[{name}] Error: {message}',
     'gmail.folderMissing': 'Folder {folder} is not visible over IMAP (Gmail > Settings > Labels > "Show in IMAP")',
@@ -189,11 +192,14 @@ const STRINGS = {
 
     'ingest.code': '[code] {source} {sender} -> {code} (Domains: {domains}, auto: {auto})',
 
+    'services.localUnreadable': '[services] services.local.json konnte nicht gelesen werden:',
+
     'server.error': '[server] Fehler:',
     'server.tooLarge': 'Anfrage zu groß',
     'server.listening': '[server] läuft auf http://{host}:{port}',
     'server.wsConnected': '[ws] {client} verbunden',
     'server.wsDisconnected': '[ws] {client} getrennt',
+    'server.wsError': '[ws] {client} Fehler: {message}',
 
     'gmail.error': '[{name}] Fehler: {message}',
     'gmail.folderMissing': 'Ordner {folder} nicht per IMAP sichtbar (Gmail > Einstellungen > Labels > "In IMAP anzeigen")',

@@ -5,18 +5,18 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 
-// Konfiguration + Geheimnisse liegen außerhalb des Repos im Benutzerprofil.
+// Configuration and secrets live outside the repo, in the user profile.
 const DATA_DIR = process.env.CODE_AUTOFILL_HOME || path.join(os.homedir(), '.code-autofill');
 const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
 
 const DEFAULTS = {
   port: 47823,
-  // 127.0.0.1 = nur dieser PC. Für die Handy-App im WLAN: "0.0.0.0" (Zugriff nur mit Token).
+  // 127.0.0.1 = this PC only. For the phone app on the LAN: "0.0.0.0" (access only with a token).
   host: '0.0.0.0',
   tokens: { extension: '', phone: '' },
   gmail: { enabled: false, user: '', appPassword: '', mailboxes: ['INBOX', '[Gmail]/Spam'] },
   outlook: { enabled: false, clientId: '', pollSeconds: 20 },
-  // Wie lange nach einem "Nudge" (OTP-Feld geöffnet) schnell abgefragt wird
+  // How long, and how often, the mailboxes are polled fast after a "nudge" (OTP field opened)
   burst: { seconds: 120, intervalSeconds: 3 },
 };
 

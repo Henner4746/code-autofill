@@ -475,3 +475,39 @@ test('codes carry a finance flag instead of message text', async (t) => {
   assert.equal(plain.body.code.finance, false);
   assert.equal(plain.body.code.autoSubmit, true);
 });
+
+/** Sends raw bytes and resolves with the status line of the answer ('' if the connection closes without one). */
+function rawStatusLine(port, text) {
+  return new Promise((resolve, reject) => {
+    const socket = require('node:net').connect(port, '127.0.0.1', () => socket.write(text));
+    let data = '';
+    socket.on('data', (d) => (data += d));
+    socket.on('close', () => resolve(data.split('\r\n')[0]));
+    socket.on('error', reject);
+    setTimeout(() => socket.destroy(), 1000);
+  });
+}
+
+test('a request target that does not parse as a URL is answered and does not end the process', async (t) => {
+  const srv = await start();
+  t.after(srv.stop);
+  // "http://[" passes the HTTP parser but makes new URL() throw; that throw used to escape the handler
+  assert.match(await rawStatusLine(srv.port, 'GET http://[ HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'), / 404 /);
+  const upgrade = 'GET http://[ HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n';
+  assert.match(await rawStatusLine(srv.port, upgrade), / 401 /);
+  assert.equal((await request(srv.port, { path: '/health' })).status, 200);
+});
+
+test('websocket: a message over maxPayload closes that connection (1009) and the server keeps running', async (t) => {
+  const srv = await start();
+  t.after(srv.stop);
+  const c = await wsClient(srv.port, TOKENS.extension);
+  c.ws.on('error', () => {});
+  c.ws.send('x'.repeat(17 * 1024));
+  const [code] = await once(c.ws, 'close');
+  assert.equal(code, 1009);
+  assert.equal((await request(srv.port, { path: '/health' })).status, 200);
+  const again = await wsClient(srv.port, TOKENS.extension);
+  assert.equal(again.messages[0].type, 'hello');
+  again.ws.close();
+});

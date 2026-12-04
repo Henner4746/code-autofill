@@ -169,10 +169,12 @@ function health(host, port) {
   });
 }
 
-/** TLS handshake plus the IMAP greeting, then the connection is closed. No sign-in. */
-function imapReachable(host, port = 993) {
+/**
+ * Waits for the IMAP greeting on a connected socket, then closes it: true for "* OK", false for anything else,
+ * a timeout, an error or a close without a greeting (which otherwise left the doctor waiting with no report).
+ */
+function imapGreeting(socket) {
   return new Promise((resolve) => {
-    const socket = tls.connect({ host, port, servername: host, timeout: TIMEOUT_MS }, () => {});
     const done = (v) => {
       socket.destroy();
       resolve(v);
@@ -180,7 +182,13 @@ function imapReachable(host, port = 993) {
     socket.once('data', (d) => done(/^\* OK/i.test(String(d))));
     socket.on('timeout', () => done(false));
     socket.on('error', () => done(false));
+    socket.on('close', () => done(false));
   });
+}
+
+/** TLS handshake plus the IMAP greeting, then the connection is closed. No sign-in. */
+function imapReachable(host, port = 993) {
+  return imapGreeting(tls.connect({ host, port, servername: host, timeout: TIMEOUT_MS }));
 }
 
 /** TLS handshake with a valid certificate is enough to call a host reachable. No request is sent. */
@@ -392,5 +400,6 @@ module.exports = {
   listeningAddresses,
   bindMatches,
   probeHost,
+  imapGreeting,
   STATUS,
 };

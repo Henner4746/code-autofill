@@ -29,17 +29,29 @@ function originAllowed(req) {
   return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o);
 }
 
+/**
+ * The request URL, or null when the request target does not parse (e.g. the absolute form "http://["). A throw
+ * here would escape the handlers and end the process.
+ */
+function requestUrl(req) {
+  try {
+    return new URL(req.url, 'http://localhost');
+  } catch {
+    return null;
+  }
+}
+
 /** The token a request carries: Bearer header, then X-Token, then ?token=. */
 function requestToken(req, url) {
   const header = req.headers.authorization || '';
   return header.startsWith('Bearer ') ? header.slice(7) : req.headers['x-token'] || url.searchParams.get('token');
 }
 
-/** Welcher Client ist das? 'extension' | 'phone' | null */
+/** Which client is this? 'extension' | 'phone' | null */
 function authenticate(req, cfg, url) {
   const token = requestToken(req, url);
   if (!token) return null; // never let an empty token match an empty configured token
-  // Die Erweiterung darf nur von diesem PC aus und nur als Chrome-Erweiterung zugreifen (keine Webseite kann das vortäuschen)
+  // The extension may connect only from this PC and only as a Chrome extension (no web page can fake that)
   if (cfg.tokens.extension && safeEqual(token, cfg.tokens.extension)) {
     const origin = String(req.headers.origin || '');
     if (!isLoopback(req)) return null;
@@ -50,7 +62,7 @@ function authenticate(req, cfg, url) {
   return null;
 }
 
-/** Optionale HMAC-Signatur (z. B. App "SMS to URL Forwarder": Header X-Signature = hex(HMAC-SHA256(body))) */
+/** Optional HMAC signature (e.g. the "SMS to URL Forwarder" app: header X-Signature = hex(HMAC-SHA256(body))) */
 function signatureOk(req, raw, secret) {
   if (!secret) return true;
   const sig = String(req.headers['x-signature'] || '');
@@ -104,7 +116,7 @@ function parseBody(raw) {
   try {
     return JSON.parse(s);
   } catch {
-    // Manche SMS-Weiterleitungs-Apps senden Formulardaten
+    // Some SMS forwarding apps send form data
     return Object.fromEntries(new URLSearchParams(s));
   }
 }
@@ -183,13 +195,13 @@ function usedPathId(pathname) {
   }
 }
 
-/** Nimmt die Felder verschiedener SMS-Weiterleitungs-Formate an (eigene App, "SMS to URL Forwarder", Tasker ...). */
+/** Accepts the fields of various SMS forwarding formats (our own app, "SMS to URL Forwarder", Tasker ...). */
 function normalizeSms(body) {
   const from = body.from || body.sender || body.phoneNumber || body.address || body.number || body.originatingAddress || '';
   const text = body.text || body.message || body.body || body.msg || body.content || '';
   let ts = body.receivedAt || body.timestamp || body.sentStamp || body.receivedStamp || body.date || Date.now();
   ts = Number(ts) || Date.parse(ts) || Date.now();
-  if (ts < 1e12) ts *= 1000; // Sekunden -> Millisekunden
+  if (ts < 1e12) ts *= 1000; // seconds -> milliseconds
   return { source: 'sms', from: String(from), text: String(text), receivedAt: ts, id: body.id ? String(body.id) : undefined };
 }
 
@@ -205,8 +217,9 @@ function publicCode(c) {
 function startServer({ cfg, store, onNudge, status, log = console, now = Date.now }) {
   const smsLimiter = createRateLimiter({ ...SMS_RATE, now });
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://localhost');
+    const url = requestUrl(req);
     try {
+      if (!url) return fail(res, 'not_found');
       if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true });
 
       if (!originAllowed(req)) return fail(res, 'origin_not_allowed');
@@ -236,7 +249,7 @@ function startServer({ cfg, store, onNudge, status, log = console, now = Date.no
         return send(res, 200, { codes: store.recent().map(publicCode) });
       }
 
-      // Long-Polling für die Handy-App: wartet bis zu 45 s auf einen neuen Code (kein WebSocket nötig).
+      // Long polling for the phone app: waits up to 45 s for a new code (no WebSocket needed).
       // `events` carries the same { type: 'used', id } events as the WebSocket for codes marked used after
       // `since`; clients that only read `codes` and `now` keep working unchanged.
       if (req.method === 'GET' && url.pathname === '/api/wait') {
@@ -311,15 +324,15 @@ function startServer({ cfg, store, onNudge, status, log = console, now = Date.no
     }
   });
 
-  // WebSocket: neue Codes in Echtzeit an Erweiterung und Handy
+  // WebSocket: new codes in real time to the extension and the phone
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   server.on('upgrade', (req, socket, head) => {
-    const url = new URL(req.url, 'http://localhost');
+    const url = requestUrl(req);
     if (!originAllowed(req)) {
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       return socket.destroy();
     }
-    const client = url.pathname === '/ws' ? authenticate(req, cfg, url) : null;
+    const client = url && url.pathname === '/ws' ? authenticate(req, cfg, url) : null;
     if (!client) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       return socket.destroy();
@@ -328,6 +341,9 @@ function startServer({ cfg, store, onNudge, status, log = console, now = Date.no
       ws.client = client;
       ws.isAlive = true;
       ws.on('pong', () => (ws.isAlive = true));
+      // ws closes the connection itself (e.g. 1009 for a message over maxPayload) and then emits 'error': without a
+      // listener that error would be thrown and end the process. Only the message is logged, never the payload.
+      ws.on('error', (e) => log.warn(t('server.wsError', { client, message: e && e.message })));
       ws.on('message', (data) => {
         let msg;
         try {
@@ -352,7 +368,7 @@ function startServer({ cfg, store, onNudge, status, log = console, now = Date.no
   store.on('code', (c) => broadcast({ type: 'code', code: publicCode(c) }));
   store.on('used', (c) => broadcast({ type: 'used', id: c.id }));
 
-  // Tote Verbindungen aufräumen; regelmäßiger Verkehr hält auch den Service Worker der Erweiterung wach
+  // Clean up dead connections; the regular traffic also keeps the extension's service worker awake
   setInterval(() => {
     for (const ws of wss.clients) {
       if (!ws.isAlive) {

@@ -4,23 +4,23 @@
 'use strict';
 
 /**
- * Findet Einmal-Codes (OTP / 2FA / Bestätigungscodes) in SMS- oder Mail-Text.
+ * Finds one-time codes (OTP / 2FA / confirmation codes) in SMS or mail text.
  *
- * Reihenfolge:
- *  1. Standardformat für ursprungsgebundene Codes (WebOTP): letzte Zeile "@example.com #123456"
- *  2. Schlüsselwort-Heuristik: Kandidaten in der Nähe von Wörtern wie "Code", "Bestätigungscode", "verification" ...
- *  3. Fallback: genau ein eindeutiger 4–8-stelliger Zahlenblock in einer kurzen Nachricht
+ * Order:
+ *  1. Standard format for origin-bound codes (WebOTP): last line "@example.com #123456"
+ *  2. Keyword heuristic: candidates near words such as "Code", "Bestätigungscode", "verification" ...
+ *  3. Fallback: exactly one unambiguous block of 4-8 digits in a short message
  */
 
 const KEYWORDS = [
-  // Deutsch
+  // German
   'code', 'bestätigungscode', 'bestaetigungscode', 'sicherheitscode', 'verifizierungscode', 'verifikationscode',
   'einmalcode', 'einmalkennwort', 'einmalpasswort', 'anmeldecode', 'zugangscode', 'freigabecode', 'aktivierungscode',
   'prüfcode', 'pruefcode', 'kennwort', 'tan', 'mtan', 'smstan', 'pin', 'otp', 'passcode', 'bestätigungsnummer',
-  // Englisch
+  // English
   'verification', 'verify', 'security code', 'login code', 'sign-in code', 'sign in code', 'one-time', 'one time',
   'authentication', 'auth code', 'confirmation code', 'access code', 'passcode', 'password', '2fa', 'two-factor',
-  // weitere Sprachen
+  // other languages
   'código', 'codigo', 'kod', 'kód', 'codice', 'cod', 'koodi', 'kode', 'κωδικός', 'код', 'pincode', 'verificatiecode',
 ];
 
@@ -29,20 +29,20 @@ const KEYWORD_RE = new RegExp(
   'gi'
 );
 
-// Wörter, die eher auf Bestell-/Rechnungs-/Kundennummern hinweisen – Kandidaten dort abwerten.
+// Words that rather point to order, invoice or customer numbers: candidates right after them score lower.
 const NEGATIVE_CONTEXT = /(bestell|order|rechnung|invoice|kunden|customer|tracking|sendung|konto|account\s*(no|nr|number)|iban|betrag|amount|summe|total|tel\.?|phone|telefon|hotline|plz|postleitzahl|ticket|referenz|reference|ref\.?|artikel|item)/i;
 
 const WEBOTP_RE = /^@([a-z0-9.-]+\.[a-z]{2,})\s+#([A-Za-z0-9-]{3,12})(?:\s+@([a-z0-9.-]+\.[a-z]{2,}))?\s*$/i;
 
-/** Kandidaten-Muster. */
+/** Candidate patterns. */
 const CANDIDATE_RES = [
-  // Präfix-Codes wie "G-123456" (Google) – nur der Zahlenteil wird eingegeben
+  // Prefixed codes such as "G-123456" (Google): only the digits are filled in
   { re: /\b[A-Z]{1,3}-(\d{4,8})\b/g, kind: 'prefixed' },
-  // Zahlen mit Leerzeichen oder Bindestrich in der Mitte, z. B. "123 456" oder "123-456"
+  // Numbers with a space or hyphen in the middle, e.g. "123 456" or "123-456"
   { re: /(?<!\d[.,:/-]|[\d+])(\d{3,4})[  -](\d{3,4})(?!\d|[.,:/-]\d|\s?(?:€|eur|usd|\$|%))/gi, kind: 'split' },
-  // Reine Zahl 4–8 Stellen
+  // Plain number with 4-8 digits
   { re: /(?<!\d[.,:/-]|[\d+#€$])(\d{4,8})(?!\d|[.,:/-]\d|\s?(?:€|eur|usd|\$|%|uhr\b|h\b|min\b))/gi, kind: 'digits' },
-  // Alphanumerisch (mind. eine Ziffer und ein Buchstabe), 5–10 Zeichen, nur Großbuchstaben
+  // Alphanumeric (at least one digit and one letter), 5-10 characters, upper case only
   { re: /\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])([A-Z0-9]{5,10})\b/g, kind: 'alnum' },
 ];
 
@@ -61,7 +61,7 @@ function looksLikeYear(code, text, index) {
   if (/[©]|copyright|\d{1,2}\.\s?\d{1,2}\.|\b(jan|feb|mär|mar|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|dez|dec)/i.test(around)) return true;
   const y = Number(code);
   const now = new Date().getFullYear();
-  return Math.abs(y - now) <= 1; // aktuelles Jahr (z. B. im Footer) ist fast nie ein Code
+  return Math.abs(y - now) <= 1; // the current year (e.g. in a footer) is almost never a code
 }
 
 function keywordPositions(text) {
@@ -69,7 +69,7 @@ function keywordPositions(text) {
   KEYWORD_RE.lastIndex = 0;
   let m;
   while ((m = KEYWORD_RE.exec(text))) {
-    // "code" innerhalb anderer Wörter (z. B. "Postleitzahlcode" ok, "barcode" egal) – Wortgrenze links prüfen
+    // Also matches inside longer words ("Postleitzahlcode", "barcode"): there is no word-boundary check here
     out.push({ index: m.index, end: m.index + m[0].length, word: m[0].toLowerCase() });
   }
   return out;
@@ -91,7 +91,7 @@ function collectCandidates(text) {
       cands.push({ code, kind, index, end: index + m[0].length });
     }
   }
-  // Überlappende Kandidaten: spezifischere Art bevorzugen (prefixed > split > digits > alnum)
+  // Overlapping candidates: prefer the more specific kind (prefixed > split > digits > alnum)
   cands.sort((a, b) => a.index - b.index || PRIO[b.kind] - PRIO[a.kind]);
   const result = [];
   for (const c of cands) {
@@ -122,20 +122,20 @@ function scoreCandidate(c, text, keywords) {
   let score = 0;
   const { code } = c;
 
-  // Länge: 6 ist am häufigsten
+  // Length: 6 is the most common
   if (code.length === 6) score += 3;
   else if (code.length === 4 || code.length === 5 || code.length === 7 || code.length === 8) score += 1.5;
   else score += 0.5;
 
   if (c.kind === 'prefixed') score += 3;
-  if (c.kind === 'alnum') score -= 1.5; // Alphanumerisch nur mit starkem Kontext
+  if (c.kind === 'alnum') score -= 1.5; // alphanumeric only with strong context
   if (c.kind === 'digits' && looksLikeYear(code, text, c.index)) score -= 3;
   if (/^(\d)\1+$/.test(code)) score -= 2; // 000000 / 111111
 
-  // Steht der Code alleine in einer Zeile?
+  // Is the code alone on its line?
   if (aloneOnLine(text, c.index, c.end)) score += 3;
 
-  // Nähe zu Schlüsselwörtern. keywords are sorted and never overlap, so only two can be nearest: the last one
+  // Distance to keywords. keywords are sorted and never overlap, so only two can be nearest: the last one
   // ending at or before the candidate and the one after it (binary search instead of a scan of all of them)
   let lo = 0;
   let hi = keywords.length;
@@ -145,10 +145,10 @@ function scoreCandidate(c, text, keywords) {
     else hi = mid;
   }
   let best = Infinity;
-  if (lo > 0) best = c.index - keywords[lo - 1].end; // Schlüsselwort davor (typisch: "Code: 123456")
+  if (lo > 0) best = c.index - keywords[lo - 1].end; // keyword before it (typical: "Code: 123456")
   if (lo < keywords.length) {
     const k = keywords[lo];
-    // dahinter ("123456 ist dein Code"), sonst überlappt es den Kandidaten
+    // after it ("123456 ist dein Code"), otherwise it overlaps the candidate
     const dist = c.end <= k.index ? (k.index - c.end) * 1.5 : 0;
     if (dist < best) best = dist;
   }
@@ -158,10 +158,10 @@ function scoreCandidate(c, text, keywords) {
   else if (best <= 200) score += 1;
   else if (keywords.length) score -= 1;
 
-  // Negativer Kontext direkt davor
+  // Negative context right before it
   const before = text.slice(Math.max(0, c.index - 30), c.index);
   if (NEGATIVE_CONTEXT.test(before)) score -= 5;
-  // Telefonnummer-artig (+49 …) oder Uhrzeit
+  // Looks like a phone number (+49 ...)
   // International numbers with several groups ("+49 30 1234567", "+1 (415) 555-0132") count as phone numbers too
   if (/[+]\s?\d*\s*$/.test(before) || /[+]\d[\d\s()./-]*$/.test(before)) score -= 5;
 
@@ -169,14 +169,14 @@ function scoreCandidate(c, text, keywords) {
 }
 
 /**
- * @param {string} text  Nachrichtentext (bei Mails: Betreff + "\n" + Text)
+ * @param {string} text  message text (for mail: subject + "\n" + body)
  * @returns {{code:string, confidence:number, originDomain?:string, kind:string}|null}
  */
 function extractCode(text) {
   const t = normalize(text);
   if (!t) return null;
 
-  // 1) WebOTP-Format in der letzten Zeile
+  // 1) WebOTP format in the last line
   // t is trimmed, so its last line is never blank: no need to split the whole text into lines
   const last = t.slice(t.lastIndexOf('\n') + 1).trim();
   const web = WEBOTP_RE.exec(last);
@@ -195,7 +195,7 @@ function extractCode(text) {
   const top = scored[0];
   const second = scored[1];
 
-  // Ohne Schlüsselwort nur akzeptieren, wenn die Nachricht kurz und der Kandidat eindeutig ist
+  // Without a keyword, accept only when the message is short and the candidate is unambiguous
   if (!keywords.length) {
     const numeric = scored.filter((s) => s.kind !== 'alnum');
     if (t.length <= 220 && numeric.length === 1 && numeric[0].score >= 3) {

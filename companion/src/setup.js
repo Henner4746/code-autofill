@@ -1,7 +1,7 @@
 'use strict';
 
-// Einrichtung:  npm run setup            (alles nacheinander)
-//               npm run setup -- gmail | outlook | phone | tokens
+// Setup:  npm run setup            (everything in turn)
+//         npm run setup -- gmail | outlook | phone | tokens
 
 const readline = require('node:readline');
 const { execFileSync } = require('node:child_process');
@@ -58,7 +58,7 @@ async function gmail(cfg) {
   cfg.gmail = { ...cfg.gmail, enabled: true, user };
   config.save(cfg);
 
-  // Verbindung testen
+  // Test the connection
   const { ImapFlow } = require('imapflow');
   const c = new ImapFlow({ host: 'imap.gmail.com', port: 993, secure: true, auth: { user, pass: pw.replace(/\s+/g, '') }, logger: false });
   c.on('error', () => {});

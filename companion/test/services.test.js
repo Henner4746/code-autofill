@@ -73,3 +73,27 @@ test('services.json: login domains are registrable domains and belong to one ser
     }
   }
 });
+
+test('services.local.json: a missing file, broken JSON or a non-array is ignored with a warning instead of crashing', (t) => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { loadLocal } = require('../src/services');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codehop-services-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const warn = t.mock.method(console, 'warn', () => {});
+  const file = (name, text) => {
+    const p = path.join(dir, name);
+    fs.writeFileSync(p, text);
+    return p;
+  };
+
+  assert.deepEqual(loadLocal(path.join(dir, 'missing.json')), []);
+  assert.equal(warn.mock.callCount(), 0);
+  const list = [{ id: 'example', name: 'Example', domains: ['example.com'] }];
+  assert.deepEqual(loadLocal(file('ok.json', JSON.stringify(list))), list);
+  assert.equal(warn.mock.callCount(), 0);
+  assert.deepEqual(loadLocal(file('broken.json', '{ nope')), []);
+  assert.deepEqual(loadLocal(file('object.json', JSON.stringify(list[0]))), []);
+  assert.equal(warn.mock.callCount(), 2);
+});

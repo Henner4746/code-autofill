@@ -1,6 +1,6 @@
-# Richtet den Code-Dienst so ein, dass er bei jeder Windows-Anmeldung unsichtbar startet
-# und nach einem Absturz neu startet.  Aufruf:  npm run autostart   (Entfernen: npm run autostart -- -Remove)
-# Probelauf ohne Aenderung:  npm run autostart -- -WhatIf
+# Sets up the companion to start hidden at every Windows sign-in and to restart after a crash.
+# Usage:  npm run autostart   (remove: npm run autostart -- -Remove)
+# Dry run without changes:  npm run autostart -- -WhatIf
 #
 # Rename to Codehop: the scheduled task is now called "Codehop" and the firewall rule "Codehop companion".
 # A task or firewall rule left over under the old name "Code Autofill" is migrated, so there is never a second
@@ -86,7 +86,7 @@ if ($Remove) {
 if (Remove-TaskByName $legacyTaskName) { Write-Host "Alter Autostart '$legacyTaskName' entfernt." }
 Update-FirewallRule
 
-# Verstecktes PowerShell-Fenster, das Node startet und die Ausgabe protokolliert
+# Hidden PowerShell window that starts Node and logs its output
 $runner = Join-Path $PSScriptRoot 'run-hidden.ps1'
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
     -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$runner`"" -WorkingDirectory $dir

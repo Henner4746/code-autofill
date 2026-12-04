@@ -4,16 +4,16 @@ const { ImapFlow } = require('imapflow');
 const { t } = require('../i18n');
 const { META_QUERY, readMail } = require('./gmail-body');
 
-/** Gesendete Mails und Entwürfe liegen auch in "Alle Nachrichten" – die enthalten keine Codes für uns. */
+/** Sent mails and drafts are in "All Mail" too: they hold no codes for us. */
 const isOwn = (m) => !!(m.labels && (m.labels.has('\\Sent') || m.labels.has('\\Draft')));
 
 /** Highest UID IMAP allows (RFC 3501 nz-number). */
 const MAX_UID = 4294967295;
 
 /**
- * Gmail per IMAP + App-Passwort, Push über IDLE.
- * Zwei Verbindungen: "Alle Nachrichten" (\All – auch Mails, die Filter am Posteingang vorbeischicken)
- * und Spam (\Junk – ist nicht in "Alle Nachrichten" enthalten). Nur lesend (EXAMINE), nichts wird als gelesen markiert.
+ * Gmail over IMAP with an app password, push via IDLE.
+ * Two connections: "All Mail" (\All, which also has mails that filters send past the inbox)
+ * and Spam (\Junk, which "All Mail" does not include). Read-only (EXAMINE): nothing is marked as read.
  */
 function startGmail({ user, appPassword, onMessage, log = console, ImapClient = ImapFlow }) {
   const watchers = ['\\All', '\\Junk'].map((specialUse) =>
@@ -60,7 +60,7 @@ function watchFolder({ user, pass, specialUse, onMessage, log, ImapClient }) {
     }
   }
 
-  // Kleine Mails kommen ganz, von großen nur Kopfzeilen und Textteile (Text je höchstens 256 KB, HTML 128 KB) – siehe gmail-body.js
+  // Small mails are fetched whole, large ones only their headers and text parts (text up to 256 KB each, HTML 128 KB), see gmail-body.js
   async function handle(c, m) {
     const mail = await readMail(c, m);
     const fromAddr = mail.from && mail.from.value && mail.from.value[0];
@@ -90,7 +90,7 @@ function watchFolder({ user, pass, specialUse, onMessage, log, ImapClient }) {
       auth: { user, pass },
       logger: false,
       clientInfo: { name: 'code-autofill', version: '1.0' },
-      autoIdleDelay: 500, // Standard 15 s würde neue Mails verzögern
+      autoIdleDelay: 500, // the default of 15 s would delay new mails
       maxIdleTime: 5 * 60 * 1000,
     });
     let closed = false;
@@ -125,7 +125,7 @@ function watchFolder({ user, pass, specialUse, onMessage, log, ImapClient }) {
       if (uidValidity !== null && String(box.uidValidity) !== String(uidValidity)) lastUid = null;
       uidValidity = String(box.uidValidity);
       if (lastUid == null) {
-        // Start: Mails der letzten 10 Minuten nachholen
+        // On start: catch up on the mails of the last 10 minutes
         const since = Math.floor(Date.now() / 1000) - 600;
         const uids = (await client.search({ gmraw: `after:${since}` }, { uid: true })) || [];
         lastUid = Math.max(0, (box.uidNext || 1) - 1);
@@ -155,7 +155,7 @@ function watchFolder({ user, pass, specialUse, onMessage, log, ImapClient }) {
 
   start();
   return {
-    // Bei "Nudge": kurzer NOOP zwingt den Server, neue Nachrichten zu melden
+    // On a nudge: a quick NOOP makes the server report new messages
     poll: () => client && client.usable && enqueue(async () => { await client.noop(); await processNew(); }),
     status: () => ({ folder: name, state, error: lastError }),
     stop: () => {

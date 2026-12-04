@@ -7,8 +7,8 @@ const { extractCode } = require('../extract');
 const { messageText } = require('../ingest');
 const { t } = require('../i18n');
 
-// Persönliches Microsoft-Konto (outlook.com / hotmail / live): nur über OAuth + Microsoft Graph.
-// IMAP mit Passwort ist dort seit 2026 abgeschaltet.
+// Personal Microsoft account (outlook.com / hotmail / live): only via OAuth and Microsoft Graph.
+// IMAP with a password has been switched off there since 2026.
 const AUTHORITY = 'https://login.microsoftonline.com/consumers';
 const SCOPES = ['https://graph.microsoft.com/Mail.Read', 'offline_access'];
 const GRAPH = 'https://graph.microsoft.com/v1.0';
@@ -18,7 +18,7 @@ async function createApp(clientId) {
   return new PublicClientApplication({ auth: { clientId, authority: AUTHORITY }, cache: { cachePlugin } });
 }
 
-/** Einmalige Anmeldung (im Setup): Code auf microsoft.com/devicelogin eingeben. */
+/** One-time sign-in (during setup): enter the code at microsoft.com/devicelogin. */
 async function loginInteractive(clientId, log = console) {
   const app = await createApp(clientId);
   const res = await app.acquireTokenByDeviceCode({
@@ -40,8 +40,8 @@ function headerList(msg, name) {
 }
 
 /**
- * Fragt Posteingang + Junk-E-Mail regelmäßig ab. Nach einem "Nudge" (Code-Feld im Browser geöffnet)
- * für kurze Zeit alle paar Sekunden.
+ * Polls Inbox and Junk Email regularly. After a nudge (code field opened in the browser), every few seconds
+ * for a short while.
  *
  * Each poll first lists only id and receivedDateTime of the newest mails (a few hundred bytes); bodies are loaded only
  * when a mail in the list has not been seen yet, with a second list request that starts at the oldest unseen mail.
@@ -106,7 +106,7 @@ function startOutlook({ clientId, pollSeconds = 20, burst = { seconds: 120, inte
       if (!app) app = await createApp(clientId);
       const token = await getToken(app);
       if (signal.aborted) return;
-      const pollStart = new Date(Date.now() - 60_000); // 1 Min. Überlappung gegen Uhr-Versatz
+      const pollStart = new Date(Date.now() - 60_000); // 1 min overlap against clock skew
       const msgs = (await Promise.all(['inbox', 'junkemail'].map((f) => pollFolder(token, f, signal)))).flat();
       for (const m of msgs.reverse()) {
         if (signal.aborted) return;
@@ -124,7 +124,7 @@ function startOutlook({ clientId, pollSeconds = 20, burst = { seconds: 120, inte
           authResults: [],
           spam: m._folder === 'junkemail',
         };
-        // Kopfzeilen (für die Absender-Echtheitsprüfung) nur für Mails holen, in denen überhaupt ein Code steckt.
+        // Headers (for the sender authenticity check) are fetched only for mails that contain a code at all.
         // ingest() reuses this result instead of searching the same text a second time.
         const text = messageText(msg);
         const found = extractCode(text);

@@ -1,29 +1,34 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { getDomain } = require('tldts');
+const i18n = require('./i18n');
 
 /**
- * Zuordnung Dienst -> Login-Domains. Wird für zwei Dinge genutzt:
- *  - SMS-Absender ("Microsoft", "Google", ...) und Mail-Absenderdomains einem Dienst zuordnen
- *  - entscheiden, auf welchen Webseiten ein Code automatisch eingefügt + abgeschickt werden darf
- * Alle Einträge in `domains` sind registrierbare Domains (eTLD+1), keine Subdomains.
- * Eigene Ergänzungen: services.local.json im Companion-Ordner (gleiches Format), wird zusätzlich geladen.
+ * Mapping service -> login domains. Used for two things:
+ *  - matching SMS senders ("Microsoft", "Google", ...) and mail sender domains to a service
+ *  - deciding on which websites a code may be filled in and submitted automatically
+ * Every entry in `domains` is a registrable domain (eTLD+1), never a subdomain.
+ * Local additions: services.local.json in the companion folder (same format) is loaded as well.
  */
 const SERVICES = require('./services.json');
 
-function loadLocal() {
+/** Entries of services.local.json, or [] when the file is missing, unreadable or not a JSON array. */
+function loadLocal(file = path.join(__dirname, '..', 'services.local.json')) {
   try {
-    const path = require('node:path');
-    const fs = require('node:fs');
-    const p = path.join(__dirname, '..', 'services.local.json');
-    if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf8'));
+    if (!fs.existsSync(file)) return [];
+    const list = JSON.parse(fs.readFileSync(file, 'utf8'));
+    // A single object instead of an array would otherwise crash the companion on start
+    if (!Array.isArray(list)) throw new Error('expected a JSON array');
+    return list;
   } catch (e) {
-    console.warn('[services] services.local.json konnte nicht gelesen werden:', e.message);
+    console.warn(i18n.t('services.localUnreadable'), e.message);
   }
   return [];
 }
 
-// Banken/Zahlungsdienste: Codes dort bestätigen oft Überweisungen – nie automatisch absenden.
+// Banks and payment services: their codes often confirm transfers, so they are never submitted automatically.
 const FINANCE = new Set(['paypal', 'sparkasse', 'vrbank', 'ing', 'dkb', 'comdirect', 'commerzbank', 'deutschebank', 'n26',
   'revolut', 'trade-republic', 'klarna', 'binance', 'coinbase', 'stripe']);
 
@@ -36,7 +41,7 @@ const ALL = [...loadLocal(), ...SERVICES].map((s) => ({
   keywords: (s.keywords || [s.name]).map((x) => x.toLowerCase()),
 }));
 
-// Mehrdeutige SMS-Absender (gleicher Name bei zwei Diensten) werden ignoriert statt zu raten
+// Ambiguous SMS senders (the same name for two services) are ignored instead of guessed
 {
   const owners = new Map();
   for (const s of ALL) for (const x of s.smsSenders) {
@@ -82,7 +87,7 @@ function byDomain(domain) {
 
 function bySmsSender(sender) {
   const s = String(sender || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (!s || /^\d+$/.test(s)) return null; // Nummern/Kurzwahlen verraten den Dienst nicht
+  if (!s || /^\d+$/.test(s)) return null; // numbers and short codes do not reveal the service
   return (
     SENDER_OWNER.get(s) ||
     ALL.find((svc, i) => SENDER_KEYS[i].some((n) => n.length >= 4 && (s.startsWith(n) || n.startsWith(s) && s.length >= 4))) ||
@@ -97,7 +102,7 @@ function escapeRe(s) {
 /** per service, same order as ALL: one compiled pattern per keyword, built once instead of per message */
 const KEYWORD_RES = ALL.map((s) => s.keywords.map((k) => new RegExp(`(^|[^a-z0-9])${escapeRe(k)}([^a-z0-9]|$)`, 'i')));
 
-/** Sucht den Dienstnamen im Text ("G-123456 ist dein Google-Bestätigungscode"). */
+/** Looks for a service name in the text ("G-123456 ist dein Google-Bestätigungscode"). */
 function byText(text) {
   const t = String(text || '').toLowerCase();
   let best = null;
@@ -120,7 +125,7 @@ function byText(text) {
  * @returns {{service: object|null, domains: string[]}}
  */
 function resolveOrigin({ source, from, text, originDomain }) {
-  // 1) Ursprungsgebundener Code (WebOTP-Format) ist am verlässlichsten
+  // 1) An origin-bound code (WebOTP format) is the most reliable
   if (originDomain) {
     const d = registrable(originDomain);
     const svc = byDomain(d);
@@ -132,21 +137,21 @@ function resolveOrigin({ source, from, text, originDomain }) {
     return { service: svc, domains: svc ? svc.domains : [] };
   }
 
-  // Mail: Absenderdomain
+  // Mail: sender domain
   const addr = String(from || '').toLowerCase();
   const fromHost = addr.includes('@') ? addr.split('@').pop() : addr;
   const fromDomain = registrable(fromHost);
-  // Absender von Freemailern (privat@gmail.com) sagen nichts über die Webseite aus
+  // Senders at free mail providers (someone@gmail.com) say nothing about the website
   if (isGenericMailer(fromDomain)) return { service: null, domains: [] };
   const svc = byDomain(fromHost);
   if (svc) return { service: svc, domains: unique([...svc.domains, fromDomain]) };
-  // Unbekannter Absender: die Absenderdomain selbst gilt als Login-Domain (z. B. bank.de -> login.bank.de)
-  // Der Text wird bei Mails bewusst NICHT für Domains genutzt: Nur die echte Absenderdomain zählt.
-  const generic = isGenericMailer(fromDomain) ? null : fromDomain;
-  return { service: null, domains: generic ? [generic] : [] };
+  // Unknown sender: the sender domain itself counts as the login domain (e.g. bank.de -> login.bank.de)
+  // For mail the text is deliberately NOT used for domains: only the real sender domain counts.
+  // (generic mailers and an unparsable sender already returned above, so fromDomain is set here)
+  return { service: null, domains: [fromDomain] };
 }
 
-// Absender von Massenmail-Diensten/Freemailern sagen nichts über die Webseite aus
+// Senders at bulk mail services and free mail providers say nothing about the website
 const GENERIC_MAILERS = new Set([
   'gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'yahoo.com', 'gmx.de', 'gmx.net', 'web.de',
   'icloud.com', 'sendgrid.net', 'amazonses.com', 'mailgun.org', 'mandrillapp.com', 'sparkpostmail.com', 'mailchimp.com',
@@ -160,4 +165,4 @@ function unique(arr) {
   return [...new Set(arr.filter(Boolean))];
 }
 
-module.exports = { resolveOrigin, registrable, byDomain, bySmsSender, byText, SERVICES: ALL };
+module.exports = { resolveOrigin, registrable, byDomain, bySmsSender, byText, loadLocal, SERVICES: ALL };

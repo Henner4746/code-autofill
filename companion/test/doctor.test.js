@@ -279,3 +279,22 @@ test('every doctor string exists in English and German', () => {
     assert.ok(i18n.STRINGS.de[k], `de: ${k}`);
   }
 });
+
+test('imapGreeting: "* OK" is reachable; a close without a greeting answers false instead of never settling', async () => {
+  // Plain TCP on loopback stands in for the TLS socket: imapGreeting only reads the stream
+  const net = require('node:net');
+  const greetWith = async (reply) => {
+    const server = net.createServer((s) => (reply ? s.end(reply) : s.end()));
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    try {
+      const socket = net.connect(server.address().port, '127.0.0.1');
+      const timeout = new Promise((r) => setTimeout(() => r('never settled'), 2000).unref());
+      return await Promise.race([doctor.imapGreeting(socket), timeout]);
+    } finally {
+      server.close();
+    }
+  };
+  assert.equal(await greetWith('* OK Gimap ready\r\n'), true);
+  assert.equal(await greetWith('-ERR not imap\r\n'), false);
+  assert.equal(await greetWith(null), false);
+});

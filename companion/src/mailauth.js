@@ -73,11 +73,11 @@ function domainOf(value) {
 }
 
 /**
- * Prüft, ob die Absenderdomain einer Mail echt ist (Schutz gegen gefälschte "From:"-Zeilen).
- * Maßgeblich ist der OBERSTE Authentication-Results-Header – den hat der eigene Mailanbieter
- * (Gmail/Outlook) gesetzt; tiefere Header kann ein Absender selbst hineinschreiben.
- * @param {string[]} authResults  Authentication-Results-Header, oberster zuerst
- * @param {string} fromDomain     registrierbare Domain des Absenders
+ * Checks whether a mail's sender domain is genuine (protection against forged "From:" lines).
+ * Only the TOPMOST Authentication-Results header counts: the user's own mail provider (Gmail/Outlook) added it;
+ * headers further down can be written by the sender.
+ * @param {string[]} authResults  Authentication-Results headers, topmost first
+ * @param {string} fromDomain     registrable domain of the sender
  */
 function senderVerified(authResults, fromDomain) {
   if (!fromDomain || !authResults || !authResults.length) return false;
@@ -86,9 +86,9 @@ function senderVerified(authResults, fromDomain) {
 
   // dmarc=pass header.from=example.com
   if (results.some((r) => r.method === 'dmarc' && r.result === 'pass' && aligned(r, 'header.from'))) return true;
-  // dkim=pass header.d=example.com  oder  header.i=@mail.example.com (relaxed alignment: same registrable domain)
+  // dkim=pass header.d=example.com  or  header.i=@mail.example.com (relaxed alignment: same registrable domain)
   if (results.some((r) => r.method === 'dkim' && r.result === 'pass' && (aligned(r, 'header.d') || aligned(r, 'header.i')))) return true;
-  // Microsoft schreibt bei eigenen Systemen teils nur "dmarc=bestguesspass" plus "compauth=pass"
+  // For mail from its own systems Microsoft sometimes writes only "dmarc=bestguesspass" plus "compauth=pass"
   const compauth = results.some((r) => r.method === 'compauth' && r.result === 'pass');
   const bestGuess = results.some((r) => r.method === 'dmarc' && r.result === 'bestguesspass' && aligned(r, 'header.from'));
   return compauth && bestGuess;

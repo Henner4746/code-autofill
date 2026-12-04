@@ -3,7 +3,7 @@
 const { EventEmitter } = require('node:events');
 const crypto = require('node:crypto');
 
-const TTL_MS = 10 * 60 * 1000; // Codes verfallen nach 10 Minuten (nur im Arbeitsspeicher)
+const TTL_MS = 10 * 60 * 1000; // Codes expire after 10 minutes (kept in memory only)
 
 class CodeStore extends EventEmitter {
   /**
@@ -14,7 +14,7 @@ class CodeStore extends EventEmitter {
     this.now = now;
     /** @type {Map<string, object>} */
     this.codes = new Map();
-    // Doppelte vermeiden (gleiche Nachricht aus IDLE + Polling). Keys are hashed because they contain the code,
+    // Avoids duplicates (the same message from IDLE and from polling). Keys are hashed because they contain the code,
     // and they expire together with the code, so nothing about a code outlives its 10 minutes.
     /** @type {Map<string, number>} hashed key -> expiresAt */
     this.seen = new Map();
@@ -37,7 +37,7 @@ class CodeStore extends EventEmitter {
 
     // A timestamp from the future (wrong phone clock) must not stretch the 10 minutes
     const receivedAt = Math.min(entry.receivedAt || now, now);
-    if (now - receivedAt >= TTL_MS) return null; // zu alt
+    if (now - receivedAt >= TTL_MS) return null; // too old
 
     const expiresAt = receivedAt + TTL_MS;
     this.seen.set(key, expiresAt);
