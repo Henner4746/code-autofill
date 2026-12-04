@@ -24,11 +24,16 @@ data class Code(
     /** From a bank or payment service, or worded as a TAN / payment approval. */
     val finance: Boolean,
 ) {
+    /** Where the code came from: SMS, Gmail or Outlook. */
+    val sourceName: String
+        get() = when (source) { "sms" -> "SMS"; "gmail" -> "Gmail"; "outlook" -> "Outlook"; else -> source }
+
+    /** The service, or the sender's display name if the service is not known. */
+    val displayName: String
+        get() = service ?: from.substringBefore('<').trim().ifEmpty { "Code" }
+
     val label: String
-        get() {
-            val src = when (source) { "sms" -> "SMS"; "gmail" -> "Gmail"; "outlook" -> "Outlook"; else -> source }
-            return "${service ?: from.substringBefore('<').trim().ifEmpty { "Code" }} · $src"
-        }
+        get() = "$displayName · $sourceName"
 
     companion object {
         /** Code sent by the paired PC (companion API); trust follows the companion's own decision. */

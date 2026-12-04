@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="screen_padding">16dp</dimen>
+    <dimen name="card_radius">24dp</dimen>
+    <dimen name="hero_radius">28dp</dimen>
+    <dimen name="card_padding">20dp</dimen>
+    <dimen name="row_padding">16dp</dimen>
+    <dimen name="section_gap">24dp</dimen>
+    <dimen name="touch_target">48dp</dimen>
+    <dimen name="row_min_height">64dp</dimen>
+    <dimen name="icon_size">24dp</dimen>
+    <dimen name="icon_gap">16dp</dimen>
+    <dimen name="button_radius">24dp</dimen>
+    <dimen name="field_radius">12dp</dimen>
+    <dimen name="code_hero_size">40sp</dimen>
+    <dimen name="code_row_size">22sp</dimen>
+</resources>

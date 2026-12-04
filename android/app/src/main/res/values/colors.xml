@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Light palette for Android 11 (no dynamic color). Android 12+ uses values-v31 (Material You wallpaper colors). -->
+<resources>
+    <color name="background">#FFF3F4F9</color>
+    <color name="surface">#FFFFFFFF</color>
+    <color name="on_surface">#FF1A1C20</color>
+    <color name="on_surface_variant">#FF44474F</color>
+    <color name="outline">#FF757780</color>
+    <color name="primary">#FF35618E</color>
+    <color name="on_primary">#FFFFFFFF</color>
+    <color name="primary_container">#FFD1E4FF</color>
+    <color name="on_primary_container">#FF001D35</color>
+    <color name="secondary_container">#FFD7E3F7</color>
+    <color name="on_secondary_container">#FF101C2B</color>
+    <color name="track">#FFA5C8F0</color>
+
+    <!-- Status colors stay fixed on purpose (not wallpaper dependent); every status also has an icon and a word. -->
+    <color name="warning">#FF825500</color>
+    <color name="error">#FFBA1A1A</color>
+</resources>

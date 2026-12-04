@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import net.openid.appauth.AuthorizationService
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -93,13 +94,17 @@ class SyncService : Service() {
                 try {
                     pollProvider(p, prefs)
                     ok += p.label
+                    failing -= p
                 } catch (e: Accounts.ReauthRequired) {
                     // Polling for this account stops; the notification is posted only when the flag is newly set
+                    failing -= p
                     if (Accounts.persist(this).markNeedsReauth(p.id, e.generation)) Notifier.showReauth(this, p)
                 } catch (e: HttpError) {
+                    failing += p
                     if (e.status == 429) rateLimitedUntil[p] = now + RATE_LIMIT_PAUSE_MS
                 } catch (e: Exception) {
                     // Netzfehler: beim nächsten Durchlauf erneut versuchen
+                    failing += p
                 }
             }
             // A burst keeps running after a code was found: a resend or the next login step often brings another one
@@ -296,6 +301,11 @@ class SyncService : Service() {
         private const val MAX_NEW_MAILS = 15
 
         private val wakeups = Semaphore(0)
+
+        /** Accounts whose last mail poll failed (network, rate limit, server error). In memory only, shown in the app. */
+        private val failing: MutableSet<Provider> = ConcurrentHashMap.newKeySet()
+
+        fun mailFailing(p: Provider): Boolean = p in failing
 
         @Volatile var burstUntil = 0L
             private set

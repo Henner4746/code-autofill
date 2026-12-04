@@ -1,20 +1,104 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">Codehop</string>
-    <string name="tagline">Codes from SMS, Gmail and Outlook – in the strip above your keyboard and filled in automatically in Chrome on your PC.</string>
+    <string name="mail_gmail" translatable="false">Gmail</string>
+    <string name="mail_outlook" translatable="false">Outlook</string>
+    <string name="url_hint" translatable="false">http://192.168.178.x:47823</string>
+    <string name="privacy_url" translatable="false">https://henner4746.github.io/code-autofill/privacy.html</string>
+    <!-- Joins two parts of a status line -->
+    <string name="joined" translatable="false">%1$s · %2$s</string>
 
-    <string name="section_codes">New codes</string>
-    <string name="section_setup">Setup</string>
-    <string name="section_connection">Connection to your PC</string>
-    <string name="no_codes">No codes in the last 10 minutes.</string>
-    <string name="code_meta">%1$s · %2$s · tap to copy</string>
+    <!-- Main screen: status line under the app name -->
+    <string name="status_watching">Watching %1$s</string>
+    <plurals name="status_steps_left">
+        <item quantity="one">%d setup step left</item>
+        <item quantity="other">%d setup steps left</item>
+    </plurals>
+    <string name="status_no_source">No source is active yet</string>
+    <string name="source_sms">SMS</string>
+    <string name="source_pc">PC</string>
+
+    <!-- Latest code -->
+    <string name="copy_code">Copy code</string>
+    <string name="copied_short">Copied</string>
     <string name="copied">Code %1$s copied</string>
+    <string name="age_now">just now</string>
+    <plurals name="age_minutes">
+        <item quantity="one">%d min ago</item>
+        <item quantity="other">%d min ago</item>
+    </plurals>
+    <string name="expires_in">Expires in %1$s</string>
+    <string name="caution_hint_sender">Not copied automatically. Check the sender before you use it.</string>
+    <string name="caution_hint_finance">Not copied automatically. Check the amount and the recipient before you confirm.</string>
+    <string name="a11y_copy_row">Copy code %1$s, %2$s</string>
+    <string name="section_earlier">Earlier codes</string>
 
-    <string name="clipboard_switch">Put new codes on the clipboard (Gboard then shows them above the keyboard). Bank, payment, spam and unverified codes are never copied automatically.</string>
+    <!-- Empty state -->
+    <string name="empty_title">Waiting for codes</string>
+    <string name="empty_text">New codes appear here and stay for 10 minutes.</string>
+    <string name="empty_sources">Active sources</string>
+    <string name="empty_none">No source is active yet. Allow SMS or sign in to Gmail or Outlook below.</string>
+
+    <!-- Setup checklist -->
+    <string name="section_setup">Setup</string>
+    <string name="setup_progress" tools:ignore="PluralsCandidate">%1$d of %2$d done</string>
+    <string name="setup_all_set">All set · %1$d of %2$d</string>
+    <string name="check_sms">Receive SMS</string>
+    <string name="check_sms_reason">Codehop reads incoming SMS only to find one-time codes and discards the text right away.</string>
+    <string name="check_restricted">Allow restricted settings</string>
+    <string name="restricted_hint">If Allow does nothing: open App info, tap the menu (⋮), choose Allow restricted settings, then allow SMS.</string>
+    <string name="app_info">App info</string>
+    <string name="check_notifications">Notifications</string>
+    <string name="check_notifications_reason">Each new code appears as a notification with a copy button.</string>
+    <string name="check_background">Stay active in the background</string>
+    <string name="check_background_reason">Otherwise Android pauses Codehop and codes from mail arrive late.</string>
+    <string name="check_autofill">Suggestions in the keyboard strip</string>
+    <string name="check_autofill_reason">Optional. Offers codes right above the keyboard and replaces your current autofill service.</string>
+    <string name="allow">Allow</string>
+    <string name="configure">Set up</string>
+    <string name="enable">Enable</string>
+    <string name="done">Done</string>
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
+
+    <!-- Accounts -->
+    <string name="section_accounts">Accounts</string>
+    <string name="accounts_hint">Sign in once. Codehop reads new mail read-only and only on this device.</string>
+    <string name="acc_watching">Watching</string>
+    <string name="acc_expired">Sign-in expired</string>
+    <string name="acc_error">Error, retrying</string>
+    <string name="acc_signed_out">Not signed in</string>
+    <string name="signin_with">Sign in with %1$s</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_in_again">Sign in again</string>
+    <string name="signed_out_microsoft">Signed out. To also remove Codehop\'s access from your Microsoft account, open account.live.com/consent/Manage.</string>
+    <string name="not_configured">%1$s sign-in is not set up in this build yet.</string>
+    <string name="signin_ok">Signed in with %1$s</string>
+    <string name="signin_failed">Sign-in with %1$s failed: %2$s</string>
+    <string name="signin_cancelled">cancelled</string>
+    <string name="google_unverified_hint">Google may show \"Google hasn\'t verified this app\". Tap \"Advanced\" and then \"Go to …\" (followed by the app name shown there).</string>
+
+    <!-- Clipboard -->
+    <string name="clipboard_title">Copy new codes to the clipboard</string>
+    <string name="clipboard_summary">Gboard then shows them above the keyboard. Bank, payment, spam and unverified codes are never copied automatically.</string>
+
+    <!-- Advanced -->
+    <string name="section_advanced">Advanced</string>
+    <string name="section_connection">Connection to your PC</string>
+    <string name="pc_hint">Optional: connect to the Codehop companion on your PC to get SMS codes into Chrome on the PC.</string>
     <string name="connection_hint">On your PC: npm run setup -- phone (pairs automatically over USB) – or enter the details here:</string>
     <string name="token_hint">Phone token</string>
     <string name="save_connect">Save &amp; connect</string>
     <string name="saved">Saved</string>
+    <string name="section_client_ids">Own client IDs</string>
+    <string name="client_id_google">Own Google client ID (optional)</string>
+    <string name="client_id_microsoft">Own Microsoft client ID (optional)</string>
+    <string name="status_unpaired">Not paired with your PC yet</string>
+    <string name="status_error">Error: %1$s</string>
+    <string name="status_connected">Connected to %1$s</string>
+    <string name="status_connecting">Connecting to %1$s …</string>
+
+    <!-- Pairing link -->
     <string name="pair_invalid">The pairing link does not contain a valid http or https address. Start the pairing on your PC again.</string>
     <string name="pair_confirm_title">Pair with %1$s?</string>
     <string name="pair_confirm_text">Codehop will send SMS codes to the companion at %1$s and receive codes from it. Only continue if you just started the pairing on your own PC.</string>
@@ -24,21 +108,14 @@
     <string name="pair_rejected_token">The pairing link has no valid token (at least 16 characters). Start the pairing on your PC again.</string>
     <string name="paired">Paired with your PC</string>
 
-    <string name="status_unpaired">Not paired with your PC yet</string>
-    <string name="status_error">%1$s</string>
-    <string name="status_connected">Connected to %1$s</string>
-    <string name="status_connecting">Connecting to %1$s …</string>
+    <!-- Privacy (same statement as docs/privacy.md) -->
+    <string name="privacy_title">Privacy</string>
+    <string name="privacy_summary">No Codehop server, no tracking. Codes stay in memory for 10 minutes.</string>
+    <string name="privacy_text">Codehop has no server of its own: no Codehop account, no analytics, no advertising. The app reads incoming SMS, and reads mail directly from Google or Microsoft with read-only access, only to find one-time codes. All processing happens on your device or, with the optional companion, on your own PC. Codes stay in memory for at most 10 minutes and are never written to disk or sent to anyone. Codehop\'s use and transfer of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.</string>
+    <string name="privacy_full">Full policy</string>
+    <string name="version">Version %1$s</string>
 
-    <string name="check_sms">Receive SMS</string>
-    <string name="check_notifications">Notifications</string>
-    <string name="check_background">Stay active in the background</string>
-    <string name="check_autofill">Suggestions right in the keyboard strip (optional, replaces another autofill service)</string>
-    <string name="allow">Allow</string>
-    <string name="configure">Set up</string>
-    <string name="enable">Enable</string>
-    <string name="done">Done</string>
-    <string name="restricted_hint">If greyed out: App info › ⋮ › Allow restricted settings</string>
-
+    <!-- Notifications -->
     <string name="ch_codes_name">New codes</string>
     <string name="ch_codes_desc">Shows new codes from SMS, Gmail and Outlook</string>
     <string name="ch_sync_name">Connection to your PC</string>
@@ -57,28 +134,6 @@
     <string name="sync_offline">No network – waiting</string>
     <string name="sync_connected">Connected</string>
     <string name="sync_unreachable">PC not reachable – retrying …</string>
-
-    <string name="section_accounts">Accounts</string>
-    <string name="accounts_hint">Sign in once. Codehop reads new mail read-only and only on this device.</string>
-    <string name="signin_with">Sign in with %1$s</string>
-    <string name="signed_in_as">%1$s: %2$s</string>
-    <string name="signed_in">signed in</string>
-    <string name="sign_out">Sign out</string>
-    <string name="needs_reauth">%1$s: %2$s · sign-in expired</string>
-    <string name="sign_in_again">Sign in again</string>
-    <string name="signed_out_microsoft">Signed out. To also remove Codehop\'s access from your Microsoft account, open account.live.com/consent/Manage.</string>
-    <string name="not_configured">%1$s sign-in is not set up in this build yet.</string>
-    <string name="signin_ok">Signed in with %1$s</string>
-    <string name="signin_failed">Sign-in with %1$s failed: %2$s</string>
-    <string name="signin_cancelled">cancelled</string>
-    <string name="google_unverified_hint">Google may show \"Google hasn\'t verified this app\". Tap \"Advanced\" and then \"Go to …\" (followed by the app name shown there).</string>
-    <string name="section_advanced">Advanced</string>
-    <string name="advanced_show">Show advanced settings</string>
-    <string name="advanced_hide">Hide advanced settings</string>
-    <string name="pc_hint">Optional: connect to the Codehop companion on your PC to get SMS codes into Chrome on the PC.</string>
-    <string name="client_id_google">Own Google client ID (optional)</string>
-    <string name="client_id_microsoft">Own Microsoft client ID (optional)</string>
-
     <string name="sync_mail_ready">Watching mail: %1$s</string>
     <string name="sync_mail_error">Mail temporarily unavailable</string>
     <string name="sync_pc_prefix">PC: %1$s</string>
