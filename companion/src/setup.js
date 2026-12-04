@@ -11,9 +11,7 @@ const { t } = require('./i18n');
 const { candidateAddresses, pairingLink } = require('./pairing');
 
 // Visible names only. Data dir, keychain entry and the pairing link codeautofill:// stay unchanged.
-const APP_NAME = 'Codehop';
-const FIREWALL_RULE = 'Codehop companion';
-const LEGACY_FIREWALL_RULE = 'Code Autofill';
+const { APP_NAME, FIREWALL_RULE, LEGACY_FIREWALL_RULE, isClientId } = require('./names');
 
 const log = { info: (...a) => console.log(...a), warn: (...a) => console.warn(...a) };
 
@@ -83,7 +81,7 @@ async function outlook(cfg) {
   }
   const id = (await ask(t('setup.outlook.clientId', { current: cfg.outlook.clientId ? ` [${cfg.outlook.clientId}]` : '' }))) || cfg.outlook.clientId;
   if (!id) return console.log(t('common.skipped'));
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return console.log(t('setup.outlook.badClientId'));
+  if (!isClientId(id)) return console.log(t('setup.outlook.badClientId'));
   cfg.outlook = { ...cfg.outlook, enabled: true, clientId: id };
   config.save(cfg);
   console.log(t('setup.outlook.signIn'));

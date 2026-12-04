@@ -14,13 +14,9 @@ const http = require('node:http');
 const { execFile } = require('node:child_process');
 const config = require('./config');
 const { t } = require('./i18n');
+const { APP_NAME, TASK_NAME, LEGACY_TASK_NAME, FIREWALL_RULE, LEGACY_FIREWALL_RULE, isClientId } = require('./names');
 
-const APP_NAME = 'Codehop';
 const MIN_NODE_MAJOR = 22;
-const TASK_NAME = 'Codehop';
-const LEGACY_TASK_NAME = 'Code Autofill';
-const FIREWALL_RULE = 'Codehop companion';
-const LEGACY_FIREWALL_RULE = 'Code Autofill';
 const GMAIL_HOST = 'imap.gmail.com';
 const GRAPH_HOST = 'graph.microsoft.com';
 const TIMEOUT_MS = 4000;
@@ -276,7 +272,7 @@ async function checkGmail(cfg, p) {
 /** @returns {Promise<Result>} */
 async function checkOutlook(cfg, p) {
   if (!cfg.outlook.enabled) return ok(t('doctor.outlook.off'));
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(cfg.outlook.clientId || ''))) {
+  if (!isClientId(cfg.outlook.clientId)) {
     return fail(t('doctor.outlook.noClient'), t('doctor.outlook.hint'));
   }
   if (p.platform === 'win32') {
