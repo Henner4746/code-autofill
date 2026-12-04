@@ -232,19 +232,31 @@ class MainActivity : Activity() {
         accountsBox.removeAllViews()
         for (p in Provider.entries) {
             val signedIn = Accounts.isSignedIn(this, p)
+            val needsReauth = signedIn && Accounts.needsReauth(this, p)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            val label = if (signedIn) {
-                getString(R.string.signed_in_as, p.label, Accounts.email(this, p) ?: getString(R.string.signed_in))
-            } else {
-                p.label
+            val who = Accounts.email(this, p)
+            val label = when {
+                needsReauth -> getString(R.string.needs_reauth, p.label, who ?: getString(R.string.signed_in))
+                signedIn -> getString(R.string.signed_in_as, p.label, who ?: getString(R.string.signed_in))
+                else -> p.label
             }
-            row.addView(text(label, 15f).apply { if (signedIn) setTextColor(0xFF2E7D32.toInt()) }, LinearLayout.LayoutParams(0, -2, 1f))
+            val color = if (needsReauth) 0xFFB26A00.toInt() else 0xFF2E7D32.toInt()
+            row.addView(text(label, 15f).apply { if (signedIn) setTextColor(color) }, LinearLayout.LayoutParams(0, -2, 1f))
+            if (needsReauth) {
+                // Sign-in expired or revoked: polling for this account is paused until the user signs in again
+                row.addView(button(getString(R.string.sign_in_again)) {
+                    if (!Accounts.isConfigured(this, p)) toast(getString(R.string.not_configured, p.label))
+                    else Accounts.signIn(this, p)
+                })
+            }
             if (signedIn) {
                 row.addView(button(getString(R.string.sign_out)) {
                     Accounts.signOut(this, p)
+                    SyncService.wake()
+                    if (p == Provider.MICROSOFT) toast(getString(R.string.signed_out_microsoft))
                     renderAccounts()
                 })
             } else {

@@ -64,6 +64,50 @@ object GmailClient {
 
     fun message(token: String, id: String): MailMessage = parse(get("$BASE/messages/${enc(id)}?format=full", token))
 
+    /** Current position in the mailbox history, to continue from with [history]. */
+    fun currentHistoryId(token: String): String = get("$BASE/profile?fields=historyId", token).getString("historyId")
+
+    /** Mails added since a history ID, oldest first, and the history ID to continue from next time. */
+    data class History(val messageIds: List<String>, val historyId: String?)
+
+    /**
+     * Mails added since [startHistoryId] (all labels, spam included). Only new mail is returned, so a poll with
+     * nothing new is one tiny request. Throws [HttpError] 404 when the ID is too old; then search with
+     * [newMessageIds] and start over from [currentHistoryId].
+     */
+    fun history(token: String, startHistoryId: String): History {
+        val ids = LinkedHashSet<String>()
+        var historyId: String? = null
+        var page: String? = null
+        for (i in 0 until MAX_HISTORY_PAGES) {
+            val url = "$BASE/history?startHistoryId=${enc(startHistoryId)}&historyTypes=messageAdded" +
+                "&fields=${enc("history(messagesAdded(message(id))),historyId,nextPageToken")}" +
+                (page?.let { "&pageToken=${enc(it)}" } ?: "")
+            val o = get(url, token)
+            val parsed = parseHistory(o)
+            ids += parsed.messageIds
+            historyId = parsed.historyId ?: historyId
+            page = o.optString("nextPageToken").ifEmpty { null } ?: break
+        }
+        return History(ids.toList(), historyId)
+    }
+
+    internal fun parseHistory(o: JSONObject): History {
+        val ids = mutableListOf<String>()
+        val records = o.optJSONArray("history")
+        if (records != null) {
+            for (i in 0 until records.length()) {
+                val added = records.getJSONObject(i).optJSONArray("messagesAdded") ?: continue
+                for (j in 0 until added.length()) {
+                    added.getJSONObject(j).optJSONObject("message")?.optString("id")?.takeIf { it.isNotEmpty() }?.let { ids += it }
+                }
+            }
+        }
+        return History(ids.distinct(), o.optString("historyId").ifEmpty { null })
+    }
+
+    private const val MAX_HISTORY_PAGES = 3
+
     internal fun parse(o: JSONObject): MailMessage {
         val payload = o.optJSONObject("payload") ?: JSONObject()
         val headers = payload.optJSONArray("headers")

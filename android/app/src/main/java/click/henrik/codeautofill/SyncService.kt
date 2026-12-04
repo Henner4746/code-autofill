@@ -8,29 +8,43 @@ import android.net.ConnectivityManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
-import java.util.Date
+import net.openid.appauth.AuthorizationService
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
  * Holt Codes im Hintergrund:
- *  - direkt aus Gmail / Outlook (nach Anmeldung in der App) – alle 15 s bei eingeschaltetem Bildschirm,
- *    alle 3 s für 3 Minuten, sobald ein Code-Feld oder die App geöffnet wird ("Burst");
+ *  - direkt aus Gmail / Outlook (nach Anmeldung in der App), mostly in bursts: every 3 s for 2 minutes once an
+ *    OTP field asks for autofill or the app is opened, otherwise every 90 s while the screen is on (see [PollSchedule]);
  *  - optional vom eigenen PC (Long-Polling), falls die App mit dem PC-Dienst gekoppelt ist.
  * Kein Server eines Dritten: Mails werden direkt bei Google/Microsoft gelesen und nur auf dem Gerät ausgewertet.
+ * Stops itself when no account is usable and no PC is paired.
  */
 class SyncService : Service() {
     @Volatile private var running = false
     @Volatile private var mailStatus = ""
     @Volatile private var pcStatus = ""
     @Volatile private var shown = ""
+    @Volatile private var lastStartId = 0
     private val workers = mutableListOf<Thread>()
+
+    // Mail thread only
     private val seen = LinkedHashSet<String>()
-    private val reauthNotified = mutableSetOf<Provider>()
-    private val fmt by lazy { android.text.format.DateFormat.getTimeFormat(this) }
+    private val rateLimitedUntil = HashMap<Provider, Long>()
+
+    /** One AuthorizationService for the whole lifetime of the service, disposed in [onDestroy]. */
+    private lateinit var auth: AuthorizationService
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        auth = AuthorizationService(applicationContext)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         val n = Notifier.syncNotification(this, shown.ifEmpty { getString(R.string.sync_connecting) })
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(Notifier.SYNC_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -50,55 +64,71 @@ class SyncService : Service() {
     private fun mailLoop() {
         val prefs = Prefs(this)
         val pm = getSystemService(PowerManager::class.java)
+        var lastPoll = 0L
         while (running) {
-            val accounts = Provider.entries.filter { Accounts.isSignedIn(this, it) }
+            if (!shouldRun(this)) {
+                // Nothing signed in (or every sign-in expired) and no PC paired: nothing to do in the background.
+                // stopSelf(startId) keeps the service if a newer start came in meanwhile.
+                if (stopSelfResult(lastStartId)) return
+                pause(PollSchedule.RECHECK_MS)
+                continue
+            }
+            val accounts = Provider.entries.filter { Accounts.isActive(this, it) }
             if (accounts.isEmpty()) {
                 setMail("")
-                sleep(5_000)
+                pause(PollSchedule.RECHECK_MS)
                 continue
             }
-            val fast = System.currentTimeMillis() < burstUntil
-            if (!online() || (!pm.isInteractive && !fast)) {
-                sleep(10_000)
+            val now = System.currentTimeMillis()
+            val plan = PollSchedule.plan(now, lastPoll, burstUntil, pm.isInteractive)
+            if (!plan.pollNow) {
+                pause(plan.waitMs)
                 continue
             }
-            var found = false
+            lastPoll = now
+            if (!online()) continue
             val ok = mutableListOf<String>()
             for (p in accounts) {
+                if (now < (rateLimitedUntil[p] ?: 0L)) continue
                 try {
-                    found = pollProvider(p, prefs) || found
+                    pollProvider(p, prefs)
                     ok += p.label
-                    reauthNotified.remove(p)
                 } catch (e: Accounts.ReauthRequired) {
-                    if (reauthNotified.add(p)) Notifier.showReauth(this, p)
+                    // Polling for this account stops; the notification is posted only when the flag is newly set
+                    if (Accounts.persist(this).markNeedsReauth(p.id, e.generation)) Notifier.showReauth(this, p)
                 } catch (e: HttpError) {
-                    if (e.status == 429) sleep(30_000)
+                    if (e.status == 429) rateLimitedUntil[p] = now + RATE_LIMIT_PAUSE_MS
                 } catch (e: Exception) {
                     // Netzfehler: beim nächsten Durchlauf erneut versuchen
                 }
             }
+            // A burst keeps running after a code was found: a resend or the next login step often brings another one
             setMail(if (ok.isEmpty()) getString(R.string.sync_mail_error) else getString(R.string.sync_mail_ready, ok.joinToString(", ")))
-            if (found) burstUntil = 0 // Code gefunden: schnelles Abfragen beenden
-            sleep(if (System.currentTimeMillis() < burstUntil) 3_000 else 15_000)
         }
     }
 
-    /** @return true, wenn ein neuer Code gefunden wurde */
-    private fun pollProvider(p: Provider, prefs: Prefs): Boolean {
+    private fun pollProvider(p: Provider, prefs: Prefs) {
+        val generation = Accounts.generation(this, p)
         val now = System.currentTimeMillis()
-        val since = maxOf(prefs.mailCursor(p), now - 10 * 60_000) - 60_000 // 1 Min. Überlappung
-        val token = Accounts.accessToken(this, p)
-        val messages = when (p) {
-            Provider.GOOGLE -> GmailClient.newMessageIds(token, since)
-                .filter { !seen.contains("${p.id}:$it") }
-                .map { GmailClient.message(token, it) }
-            Provider.MICROSOFT -> GraphClient.newMessages(token, since).filter { !seen.contains("${p.id}:${it.id}") }
+        val cursor = prefs.mailCursor(p)
+        val since = maxOf(cursor, now - CODE_TTL_MS) - 60_000 // 1 Min. Überlappung
+        var historyId: String? = null
+        val messages = withFreshToken(p, generation) { token ->
+            when (p) {
+                Provider.GOOGLE -> {
+                    val (ids, h) = gmailNewIds(token, prefs, cursor, since, now)
+                    historyId = h
+                    ids.filter { !seen.contains("${p.id}:$it") }.map { GmailClient.message(token, it) }
+                }
+                Provider.MICROSOFT -> GraphClient.newMessages(token, since).filter { !seen.contains("${p.id}:${it.id}") }
+            }
         }
-        var found = false
+        // Signed out (or signed in again) while this poll ran: drop its results instead of bringing anything back
+        if (Accounts.generation(this, p) != generation) return
         val services = Services.load(this)
         for (m in messages) {
             remember("${p.id}:${m.id}")
-            if (now - m.receivedAt > 10 * 60_000) continue
+            if (now - m.receivedAt > CODE_TTL_MS) continue
             val text = m.subject + "\n" + m.text
             val r = Extract.find(text) ?: continue
             val source = if (p == Provider.GOOGLE) "gmail" else "outlook"
@@ -109,14 +139,55 @@ class SyncService : Service() {
             CodeRepo.add(
                 this,
                 Code(
-                    "$source-${m.id}", r.code, source, name, m.from, m.receivedAt, m.receivedAt + 10 * 60_000,
+                    "$source-${m.id}", r.code, source, name, m.from, m.receivedAt, m.receivedAt + CODE_TTL_MS,
                     trust = v.trust, finance = v.finance,
                 ),
             )
-            found = true
         }
+        if (Accounts.generation(this, p) != generation) return
         prefs.setMailCursor(p, now)
-        return found
+        historyId?.let { prefs.gmailHistoryId = it }
+    }
+
+    /**
+     * New Gmail message IDs and the history ID to store once they are processed.
+     * Normally history.list from the stored ID: only mail added since the last poll, one small request.
+     * A search by time is used for the first poll, after a longer pause (a history spanning a whole night would
+     * list every mail of it, although only the last 10 minutes matter) and when Google answers 404 because the
+     * history ID expired.
+     */
+    private fun gmailNewIds(token: String, prefs: Prefs, cursor: Long, since: Long, now: Long): Pair<List<String>, String> {
+        val start = prefs.gmailHistoryId
+        if (start.isNotEmpty() && cursor > 0 && now - cursor < CODE_TTL_MS) {
+            try {
+                val h = GmailClient.history(token, start)
+                return h.messageIds.takeLast(MAX_NEW_MAILS) to (h.historyId ?: start)
+            } catch (e: HttpError) {
+                if (e.status != 404) throw e
+            }
+        }
+        // Take the mailbox position first, so a mail arriving during the search is still found next time
+        val historyId = GmailClient.currentHistoryId(token)
+        return GmailClient.newMessageIds(token, since) to historyId
+    }
+
+    /**
+     * Runs [block] with an access token. On a 401 the token is refreshed once (AuthState.setNeedsTokenRefresh)
+     * and [block] retried; a second 401 means the sign-in no longer works and the user must sign in again.
+     */
+    private fun <T> withFreshToken(p: Provider, generation: Long, block: (String) -> T): T {
+        try {
+            return block(Accounts.accessToken(this, p, auth))
+        } catch (e: HttpError) {
+            if (e.status != 401) throw e
+        }
+        val token = Accounts.accessToken(this, p, auth, forceRefresh = true)
+        try {
+            return block(token)
+        } catch (e: HttpError) {
+            if (e.status == 401) throw Accounts.ReauthRequired(p, generation)
+            throw e
+        }
     }
 
     private fun remember(key: String) {
@@ -148,7 +219,7 @@ class SyncService : Service() {
                     connected = true
                     prefs.lastSync = System.currentTimeMillis()
                     prefs.lastError = ""
-                    setPc(getString(R.string.sync_connected, fmt.format(Date())))
+                    setPc(getString(R.string.sync_connected))
                 }
                 val (codes, now) = Api(this).waitCodes(since)
                 for (c in codes) CodeRepo.add(this, c)
@@ -156,7 +227,7 @@ class SyncService : Service() {
                 prefs.lastSync = System.currentTimeMillis()
                 prefs.lastError = ""
                 backoff = 2_000L
-                setPc(getString(R.string.sync_connected, fmt.format(Date())))
+                setPc(getString(R.string.sync_connected))
             } catch (e: Exception) {
                 connected = false
                 prefs.lastError = e.message ?: e.javaClass.simpleName
@@ -179,13 +250,14 @@ class SyncService : Service() {
         render()
     }
 
+    /** Re-posts the ongoing notification only when its text changed. */
     @Synchronized
     private fun render() {
         val text = listOf(mailStatus, pcStatus.takeIf { it.isNotEmpty() }?.let { getString(R.string.sync_pc_prefix, it) })
             .filter { !it.isNullOrEmpty() }
             .joinToString(" · ")
             .ifEmpty { getString(R.string.sync_idle) }
-        if (text != shown) {
+        if (text != shown && running) {
             shown = text
             Notifier.updateSync(this, text)
         }
@@ -200,25 +272,53 @@ class SyncService : Service() {
         }
     }
 
+    /** Waits up to [ms]; a burst or a sign-in change ends the wait early (see [wake]). */
+    private fun pause(ms: Long) {
+        try {
+            wakeups.tryAcquire(ms, TimeUnit.MILLISECONDS)
+            wakeups.drainPermits()
+        } catch (_: InterruptedException) {
+        }
+    }
+
     override fun onDestroy() {
         running = false
         workers.forEach { it.interrupt() }
+        auth.dispose()
         super.onDestroy()
     }
 
     companion object {
+        private const val CODE_TTL_MS = 10 * 60_000L
+        private const val RATE_LIMIT_PAUSE_MS = 60_000L
+
+        /** At most this many new Gmail mails are fetched per poll (same as the search's maxResults). */
+        private const val MAX_NEW_MAILS = 15
+
+        private val wakeups = Semaphore(0)
+
         @Volatile var burstUntil = 0L
+            private set
 
         fun start(ctx: Context) {
             ctx.startForegroundService(Intent(ctx, SyncService::class.java))
         }
 
-        /** Code wird gleich gebraucht (App oder Code-Feld geöffnet): 3 Minuten lang alle 3 s abfragen. */
+        /**
+         * A code is about to be needed (an OTP field asks for autofill, the app was opened or its notification
+         * tapped): poll mail every 3 s for the next 2 minutes.
+         */
         fun burst(ctx: Context) {
-            burstUntil = System.currentTimeMillis() + 3 * 60_000
+            burstUntil = PollSchedule.burstUntil(System.currentTimeMillis(), burstUntil)
+            wake()
             if (shouldRun(ctx)) runCatching { start(ctx) }
         }
 
-        fun shouldRun(ctx: Context) = Accounts.anySignedIn(ctx) || Prefs(ctx).configured
+        /** Lets the mail loop decide again right away, e.g. after a sign-in or sign-out. */
+        fun wake() {
+            wakeups.release()
+        }
+
+        fun shouldRun(ctx: Context) = Accounts.anyActive(ctx) || Prefs(ctx).configured
     }
 }

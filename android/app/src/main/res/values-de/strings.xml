@@ -54,7 +54,7 @@
     <string name="sync_connecting">Verbinde mit dem PC …</string>
     <string name="sync_unpaired">Nicht gekoppelt – App öffnen</string>
     <string name="sync_offline">Kein Netz – wartet</string>
-    <string name="sync_connected">Verbunden · %1$s</string>
+    <string name="sync_connected">Verbunden</string>
     <string name="sync_unreachable">PC nicht erreichbar – neuer Versuch …</string>
 
     <string name="section_accounts">Konten</string>
@@ -63,6 +63,9 @@
     <string name="signed_in_as">%1$s: %2$s</string>
     <string name="signed_in">angemeldet</string>
     <string name="sign_out">Abmelden</string>
+    <string name="needs_reauth">%1$s: %2$s · Anmeldung abgelaufen</string>
+    <string name="sign_in_again">Neu anmelden</string>
+    <string name="signed_out_microsoft">Abgemeldet. Um Codehop auch in deinem Microsoft-Konto den Zugriff zu entziehen, öffne account.live.com/consent/Manage.</string>
     <string name="not_configured">Die Anmeldung bei %1$s ist in dieser Version noch nicht eingerichtet.</string>
     <string name="signin_ok">Bei %1$s angemeldet</string>
     <string name="signin_failed">Anmeldung bei %1$s fehlgeschlagen: %2$s</string>

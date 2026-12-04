@@ -55,7 +55,7 @@
     <string name="sync_connecting">Connecting to your PC …</string>
     <string name="sync_unpaired">Not paired – open the app</string>
     <string name="sync_offline">No network – waiting</string>
-    <string name="sync_connected">Connected · %1$s</string>
+    <string name="sync_connected">Connected</string>
     <string name="sync_unreachable">PC not reachable – retrying …</string>
 
     <string name="section_accounts">Accounts</string>
@@ -64,6 +64,9 @@
     <string name="signed_in_as">%1$s: %2$s</string>
     <string name="signed_in">signed in</string>
     <string name="sign_out">Sign out</string>
+    <string name="needs_reauth">%1$s: %2$s · sign-in expired</string>
+    <string name="sign_in_again">Sign in again</string>
+    <string name="signed_out_microsoft">Signed out. To also remove Codehop\'s access from your Microsoft account, open account.live.com/consent/Manage.</string>
     <string name="not_configured">%1$s sign-in is not set up in this build yet.</string>
     <string name="signin_ok">Signed in with %1$s</string>
     <string name="signin_failed">Sign-in with %1$s failed: %2$s</string>

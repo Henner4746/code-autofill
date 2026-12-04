@@ -40,6 +40,8 @@ object Notifier {
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
+            // No timestamp: the status only changes when its text does, so the notification is not re-posted every round
+            .setShowWhen(false)
             .build()
     }
 
@@ -47,7 +49,10 @@ object Notifier {
         ctx.getSystemService(NotificationManager::class.java).notify(SYNC_ID, syncNotification(ctx, text))
     }
 
-    /** Anmeldung bei Google/Microsoft abgelaufen oder widerrufen: einmal antippen, neu anmelden. */
+    /**
+     * Anmeldung bei Google/Microsoft abgelaufen oder widerrufen: einmal antippen, neu anmelden.
+     * Posted once per expiry (see [AuthPersist.markNeedsReauth]); cancelled by a new sign-in or sign-out.
+     */
     fun showReauth(ctx: Context, p: Provider) {
         channels(ctx)
         val open = PendingIntent.getActivity(
@@ -61,6 +66,10 @@ object Notifier {
             .setAutoCancel(true)
             .build()
         ctx.getSystemService(NotificationManager::class.java).notify(NotificationIds.REAUTH_BASE + p.ordinal, n)
+    }
+
+    fun cancelReauth(ctx: Context, p: Provider) {
+        ctx.getSystemService(NotificationManager::class.java).cancel(NotificationIds.REAUTH_BASE + p.ordinal)
     }
 
     fun showCode(ctx: Context, c: Code) {

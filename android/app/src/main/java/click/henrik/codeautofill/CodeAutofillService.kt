@@ -36,7 +36,7 @@ class CodeAutofillService : AutofillService() {
     override fun onFillRequest(request: FillRequest, cancellationSignal: CancellationSignal, callback: FillCallback) {
         val structure = request.fillContexts.lastOrNull()?.structure
         val target = structure?.let { findTarget(it) }
-        // Ein Code-Feld wurde geöffnet: Mails jetzt 3 Minuten lang schnell abfragen
+        // An OTP field asks for autofill: poll mail in a burst (every 3 s for 2 minutes, see PollSchedule)
         if (target != null && lastOtpLike) SyncService.burst(this)
         val codes = CodeRepo.fresh()
         if (codes.isEmpty() || target == null) {

@@ -37,5 +37,21 @@ class Prefs(ctx: Context) {
     fun mailCursor(p: Provider): Long = p_.getLong("cursor_${p.id}", 0)
     fun setMailCursor(p: Provider, v: Long) = p_.edit().putLong("cursor_${p.id}", v).apply()
 
+    /** Gmail history ID to continue from (history.list); empty = search by time first */
+    var gmailHistoryId: String
+        get() = p.getString("gmailHistoryId", "") ?: ""
+        set(v) = p.edit().putString("gmailHistoryId", v).apply()
+
+    /** Forgets where reading this account's mail stopped (after sign-out or a new sign-in). */
+    fun resetMailState(p: Provider) {
+        val e = p_.edit().remove("cursor_${p.id}")
+        if (p == Provider.GOOGLE) e.remove("gmailHistoryId")
+        e.apply()
+    }
+
+    /** Sign-in expired or was revoked: polling for this account stops until the user signs in again */
+    fun needsReauth(accountId: String): Boolean = p_.getBoolean("needsReauth_$accountId", false)
+    fun setNeedsReauth(accountId: String, v: Boolean) = p_.edit().putBoolean("needsReauth_$accountId", v).apply()
+
     private val p_ get() = p
 }
