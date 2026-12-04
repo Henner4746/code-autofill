@@ -29,7 +29,7 @@ test('a code is gone exactly 10 minutes after it was received', () => {
 test('nothing about an expired code stays in memory', () => {
   const c = clock();
   const store = new CodeStore({ now: c.now });
-  store.add(entry({ code: '918273', preview: 'Code 918273', dedupeKey: 'sms|msg-1' }));
+  store.add(entry({ code: '918273', dedupeKey: 'sms|msg-1' }));
   c.t += TTL_MS;
   store.prune();
   assert.equal(store.codes.size, 0);

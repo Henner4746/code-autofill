@@ -104,9 +104,10 @@ function byText(text) {
 }
 
 /**
+ * The mail display name is ignored on purpose: anyone can set it, so it must not pick a service.
  * @returns {{service: object|null, domains: string[]}}
  */
-function resolveOrigin({ source, from, fromName, text, originDomain }) {
+function resolveOrigin({ source, from, text, originDomain }) {
   // 1) Ursprungsgebundener Code (WebOTP-Format) ist am verlässlichsten
   if (originDomain) {
     const d = registrable(originDomain);

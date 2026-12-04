@@ -36,7 +36,7 @@ function watchFolder({ user, pass, specialUse, onMessage, log }) {
   async function processNew() {
     if (!client || !client.usable) return;
     const lock = await client.getMailboxLock(client.mailbox.path, { readOnly: true });
-    let msgs = [];
+    let msgs;
     try {
       if (lastUid == null) return;
       msgs = await client.fetchAll(`${lastUid + 1}:*`, { uid: true, source: true, labels: true, internalDate: true }, { uid: true });
@@ -136,7 +136,9 @@ function watchFolder({ user, pass, specialUse, onMessage, log }) {
       lastError = msg;
       try {
         client.close();
-      } catch {}
+      } catch {
+        // already closed
+      }
       onGone(msg);
     }
   }

@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node src/index.js",
     "setup": "node src/setup.js",
+    "doctor": "node src/doctor.js",
     "test": "node --test",
     "autostart": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/autostart.ps1"
   },

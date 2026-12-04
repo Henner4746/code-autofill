@@ -1,11 +1,11 @@
 # API reference
 
 > [!TIP]
-> **Kurzfassung (DE):** Der Companion lauscht auf Port **47823** (HTTP + WebSocket `/ws`). Jeder Aufruf außer `/health` braucht ein Token (`Authorization: Bearer …`, `X-Token` oder `?token=`). Das **Erweiterungs-Token** gilt nur vom PC selbst und nur mit `chrome-extension://`-Origin; das **Handy-Token** gilt im Netz. SMS-Weiterleitungs-Apps (eigene App, „SMS to URL Forwarder“, Tasker …) schicken an `POST /api/sms`; optional mit HMAC-Signatur im Header `X-Signature` (`smsHmacSecret` in `config.json`). Wer einen Code benutzt hat, meldet `POST /api/codes/<id>/used`; alle Geräte bekommen dann das Ereignis `{"type":"used","id":…}`. Fehler kommen als `{"error":"<code>","message":"…"}`.
+> **Kurzfassung (DE):** Der Companion lauscht auf Port **47823** (HTTP + WebSocket `/ws`). Jeder Aufruf außer `/health` braucht ein Token (`Authorization: Bearer …`, `X-Token` oder `?token=`). Das **Erweiterungs-Token** gilt nur vom PC selbst und nur mit `chrome-extension://`-Origin; das **Handy-Token** gilt im Netz. SMS-Weiterleitungs-Apps (eigene App, „SMS to URL Forwarder“, Tasker …) schicken an `POST /api/sms` (höchstens 4 KB, höchstens 30 SMS pro Minute und Token; gespeichert werden nur Code, Absender und Dienst, nie der SMS-Text); optional mit HMAC-Signatur im Header `X-Signature` (`smsHmacSecret` in `config.json`). Wer einen Code benutzt hat, meldet `POST /api/codes/<id>/used`; alle Geräte bekommen dann das Ereignis `{"type":"used","id":…}`. Fehler kommen als `{"error":"<code>","message":"…"}`.
 
 Base URL: `http://<host>:47823` — `127.0.0.1` from the PC, the LAN or Tailscale address from the phone. Port and bind address come from `config.json` (`port`, `host`).
 
-All HTTP responses are JSON (`application/json; charset=utf-8`) with `Cache-Control: no-store`. Request bodies are limited to **64 KB**.
+All HTTP responses are JSON (`application/json; charset=utf-8`) with `Cache-Control: no-store`. Request bodies are limited to **4 KB** for `POST /api/sms` and **64 KB** for everything else.
 
 ## Authentication
 
@@ -52,11 +52,11 @@ Every code returned by the API has this shape:
   "serviceName": "Microsoft",
   "domains": ["microsoft.com", "live.com", "microsoftonline.com", "…"],
   "autoSubmit": true,
+  "finance": false,
   "confidence": 1,
   "receivedAt": 1764795600000,
   "expiresAt": 1764796200000,
-  "used": false,
-  "preview": "Microsoft account security code Please use the following security code for th…"
+  "used": false
 }
 ```
 
@@ -69,10 +69,15 @@ Every code returned by the API has this shape:
 | `serviceId`, `serviceName` | string \| null | Matched service from the [service table](services.md), or `null`. |
 | `domains` | string[] | Login domains where the code may be filled. Empty = unknown origin. |
 | `autoSubmit` | boolean | `true` = trusted for automatic fill + submit on a matching page. See the [decision table](how-it-works.md#auto-submit-decision-table). |
+| `finance` | boolean | `true` = bank/payment service or TAN/payment wording in the message. Such a code is never filled, submitted or copied without a click; `autoSubmit` is then always `false`. Added in 1.2. |
 | `confidence` | number 0–1 | Extraction confidence (`1` for WebOTP format, `0.5` for keyword-less fallback). |
 | `receivedAt`, `expiresAt` | number (ms since epoch) | `expiresAt` = `receivedAt` + 10 min. |
 | `used` | boolean | `true` once any client marked it used. A used code is still listed by `/api/codes` and still expires at `expiresAt`; `/api/wait` no longer returns it. |
-| `preview` | string | First 80 characters of subject (mail) or text (SMS), whitespace collapsed. |
+
+The code object carries **no message text**: no SMS text, no mail subject or body, no excerpt of them. Of a message the companion keeps only the code, the sender and the matched service, in memory, for 10 minutes.
+
+> [!NOTE]
+> Up to Codehop 1.1 the object had a `preview` field (the first 80 characters of the subject or SMS text). It is gone; use `serviceName` / `from` as the label and `finance` instead of searching the text for TAN wording.
 
 ### Errors
 
@@ -94,11 +99,12 @@ Every error response has the same shape:
 | `403` | `extension_only` | Phone token on `/api/status`. |
 | `404` | `not_found` | Unknown path or method. |
 | `404` | `code_not_found` | `POST /api/codes/{id}/used` with an id that never existed or has expired. |
-| `500` | `too_large` | Request body over 64 KB. The connection is closed, so the client may see a reset instead of this body. |
+| `413` | `too_large` | Request body over 4 KB (`/api/sms`) or 64 KB (other endpoints). The body is read and discarded up to 64 KB past the limit, so the client receives this answer; the connection is then closed (`Connection: close`). Even larger bodies are cut off with a connection reset. |
+| `429` | `rate_limited` | More than 30 `POST /api/sms` within 60 seconds for the same token. `Retry-After` gives the seconds to wait. Other endpoints are not limited. |
 | `500` | `internal` | Unexpected error. |
 
 > [!NOTE]
-> Up to Codehop 1.1 the `error` values were free text, partly German (`"text fehlt"`, `"Signatur ungültig"`, `"nur Handy"`, `"nur Erweiterung"`, `"not found"`, `"origin not allowed"`). The HTTP status codes did not change. The Codehop Android app and extension only look at the status, so they are not affected.
+> Up to Codehop 1.1 the `error` values were free text, partly German (`"text fehlt"`, `"Signatur ungültig"`, `"nur Handy"`, `"nur Erweiterung"`, `"not found"`, `"origin not allowed"`). The HTTP status codes did not change, except `too_large`, which was `500` and is `413` since 1.2. The Codehop Android app and extension only look at the status (any non-2xx other than `401`/`403` is a generic error for them), so they are not affected.
 
 ---
 
@@ -113,6 +119,13 @@ No authentication.
 ### `POST /api/sms`
 
 Submit one SMS. Phone token only. Alias: `POST /sms`.
+
+Limits and data handling:
+
+- **Phone token only.** No token or a wrong one is `401 unauthorized`; the extension token is `403 phone_only`.
+- **Body at most 4 KB** (a long multi-part SMS is well below that). Larger bodies get `413 too_large`.
+- **At most 30 requests per minute per token** (sliding window). The 31st gets `429 rate_limited` with a `Retry-After` header and is not processed. Requests with a wrong token are `401` and do not count.
+- **The SMS text is discarded right after the code is extracted.** Only the code, the sender and the matched service are kept (in memory, 10 minutes); the raw request body is zeroed. The response and every later API answer contain no part of the text.
 
 The body may be **JSON** or **`application/x-www-form-urlencoded`**. Field names are normalized so most SMS forwarders work without a custom template:
 

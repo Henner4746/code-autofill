@@ -11,10 +11,10 @@ const { CodeStore } = require('../src/store');
 const quiet = { info() {}, warn() {}, error() {} };
 const TOKENS = { extension: 'ext-token-0123456789abcdef', phone: 'phone-token-0123456789abcdef' };
 
-async function start(tokens = TOKENS, extra = {}) {
+async function start(tokens = TOKENS, extra = {}, opts = {}) {
   const store = new CodeStore();
   const cfg = { host: '127.0.0.1', port: 0, tokens, ...extra };
-  const { server, wss } = startServer({ cfg, store, onNudge() {}, status: () => ({ sources: [], codes: 0 }), log: quiet });
+  const { server, wss } = startServer({ cfg, store, onNudge() {}, status: () => ({ sources: [], codes: 0 }), log: quiet, ...opts });
   await once(server, 'listening');
   const port = server.address().port;
   const stop = async () => {
@@ -327,4 +327,151 @@ test('old clients that know nothing about used keep working', async (t) => {
   legacy.ws.send(JSON.stringify({ type: 'used', id: c.id }));
   assert.deepEqual(await legacy.next((m) => m.type === 'used' && m.id === c.id), { type: 'used', id: c.id });
   assert.equal(c.used, true);
+});
+
+// --- SMS relay hardening -------------------------------------------------------------------------------------
+
+const { createRateLimiter, SMS_BODY_LIMIT, SMS_RATE } = require('../src/server');
+
+/** A JSON SMS body of exactly `bytes` bytes (padded inside the text). */
+function smsOfSize(bytes, text = 'Ihr Microsoft-Sicherheitscode lautet 8312 ') {
+  const base = JSON.stringify({ from: 'Microsoft', text });
+  return JSON.stringify({ from: 'Microsoft', text: text + 'x'.repeat(bytes - Buffer.byteLength(base)) });
+}
+
+test('SMS relay: only the paired phone token may post', async (t) => {
+  const srv = await start();
+  t.after(srv.stop);
+  const body = JSON.stringify({ from: 'Microsoft', text: 'Code 8312' });
+  const post = (headers) => request(srv.port, { method: 'POST', path: '/api/sms', headers: { 'content-type': 'application/json', ...headers }, body });
+  assert.equal((await post({})).body.error, 'unauthorized');
+  assert.equal((await post(bearer('phone-token-wrong'))).body.error, 'unauthorized');
+  assert.equal((await post({ 'x-token': TOKENS.phone + 'x' })).status, 401);
+  assert.equal((await post(bearer(TOKENS.extension))).body.error, 'phone_only');
+  assert.equal(srv.store.recent().length, 0);
+  assert.equal((await post(bearer(TOKENS.phone))).status, 200);
+  // the legacy /sms alias has the same rules
+  const alias = await request(srv.port, { method: 'POST', path: '/sms', headers: { 'content-type': 'application/json' }, body });
+  assert.equal(alias.status, 401);
+});
+
+test('SMS relay: bodies over 4 KB are refused with 413 too_large and nothing is stored', async (t) => {
+  const srv = await start();
+  t.after(srv.stop);
+  assert.equal(SMS_BODY_LIMIT, 4096);
+  const headers = { 'content-type': 'application/json', ...bearer(TOKENS.phone) };
+
+  const ok = await request(srv.port, { method: 'POST', path: '/api/sms', headers, body: smsOfSize(4096) });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.code.code, '8312');
+
+  const big = await request(srv.port, { method: 'POST', path: '/api/sms', headers, body: smsOfSize(4097, 'Code 5544 ') });
+  assert.equal(big.status, 413);
+  assert.deepEqual(big.body, { error: 'too_large', message: 'The request body is too large (SMS: 4 KB, other requests: 64 KB).' });
+
+  // Without Content-Length (chunked), the limit is enforced while reading
+  const chunked = await new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port: srv.port, method: 'POST', path: '/api/sms', headers }, (res) => {
+      let data = '';
+      res.on('data', (c) => (data += c));
+      res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(data) }));
+    });
+    req.on('error', reject);
+    const payload = smsOfSize(6000, 'Code 6655 ');
+    for (let i = 0; i < payload.length; i += 1000) req.write(payload.slice(i, i + 1000));
+    req.end();
+  });
+  assert.equal(chunked.status, 413);
+  assert.equal(chunked.body.error, 'too_large');
+
+  assert.deepEqual(srv.store.recent().map((c) => c.code), ['8312']);
+  // other endpoints keep the 64 KB limit
+  const nudge = await request(srv.port, { method: 'POST', path: '/api/nudge', headers, body: JSON.stringify({ hostname: 'x'.repeat(8000) }) });
+  assert.equal(nudge.status, 200);
+});
+
+test('SMS relay: each token may post 30 SMS per minute, then 429 rate_limited', async (t) => {
+  const clock = { t: 1_800_000_000_000 };
+  const srv = await start(TOKENS, {}, { now: () => clock.t });
+  t.after(srv.stop);
+  assert.deepEqual(SMS_RATE, { limit: 30, windowMs: 60_000 });
+  const headers = { 'content-type': 'application/json', ...bearer(TOKENS.phone) };
+  const post = (n) => request(srv.port, { method: 'POST', path: '/api/sms', headers, body: JSON.stringify({ from: 'Example', text: `nothing here ${n}` }) });
+
+  for (let i = 0; i < 30; i++) assert.equal((await post(i)).status, 200, `request ${i + 1}`);
+  const limited = await new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port: srv.port, method: 'POST', path: '/api/sms', headers }, (res) => {
+      let data = '';
+      res.on('data', (c) => (data += c));
+      res.on('end', () => resolve({ status: res.statusCode, retryAfter: res.headers['retry-after'], body: JSON.parse(data) }));
+    });
+    req.on('error', reject);
+    req.end('{"from":"Microsoft","text":"Code 8312"}');
+  });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.body.error, 'rate_limited');
+  assert.equal(limited.retryAfter, '60');
+  assert.equal(srv.store.recent().length, 0, 'a limited request is not ingested');
+
+  // other endpoints are not limited
+  assert.equal((await request(srv.port, { headers: bearer(TOKENS.phone) })).status, 200);
+  // a wrong token is still 401, not 429
+  assert.equal((await request(srv.port, { method: 'POST', path: '/api/sms', headers: bearer('nope') })).status, 401);
+
+  clock.t += 59_999;
+  assert.equal((await post('late')).status, 429);
+  clock.t += 1;
+  assert.equal((await post('next')).status, 200);
+});
+
+test('rate limiter: sliding window per key, keys hashed', () => {
+  const clock = { t: 0 };
+  const rl = createRateLimiter({ limit: 3, windowMs: 1000, now: () => clock.t });
+  for (let i = 0; i < 3; i++) assert.equal(rl.hit('token-a').ok, true);
+  assert.deepEqual(rl.hit('token-a'), { ok: false, retryAfter: 1 });
+  assert.equal(rl.hit('token-b').ok, true, 'another token has its own budget');
+  clock.t = 500;
+  assert.equal(rl.hit('token-a').ok, false);
+  clock.t = 1000;
+  assert.equal(rl.hit('token-a').ok, true);
+  clock.t = 5000;
+  rl.hit('token-c');
+  assert.equal(rl.size(), 1, 'idle keys are forgotten');
+});
+
+test('SMS relay: only code, sender and service are kept; the text is gone after extraction', async (t) => {
+  const srv = await start();
+  t.after(srv.stop);
+  const text = 'Ihr Microsoft-Sicherheitscode lautet 8312. Geheimer Satz violet-walrus-91. Nicht weitergeben.';
+  const r = await request(srv.port, {
+    method: 'POST',
+    path: '/api/sms',
+    headers: { 'content-type': 'application/json', ...bearer(TOKENS.phone) },
+    body: JSON.stringify({ from: 'Microsoft', text, receivedAt: Date.now() }),
+  });
+  assert.equal(r.status, 200);
+  const [item] = srv.store.recent();
+  assert.deepEqual(Object.keys(item).sort(), [
+    'autoSubmit', 'code', 'confidence', 'domains', 'expiresAt', 'finance', 'from', 'id', 'receivedAt', 'serviceId', 'serviceName', 'source', 'used', 'usedAt',
+  ]);
+  assert.equal(item.code, '8312');
+  assert.equal(item.from, 'Microsoft');
+  assert.equal(item.serviceId, 'microsoft');
+  for (const where of [JSON.stringify(item), JSON.stringify(r.body), JSON.stringify((await request(srv.port, { headers: bearer(TOKENS.phone) })).body)]) {
+    for (const word of ['violet-walrus-91', 'Geheimer', 'Sicherheitscode', 'weitergeben']) assert.ok(!where.includes(word), `"${word}" kept in ${where}`);
+    assert.ok(!where.includes('preview'), 'no preview field');
+  }
+});
+
+test('codes carry a finance flag instead of message text', async (t) => {
+  const srv = await start();
+  t.after(srv.stop);
+  const post = (body) =>
+    request(srv.port, { method: 'POST', path: '/api/sms', headers: { 'content-type': 'application/json', ...bearer(TOKENS.phone) }, body: JSON.stringify(body) });
+  const tan = await post({ from: 'Microsoft', text: 'Ihre mTAN für die Überweisung lautet 482913' });
+  assert.equal(tan.body.code.finance, true);
+  assert.equal(tan.body.code.autoSubmit, false);
+  const plain = await post({ from: 'Microsoft', text: 'Ihr Microsoft-Sicherheitscode lautet 8312' });
+  assert.equal(plain.body.code.finance, false);
+  assert.equal(plain.body.code.autoSubmit, true);
 });

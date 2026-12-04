@@ -54,4 +54,4 @@ function save(cfg) {
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2), { mode: 0o600 });
 }
 
-module.exports = { load, save, DATA_DIR, CONFIG_PATH };
+module.exports = { load, save, deepMerge, DEFAULTS, DATA_DIR, CONFIG_PATH };

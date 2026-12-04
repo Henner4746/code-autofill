@@ -29,10 +29,15 @@ function originAllowed(req) {
   return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o);
 }
 
+/** The token a request carries: Bearer header, then X-Token, then ?token=. */
+function requestToken(req, url) {
+  const header = req.headers.authorization || '';
+  return header.startsWith('Bearer ') ? header.slice(7) : req.headers['x-token'] || url.searchParams.get('token');
+}
+
 /** Welcher Client ist das? 'extension' | 'phone' | null */
 function authenticate(req, cfg, url) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : req.headers['x-token'] || url.searchParams.get('token');
+  const token = requestToken(req, url);
   if (!token) return null; // never let an empty token match an empty configured token
   // Die Erweiterung darf nur von diesem PC aus und nur als Chrome-Erweiterung zugreifen (keine Webseite kann das vortäuschen)
   if (cfg.tokens.extension && safeEqual(token, cfg.tokens.extension)) {
@@ -59,18 +64,36 @@ function tooLarge() {
   return e;
 }
 
-function readBody(req, limit = 64 * 1024) {
+const BODY_LIMIT = 64 * 1024;
+/** SMS bodies are small: even a 10-part SMS with emoji stays far below 4 KB. */
+const SMS_BODY_LIMIT = 4 * 1024;
+/** Each token may post this many SMS per minute; more answer 429 rate_limited. */
+const SMS_RATE = { limit: 30, windowMs: 60_000 };
+
+/**
+ * Reads the body up to `limit` bytes. A larger body is read on and thrown away (so the client still receives
+ * the 413 answer instead of a connection reset), up to `limit` + 64 KB; beyond that the connection is cut.
+ * A Content-Length above the limit is refused before a single byte is kept.
+ */
+function readBody(req, limit = BODY_LIMIT) {
   return new Promise((resolve, reject) => {
+    const drainLimit = limit + BODY_LIMIT;
     let size = 0;
+    let over = Number(req.headers['content-length']) > limit;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > limit) {
+      if (size > limit) over = true;
+      if (size > drainLimit) {
         reject(tooLarge());
         req.destroy();
-      } else chunks.push(c);
+      } else if (!over) chunks.push(c);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('end', () => {
+      if (!over) return resolve(Buffer.concat(chunks));
+      for (const c of chunks) c.fill(0);
+      reject(tooLarge());
+    });
     req.on('error', reject);
   });
 }
@@ -86,33 +109,42 @@ function parseBody(raw) {
   }
 }
 
-function readJson(req, limit = 64 * 1024) {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks = [];
-    req.on('data', (c) => {
-      size += c.length;
-      if (size > limit) {
-        reject(tooLarge());
-        req.destroy();
-      } else chunks.push(c);
-    });
-    req.on('end', () => {
-      const raw = Buffer.concat(chunks).toString('utf8');
-      if (!raw) return resolve({});
-      try {
-        resolve(JSON.parse(raw));
-      } catch {
-        // Manche SMS-Weiterleitungs-Apps senden Formulardaten
-        resolve(Object.fromEntries(new URLSearchParams(raw)));
-      }
-    });
-    req.on('error', reject);
-  });
+async function readJson(req, limit = BODY_LIMIT) {
+  return parseBody(await readBody(req, limit));
 }
 
-function send(res, status, body) {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+/**
+ * Sliding-window rate limit per key: at most `limit` hits in any `windowMs`. Keys are SHA-256 hashes, so no
+ * token is kept here in clear text.
+ * @param {{limit:number, windowMs:number, now?:() => number}} opts
+ */
+function createRateLimiter({ limit, windowMs, now = Date.now }) {
+  /** @type {Map<string, number[]>} hashed key -> hit times, oldest first */
+  const hits = new Map();
+  const prune = (t) => {
+    for (const [k, times] of hits) {
+      while (times.length && times[0] <= t - windowMs) times.shift();
+      if (!times.length) hits.delete(k);
+    }
+  };
+  return {
+    /** Counts one hit. Returns { ok: true } or { ok: false, retryAfter: seconds until the next hit is allowed }. */
+    hit(key) {
+      const t = now();
+      prune(t);
+      const k = crypto.createHash('sha256').update(String(key)).digest('base64url');
+      const times = hits.get(k) || [];
+      if (times.length >= limit) return { ok: false, retryAfter: Math.max(1, Math.ceil((times[0] + windowMs - t) / 1000)) };
+      times.push(t);
+      hits.set(k, times);
+      return { ok: true };
+    },
+    size: () => hits.size,
+  };
+}
+
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
   res.end(JSON.stringify(body));
 }
 
@@ -130,13 +162,14 @@ const ERRORS = {
   extension_only: [403, 'Only the extension token may use this endpoint.'],
   not_found: [404, 'Unknown path or method.'],
   code_not_found: [404, 'No unexpired code has this id.'],
-  too_large: [500, 'The request body is larger than 64 KB.'],
+  too_large: [413, 'The request body is too large (SMS: 4 KB, other requests: 64 KB).'],
+  rate_limited: [429, 'Too many SMS for this token: at most 30 per minute.'],
   internal: [500, 'Internal error.'],
 };
 
-function fail(res, error) {
+function fail(res, error, headers = {}) {
   const [status, message] = ERRORS[error] || ERRORS.internal;
-  return send(res, status, { error: ERRORS[error] ? error : 'internal', message });
+  return send(res, status, { error: ERRORS[error] ? error : 'internal', message }, headers);
 }
 
 /** /api/codes/<id>/used -> id, or null for any other path */
@@ -160,15 +193,17 @@ function normalizeSms(body) {
   return { source: 'sms', from: String(from), text: String(text), receivedAt: ts, id: body.id ? String(body.id) : undefined };
 }
 
+/** What clients see of a code. No message text: not the SMS or mail body, not the subject. */
 function publicCode(c) {
-  const { id, code, source, from, serviceId, serviceName, domains, autoSubmit, confidence, receivedAt, expiresAt, used, preview } = c;
-  return { id, code, source, from, serviceId, serviceName, domains, autoSubmit, confidence, receivedAt, expiresAt, used, preview };
+  const { id, code, source, from, serviceId, serviceName, domains, autoSubmit, finance, confidence, receivedAt, expiresAt, used } = c;
+  return { id, code, source, from, serviceId, serviceName, domains, autoSubmit, finance, confidence, receivedAt, expiresAt, used };
 }
 
 /**
  * @param {{cfg:object, store:import('./store').CodeStore, onNudge:(info:object)=>void, status:()=>object, log?:Console}} opts
  */
-function startServer({ cfg, store, onNudge, status, log = console }) {
+function startServer({ cfg, store, onNudge, status, log = console, now = Date.now }) {
+  const smsLimiter = createRateLimiter({ ...SMS_RATE, now });
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     try {
@@ -181,11 +216,19 @@ function startServer({ cfg, store, onNudge, status, log = console }) {
 
       if (req.method === 'POST' && (url.pathname === '/api/sms' || url.pathname === '/sms')) {
         if (client !== 'phone') return fail(res, 'phone_only');
-        const raw = await readBody(req);
+        const limit = smsLimiter.hit(requestToken(req, url));
+        if (!limit.ok) {
+          req.resume(); // throw the body away unread
+          return fail(res, 'rate_limited', { 'retry-after': String(limit.retryAfter) });
+        }
+        const raw = await readBody(req, SMS_BODY_LIMIT);
         if (!signatureOk(req, raw, cfg.smsHmacSecret)) return fail(res, 'invalid_signature');
         const sms = normalizeSms(parseBody(raw));
+        raw.fill(0);
         if (!sms.text) return fail(res, 'missing_text');
+        // ingest() keeps only code, sender and service; the SMS text is dropped right here
         const item = ingest(store, sms, log);
+        sms.text = '';
         return send(res, 200, { ok: true, code: item ? publicCode(item) : null });
       }
 
@@ -259,7 +302,9 @@ function startServer({ cfg, store, onNudge, status, log = console }) {
     } catch (e) {
       // Only the message: never a request body or message text
       log.error(t('server.error'), e && e.message);
-      return fail(res, e && e.code === 'too_large' ? 'too_large' : 'internal');
+      if (res.headersSent || res.destroyed) return;
+      if (e && e.code === 'too_large') return fail(res, 'too_large', { connection: 'close' });
+      return fail(res, 'internal');
     }
   });
 
@@ -320,4 +365,4 @@ function startServer({ cfg, store, onNudge, status, log = console }) {
   return { server, wss, broadcast };
 }
 
-module.exports = { startServer, normalizeSms, originAllowed, ERRORS };
+module.exports = { startServer, normalizeSms, originAllowed, createRateLimiter, publicCode, ERRORS, SMS_BODY_LIMIT, SMS_RATE };

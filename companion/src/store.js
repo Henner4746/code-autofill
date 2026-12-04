@@ -23,7 +23,8 @@ class CodeStore extends EventEmitter {
 
   /**
    * @param {{code:string, source:string, from:string, service?:object|null, domains:string[],
-   *          receivedAt?:number, confidence:number, preview?:string, dedupeKey?:string}} entry
+   *          receivedAt?:number, confidence:number, autoSubmit?:boolean, finance?:boolean, dedupeKey?:string}} entry
+   *   Only the fields below are kept. Message text (subject, body or a preview of them) is never stored.
    */
   add(entry) {
     const now = this.now();
@@ -51,8 +52,9 @@ class CodeStore extends EventEmitter {
       serviceName: entry.service ? entry.service.name : null,
       domains: entry.domains || [],
       autoSubmit: !!entry.autoSubmit,
+      // Bank/payment service or TAN wording: clients never use such a code without a click
+      finance: !!entry.finance,
       confidence: entry.confidence,
-      preview: entry.preview || '',
       receivedAt,
       expiresAt,
       used: false,

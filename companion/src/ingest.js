@@ -24,7 +24,6 @@ function ingest(store, msg, log = console) {
   const origin = resolveOrigin({
     source: msg.source,
     from: msg.from,
-    fromName: msg.fromName,
     text: fullText,
     originDomain: found.originDomain,
   });
@@ -45,8 +44,11 @@ function ingest(store, msg, log = console) {
   // TAN / Zahlungsfreigaben nie automatisch bestätigen – nur anbieten
   // Wortgrenzen per Lookaround statt \b: \b behandelt Umlaute ("Überweisung") nicht als Buchstaben
   const paymentContext = /(?<![\p{L}\p{N}])(m?tan|pushtan|überweisung|ueberweisung|zahlungsfreigabe|transaktion|transaction|payment|zahlung|auftrag)(?![\p{L}\p{N}])/iu.test(fullText);
-  const autoSubmit = trusted && !(origin.service && origin.service.noAuto) && !paymentContext;
+  // Bank/payment service or TAN wording. Sent to clients as a flag, so they need no message text to tell.
+  const finance = !!(origin.service && origin.service.noAuto) || paymentContext;
+  const autoSubmit = trusted && !finance;
 
+  // Of the message only code, sender and service are kept: no subject, no text, no preview of it
   const item = store.add({
     code: found.code,
     source: msg.source,
@@ -54,9 +56,9 @@ function ingest(store, msg, log = console) {
     service: origin.service,
     domains,
     autoSubmit,
+    finance,
     confidence: found.confidence,
     receivedAt: msg.receivedAt,
-    preview: (msg.subject || msg.text || '').replace(/\s+/g, ' ').slice(0, 80),
     dedupeKey: msg.id ? `${msg.source}|${msg.id}` : undefined,
   });
   // Never log the full code, the subject or the message text
