@@ -7,7 +7,8 @@
 // Compared against it:
 //   - extension/manifest.json            "version"
 //   - rust/Cargo.toml                    [workspace.package] version (the companion, codehop-core,
-//                                        codehop-wasm and codehop-android; each crate must inherit it)
+//                                        codehop-wasm, codehop-android and codehop-release; each
+//                                        workspace member must inherit it)
 //   - rust/Cargo.lock                    "version" of every workspace crate
 //   - store/fdroid/<app id>.yml          CurrentVersion, CurrentVersionCode
 //   - fastlane/metadata/android/*/changelogs/<n>.txt

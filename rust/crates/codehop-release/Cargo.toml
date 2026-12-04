@@ -1,0 +1,20 @@
+[package]
+name = "codehop-release"
+description = "Maintainer tool for signed update manifests: generates the Ed25519 release key, writes update.json for a release, signs and verifies it."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+codehop-core = { path = "../codehop-core", features = ["update"] }
+ed25519-dalek = { version = "3", default-features = false, features = ["rand_core", "zeroize"] }
+# The operating system's random source for keygen
+getrandom = { version = "0.4", features = ["sys_rng"] }
+base64 = "0.22"
+serde_json = "1"

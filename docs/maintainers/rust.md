@@ -24,6 +24,7 @@ rust/
     codehop-companion/          PC companion (binary), replaced the Node.js companion of 1.x
     codehop-wasm/               WebAssembly bindings for the extension
     codehop-android/            native library for the Android app (UniFFI)
+    codehop-release/            maintainer tool: update signing key, update.json, signatures
 ```
 
 The service list and the shared fixtures live in `shared/services.json` and
@@ -53,6 +54,7 @@ and `wasm32-unknown-unknown`.
 | `schedule` | `PollSchedule.kt`, `extension/lib/burst.js`, the companion's burst settings |
 | `store` | `companion/src/store.js` (10-minute lifetime, dedupe, used state) |
 | `pairing` | pairing-link parsing and host rules (`Pairing.kt`, `companion/src/pairing.js`) |
+| `update` | new in 2.0: signed release manifests for automatic updates (feature `update`) |
 
 The shared fixtures are the contract: `codehop-core` gave exactly the results
 of the JavaScript and Kotlin implementations on every case before they were
@@ -129,6 +131,16 @@ Extension job and the release check it on `windows-latest`. The files
 `codehop-core` embeds (`shared/services.json`, `data/psl-trie.txt`) are kept
 LF on every checkout through `.gitattributes`, so `core.autocrlf` does not
 change them.
+
+### codehop-release
+
+A small binary for maintainers and the release workflow (`publish = false`):
+`keygen --out <file>` makes the Ed25519 update signing key (the private seed
+goes to the file only, the public key to stdout), `manifest` writes
+`update.json` for a release, `sign --key-env VAR <file>` signs it with the key
+from an environment variable and `verify (--pubkey B64 | --trusted) <file>
+<sigfile>` checks a signature. See
+[releasing.md](releasing.md#update-signing-key).
 
 ### codehop-android
 
@@ -243,6 +255,51 @@ pub use store::{Code, CodeStore}; pub enum Source { Sms, Gmail, Outlook }`
 - `struct PairingLink { url: String, link: String }`, `enum LinkError { Address, Token }`, `fn pairing_link(host: &str, port: i64, token: &str) -> Result<PairingLink, LinkError>`.
 - `enum Check { Ok { url, token, display: String }, Rejected { reason: Reason, display: Option<String> } }`, `enum Reason { BadUrl, HostNotAllowed, BadToken }`, `fn check(url: &str, token: &str) -> Check` (the app's `Pairing.check`).
 - `struct Interface { name: String, address: String, ipv4: bool, internal: bool }`, `struct Candidate { name: String, ip: String }`, `fn candidate_addresses(interfaces: &[Interface]) -> Vec<Candidate>`.
+
+### update
+
+Only with the cargo feature `update`, which the companion, the Android library
+and `codehop-release` turn on; the extension's WebAssembly module is built
+without it and does not carry Ed25519. Dependencies: `ed25519-dalek` 3 (no
+default features: no precomputed tables, no zeroize) and the crate's `sha2`.
+
+Each published release carries `update.json` and `update.json.sig` (standard
+Base64 of the 64-byte Ed25519 signature over the exact bytes of
+`update.json`). The manifest:
+`{"schema":1,"version":"2.0.1","released":"<RFC 3339 UTC>","files":{"android":{"name":"codehop-2.0.1.apk","size":N,"sha256":"<hex>","versionCode":5},"companion-windows-x64":{"name":"codehop-companion.exe","size":N,"sha256":"<hex>"}}}`.
+The release workflow lists the APK only when it is signed with the release key.
+
+- `const TRUSTED_KEYS: &[[u8; 32]]`: the accepted Ed25519 public keys (a list for key rotation). Empty until the
+  release key exists; then every manifest is refused with `NoTrustedKey`.
+- `const SCHEMA: u64 = 1`, `const COMPANION_WINDOWS_X64: &str = "companion-windows-x64"`, `const ANDROID: &str = "android"`,
+  `const MAX_MANIFEST_BYTES: usize` (64 KiB, checked before the signature), `const MAX_FILE_BYTES: u64` (1 GiB),
+  `const CHECK_INTERVAL_MS: i64` (one day), `const CHECK_JITTER_MS: i64` (two hours).
+- `struct Manifest { schema: u64, version: String, released: String, files: BTreeMap<String, FileEntry> }`;
+  `validate() -> Result<(), UpdateError>`, `file(key) -> Option<&FileEntry>`, `released_ms() -> Option<i64>`.
+  Unknown JSON fields are ignored.
+- `struct FileEntry { name: String, size: u64, sha256: String, version_code: Option<u64> }` (serde `versionCode`,
+  required for `android`, 1 to `i32::MAX`); `name` must pass `fn is_plain_file_name(name: &str) -> bool` (1 to 128
+  ASCII letters, digits, `.`, `_`, `+`, `-`, starting with a letter or digit, not ending with `.`: no separators, no
+  colon, no `..`); `size` 1 to `MAX_FILE_BYTES`; `sha256` 64 lower-case hex digits; keys lower-case letters, digits, `-`.
+- `fn verify_manifest(json: &[u8], sig_b64: &str) -> Result<Manifest, UpdateError>`: size limit, then the signature
+  by any of `TRUSTED_KEYS` (`verify_strict`: no weak keys, no non-canonical signatures), then parsing and `validate`
+  (schema 1, SemVer version, RFC 3339 UTC time, at least one file, well-formed entries). `fn verify_manifest_with(json,
+  sig_b64, keys: &[[u8; 32]])` takes the keys (tests, `codehop-release`).
+- `enum UpdateError { NoTrustedKey, TooLarge, SignatureFormat, BadSignature, Json(String), Schema(u64),
+  Version(String), Released(String), NoFiles, File { key: String, problem: FileProblem }, ExpectedHash,
+  SizeMismatch { expected: u64, actual: u64 }, HashMismatch }` (`Display`, `std::error::Error`; not serde),
+  `enum FileProblem { Key, Name, Size, Sha256, VersionCode }`.
+- `fn is_newer(current: &str, candidate: &str) -> bool`: SemVer 2.0 precedence, strictly greater; equal (also when
+  only build metadata differs) and lower are not newer; a pre-release candidate is never offered to a stable install
+  (a pre-release install gets newer pre-releases and releases); `false` if either does not parse (also a leading
+  `v`). `fn is_valid_version(version: &str) -> bool`.
+- `struct Sha256Check`: `new()`, `update(&mut self, chunk: &[u8])`, `len()`, `is_empty()`,
+  `finish(self, expected_hex: &str, expected_size: u64) -> Result<(), UpdateError>` (size first, then hash; hex in
+  either case), `finish_entry(self, &FileEntry)`. `fn sha256_hex(bytes: &[u8]) -> String`.
+- `fn check_due(now_ms: i64, last_check_ms: i64, interval_ms: i64) -> bool`: due after `interval_ms`, and when there
+  was no check yet (`last_check_ms <= 0`) or the last check lies in the future (clock set back).
+  `fn jitter_ms(seed: u64, max_ms: i64) -> i64`: deterministic jitter in `0..max_ms` (SplitMix64); the caller passes
+  the seed, for example `check_due(now, last, CHECK_INTERVAL_MS + jitter_ms(seed, CHECK_JITTER_MS))`.
 
 ### Data and tests
 

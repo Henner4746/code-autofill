@@ -52,6 +52,13 @@ only where the platform requires them. Architecture:
   components. The extension and the Android app used a two-level excerpt
   before; the companion, the extension and the app now find the same
   registrable domain for every host.
+- Releases: **signed update manifest**. A release carries `update.json`
+  (version, file names, sizes and SHA-256 of the companion and the signed
+  APK) and `update.json.sig`, an Ed25519 signature made with the secret
+  `CODEHOP_UPDATE_SIGNING_KEY`. `codehop-core` checks both (`update` module)
+  for the coming automatic updates of the companion and the GitHub APK; the
+  maintainer tool `rust/crates/codehop-release` makes the key and the
+  manifest. See [docs/maintainers/releasing.md](docs/maintainers/releasing.md#update-signing-key).
 
 ### Changed
 

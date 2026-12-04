@@ -49,8 +49,11 @@ jobs:
       - name: Tests
         run: cargo test --workspace --locked
 
+      # Also with the update feature, which the extension does not use but which must stay free of I/O
       - name: Core builds for WebAssembly
-        run: cargo build -p codehop-core --target wasm32-unknown-unknown --locked
+        run: |
+          cargo build -p codehop-core --target wasm32-unknown-unknown --locked
+          cargo build -p codehop-core --features update --target wasm32-unknown-unknown --locked
 
       # The companion as the release workflow builds it (release profile, MSVC target); uploaded for testing.
       - name: Companion release build

@@ -1,6 +1,6 @@
 //! Codehop's decisions without I/O, shared by the PC companion, the Chrome extension (WebAssembly) and the Android
 //! app: code extraction, sender verification, the service list, origin binding, the trust policy, mail
-//! normalisation, the polling schedule, the code store and the pairing rules.
+//! normalisation, the polling schedule, the code store, the pairing rules and the trust rules of automatic updates.
 //!
 //! Every function is pure. Time is passed in as `i64` epoch milliseconds, ids are passed in, nothing reads a clock,
 //! the network or the file system, so the crate builds unchanged for native targets, Android and
@@ -20,6 +20,8 @@ pub mod policy;
 pub mod schedule;
 pub mod services;
 pub mod store;
+#[cfg(feature = "update")]
+pub mod update;
 
 mod b64;
 mod js;

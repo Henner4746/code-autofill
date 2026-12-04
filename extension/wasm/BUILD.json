@@ -1,7 +1,7 @@
 {
   "rust": "1.95.0",
   "wasmBindgen": "0.2.130",
-  "inputs": "5756377743d7b84c541a876728a76c6ec041fc97a16ba0a3e3b16e2b67373c71",
+  "inputs": "12eea8190f07d09c8e3e77f0787cc3bf6fa792e354347c74eb56dca17ea30f2a",
   "files": {
     "codehop_wasm_bg.wasm": {
       "bytes": 438980,

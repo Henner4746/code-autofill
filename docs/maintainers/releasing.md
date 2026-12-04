@@ -16,9 +16,11 @@ saves a **draft** release, and a maintainer publishes it after review.
 | `codehop-<version>-unsigned.apk` | Android release build without a signature. Instead of the signed APK when no signing secret is set. |
 | `codehop-chrome-extension-<version>.zip` | The `extension/` folder (including the committed WebAssembly module in `wasm/`) without `test/`, `scripts/` and `.gitattributes`, with `manifest.json` at the root of the ZIP. |
 | `codehop-companion.exe` | The companion, built from `rust/crates/codehop-companion` for `x86_64-pc-windows-msvc` with Rust 1.95.0 and the workspace's release profile. The file name carries no version, so the scheduled task of `codehop-companion autostart install` keeps working when a new release replaces the file. |
-| `SHA256SUMS.txt` | SHA-256 checksums of the three files above. |
+| `update.json` | The update manifest: version, release time (the tagged commit's time) and the name, size and SHA-256 of the companion and, when it is signed with the release key, the APK. Only when the secret `CODEHOP_UPDATE_SIGNING_KEY` is set. |
+| `update.json.sig` | Base64 of the Ed25519 signature over `update.json`. The companion and the Android app install an update only if this signature is made by a key in `TRUSTED_KEYS` (`rust/crates/codehop-core/src/update.rs`) and the downloaded file has the listed size and SHA-256. |
+| `SHA256SUMS.txt` | SHA-256 checksums of the files above. |
 
-Each of the three files also gets a signed
+Each of these files also gets a signed
 [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds),
 stored in the repository's attestations. The extension ZIP is built from
 tracked files only, with sorted entries and the commit time as file time, so
@@ -48,15 +50,24 @@ The jobs, in order:
 5. **companion** (Windows) builds `codehop-companion.exe` with
    `cargo build --release --locked -p codehop-companion --target x86_64-pc-windows-msvc`
    and checks that `codehop-companion.exe --version` reports the tagged version.
-6. **attest** writes `SHA256SUMS.txt` for the APK, the extension ZIP and the
-   companion executable, and creates the provenance attestations.
-7. **release** checks every file against `SHA256SUMS.txt` and creates the draft
+6. **update** builds `codehop-release`, writes `update.json` from the
+   companion executable and the APK (the APK only when it is signed with the
+   release key), signs it with `CODEHOP_UPDATE_SIGNING_KEY` and checks the
+   signature against the keys built into the release (`--trusted`). Without
+   the secret it warns and the release has no `update.json`; a signature that
+   the built-in keys do not accept fails the run.
+7. **attest** writes `SHA256SUMS.txt` for the APK, the extension ZIP, the
+   companion executable and, if present, `update.json` and `update.json.sig`,
+   and creates the provenance attestations.
+8. **release** checks every file against `SHA256SUMS.txt` and creates the draft
    release with generated notes. A version with a `-` suffix is marked as a
    pre-release.
 
 Permissions are granted per job: every job reads the repository; only
 **attest** may request an OIDC token and write attestations, and only
-**release** may write releases. All actions are pinned to full commit SHAs.
+**release** may write releases. The update signing key reaches only the
+signing step of **update**, through that step's environment. All actions are
+pinned to full commit SHAs.
 
 ## 1. Bump the version
 
@@ -68,7 +79,7 @@ Pick the new version (Semantic Versioning) and the next Android `versionCode`
 | `android/app/build.gradle.kts` | `versionName` and `versionCode` |
 | `extension/manifest.json` | `version` |
 | `rust/Cargo.toml` | `version` under `[workspace.package]`; every crate inherits it (`version.workspace = true`) |
-| `rust/Cargo.lock` | The versions of the four workspace crates. Run `cargo update --workspace` (or any `cargo build`) in `rust/` after the change above. |
+| `rust/Cargo.lock` | The versions of the five workspace crates. Run `cargo update --workspace` (or any `cargo build`) in `rust/` after the change above. |
 | `extension/wasm/` | Rebuild with `node extension/scripts/build-wasm.js` on 64-bit Windows (Rust 1.95.0, `wasm32-unknown-unknown`, wasm-bindgen-cli 0.2.130). The new crate versions in `Cargo.lock` change the inputs recorded in `BUILD.json`, so `sync-shared.js --check` fails until the module is rebuilt. |
 | `store/fdroid/click.henrik.codeautofill.yml` | `CurrentVersion`, `CurrentVersionCode`, and a new entry under `Builds` |
 | `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` and the same file under `de-DE/` | New file, at most 500 characters |
@@ -144,6 +155,48 @@ checkout of the tag as described in
 as `codehop-<version>.apk`, delete the unsigned APK and replace its line in
 `SHA256SUMS.txt`. A locally built APK has no provenance attestation; say so in
 the release notes.
+
+### Update signing key
+
+The companion and the Android app (the APK from GitHub) update themselves from
+GitHub releases. They trust a release only if its `update.json` is signed with
+an Ed25519 key whose public key is built into them
+(`TRUSTED_KEYS` in `rust/crates/codehop-core/src/update.rs`). Make the key once,
+on a trusted computer, from a checkout of the repository:
+
+```sh
+cd rust
+cargo run --locked -p codehop-release -- keygen --out <path outside the repository>/codehop-update-signing-key.txt
+```
+
+`keygen` refuses to overwrite an existing file. It writes the private key (the
+32-byte seed, Base64) to the file only and prints only the public key (Base64)
+on stdout; stderr shows the same public key as a Rust array. Then:
+
+1. Store the file's content as the secret `CODEHOP_UPDATE_SIGNING_KEY` in the
+   environment `release` (or as a repository secret):
+
+   ```powershell
+   Get-Content <path>\codehop-update-signing-key.txt | gh secret set CODEHOP_UPDATE_SIGNING_KEY --env release
+   ```
+
+   ```sh
+   gh secret set CODEHOP_UPDATE_SIGNING_KEY --env release < <path>/codehop-update-signing-key.txt
+   ```
+2. Add the printed array to `TRUSTED_KEYS`, commit it and release that commit.
+   A release whose signature the built-in keys do not accept fails in the
+   **update** job, so set the secret and the key together.
+3. Keep an offline backup of the file and delete other copies. Whoever has it
+   can push updates to every install.
+
+**Rotating the key**: make a new key, add its public key to `TRUSTED_KEYS`
+next to the old one and release with the old key. Once most installs run that
+release, switch the secret to the new key; remove the old public key in a later
+release.
+
+To check a release by hand:
+`cargo run --locked -p codehop-release -- verify --trusted update.json update.json.sig`
+(or `--pubkey <Base64>` instead of `--trusted`).
 
 ## 3. Tag the release
 

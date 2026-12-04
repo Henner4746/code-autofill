@@ -26,7 +26,7 @@ bindgen = ["uniffi/cli", "uniffi/cargo-metadata"]
 workspace = true
 
 [dependencies]
-codehop-core = { path = "../codehop-core" }
+codehop-core = { path = "../codehop-core", features = ["update"] }
 serde_json = "1"
 # Pinned: the committed Kotlin bindings (android/app/src/main/java/click/henrik/codeautofill/core/) are generated
 # by exactly this version, and the generated code checks it when the library is loaded
