@@ -4,6 +4,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const { WebSocketServer } = require('ws');
 const { ingest } = require('./ingest');
+const { t } = require('./i18n');
 
 function safeEqual(a, b) {
   const ab = Buffer.from(String(a || ''));
@@ -59,7 +60,7 @@ function readBody(req, limit = 64 * 1024) {
     req.on('data', (c) => {
       size += c.length;
       if (size > limit) {
-        reject(new Error('zu groß'));
+        reject(new Error(t('server.tooLarge')));
         req.destroy();
       } else chunks.push(c);
     });
@@ -86,7 +87,7 @@ function readJson(req, limit = 64 * 1024) {
     req.on('data', (c) => {
       size += c.length;
       if (size > limit) {
-        reject(new Error('zu groß'));
+        reject(new Error(t('server.tooLarge')));
         req.destroy();
       } else chunks.push(c);
     });
@@ -162,16 +163,16 @@ function startServer({ cfg, store, onNudge, status, log = console }) {
           if (done) return;
           done = true;
           store.off('code', onCode);
-          clearTimeout(t);
+          clearTimeout(timer);
           send(res, 200, { codes: fresh().map(publicCode), now: Date.now() });
         };
         const onCode = () => setTimeout(finish, 50);
-        const t = setTimeout(finish, 45_000);
+        const timer = setTimeout(finish, 45_000);
         store.on('code', onCode);
         req.on('close', () => {
           done = true;
           store.off('code', onCode);
-          clearTimeout(t);
+          clearTimeout(timer);
         });
         return;
       }
@@ -194,7 +195,8 @@ function startServer({ cfg, store, onNudge, status, log = console }) {
 
       return send(res, 404, { error: 'not found' });
     } catch (e) {
-      log.error('[server]', e);
+      // Only the message: never a request body or message text
+      log.error(t('server.error'), e && e.message);
       return send(res, 500, { error: 'internal' });
     }
   });
@@ -228,8 +230,8 @@ function startServer({ cfg, store, onNudge, status, log = console }) {
         else if (msg.type === 'ping') ws.send(JSON.stringify({ type: 'pong' }));
       });
       ws.send(JSON.stringify({ type: 'hello', client, codes: store.recent().map(publicCode) }));
-      log.info(`[ws] ${client} verbunden`);
-      ws.on('close', () => log.info(`[ws] ${client} getrennt`));
+      log.info(t('server.wsConnected', { client }));
+      ws.on('close', () => log.info(t('server.wsDisconnected', { client })));
     });
   });
 
@@ -252,7 +254,7 @@ function startServer({ cfg, store, onNudge, status, log = console }) {
     }
   }, 20_000).unref();
 
-  server.listen(cfg.port, cfg.host, () => log.info(`[server] läuft auf http://${cfg.host}:${cfg.port}`));
+  server.listen(cfg.port, cfg.host, () => log.info(t('server.listening', { host: cfg.host, port: server.address().port })));
   return { server, wss, broadcast };
 }
 

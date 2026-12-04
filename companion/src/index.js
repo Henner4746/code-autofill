@@ -5,11 +5,13 @@ const { readSecrets } = require('./secrets');
 const { CodeStore } = require('./store');
 const { startServer } = require('./server');
 const { ingest } = require('./ingest');
+const { t, timeLocale } = require('./i18n');
 
+const now = () => new Date().toLocaleTimeString(timeLocale());
 const log = {
-  info: (...a) => console.log(new Date().toLocaleTimeString('de-DE'), ...a),
-  warn: (...a) => console.warn(new Date().toLocaleTimeString('de-DE'), ...a),
-  error: (...a) => console.error(new Date().toLocaleTimeString('de-DE'), ...a),
+  info: (...a) => console.log(now(), ...a),
+  warn: (...a) => console.warn(now(), ...a),
+  error: (...a) => console.error(now(), ...a),
 };
 
 async function main() {
@@ -22,7 +24,8 @@ async function main() {
     try {
       ingest(store, msg, log);
     } catch (e) {
-      log.error('[ingest]', e);
+      // Only the message: a stack or error object must never drag message text into the log
+      log.error(t('index.ingestError'), e && e.message);
     }
   };
 
@@ -30,18 +33,18 @@ async function main() {
   if (cfg.gmail.enabled && cfg.gmail.user && secrets.gmailAppPassword) {
     const { startGmail } = require('./sources/gmail');
     sources.push(startGmail({ user: cfg.gmail.user, appPassword: secrets.gmailAppPassword, onMessage, log }));
-  } else log.info('[gmail] nicht eingerichtet');
+  } else log.info(t('index.gmailNotSetUp'));
 
   if (cfg.outlook.enabled && cfg.outlook.clientId) {
     const { startOutlook } = require('./sources/outlook');
     sources.push(startOutlook({ clientId: cfg.outlook.clientId, pollSeconds: cfg.outlook.pollSeconds, burst: cfg.burst, onMessage, log }));
-  } else log.info('[outlook] nicht eingerichtet');
+  } else log.info(t('index.outlookNotSetUp'));
 
   let lastNudge = 0;
   const onNudge = ({ hostname }) => {
     if (Date.now() - lastNudge < 2000) return;
     lastNudge = Date.now();
-    log.info(`[nudge] Code-Feld auf ${hostname || '?'} – Postfächer werden jetzt schnell abgefragt`);
+    log.info(t('index.nudge', { host: hostname || '?' }));
     for (const s of sources) s.nudge();
   };
 
@@ -51,7 +54,7 @@ async function main() {
   });
 
   startServer({ cfg, store, onNudge, status, log });
-  log.info(`Konfiguration: ${config.CONFIG_PATH}`);
+  log.info(t('index.config', { path: config.CONFIG_PATH }));
 
   const shutdown = () => {
     for (const s of sources) s.stop();

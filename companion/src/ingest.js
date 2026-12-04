@@ -3,6 +3,12 @@
 const { extractCode } = require('./extract');
 const { resolveOrigin, registrable } = require('./services');
 const { senderVerified } = require('./mailauth');
+const { t } = require('./i18n');
+
+/** For logs only: the first 2 characters of a code plus a fixed mask, so neither the code nor its length shows. */
+function redactCode(code) {
+  return `${String(code || '').slice(0, 2)}••••`;
+}
 
 /**
  * Gemeinsamer Weg für alle Quellen: Nachricht -> Code + Herkunft -> Speicher.
@@ -53,12 +59,19 @@ function ingest(store, msg, log = console) {
     preview: (msg.subject || msg.text || '').replace(/\s+/g, ' ').slice(0, 80),
     dedupeKey: msg.id ? `${msg.source}|${msg.id}` : undefined,
   });
+  // Never log the full code, the subject or the message text
   if (item) {
     log.info?.(
-      `[code] ${item.source} ${item.serviceName || item.from} -> ${'*'.repeat(item.code.length)} (domains: ${item.domains.join(', ') || '–'}, auto: ${item.autoSubmit ? 'ja' : 'nein'})`
+      t('ingest.code', {
+        source: item.source,
+        sender: item.serviceName || item.from,
+        code: redactCode(item.code),
+        domains: item.domains.join(', ') || '-',
+        auto: t(item.autoSubmit ? 'common.yes' : 'common.no'),
+      })
     );
   }
   return item;
 }
 
-module.exports = { ingest };
+module.exports = { ingest, redactCode };

@@ -2,6 +2,7 @@
 
 const { ImapFlow } = require('imapflow');
 const { simpleParser } = require('mailparser');
+const { t } = require('../i18n');
 
 /**
  * Gmail per IMAP + App-Passwort, Push über IDLE.
@@ -25,10 +26,10 @@ function watchFolder({ user, pass, specialUse, onMessage, log }) {
   let backoff = 2000;
   let stopped = false;
   let client = null;
-  let state = 'startet';
+  let state = t('state.starting');
   let lastError = null;
   let chain = Promise.resolve();
-  const name = specialUse === '\\Junk' ? 'gmail/spam' : 'gmail/alle';
+  const name = specialUse === '\\Junk' ? 'gmail/spam' : 'gmail/all';
 
   const enqueue = (fn) => (chain = chain.then(fn).catch((e) => log.warn(`[${name}]`, e.message)));
 
@@ -71,7 +72,7 @@ function watchFolder({ user, pass, specialUse, onMessage, log }) {
 
   async function start() {
     if (stopped) return;
-    state = 'verbindet';
+    state = t('state.connecting');
     client = new ImapFlow({
       host: 'imap.gmail.com',
       port: 993,
@@ -86,13 +87,13 @@ function watchFolder({ user, pass, specialUse, onMessage, log }) {
     const onGone = (why) => {
       if (closed) return;
       closed = true;
-      state = 'getrennt';
+      state = t('state.disconnected');
       if (why) lastError = why;
       if (!stopped) setTimeout(start, backoff);
       backoff = Math.min(backoff * 2, 60_000);
     };
     client.on('error', (e) => {
-      log.warn(`[${name}] Fehler:`, e.message);
+      log.warn(t('gmail.error', { name, message: e.message }));
       onGone(e.message);
     });
     client.on('close', () => onGone());
@@ -103,10 +104,10 @@ function watchFolder({ user, pass, specialUse, onMessage, log }) {
       const folders = await client.list();
       const folder = folders.find((f) => f.specialUse === specialUse);
       if (!folder) {
-        lastError = `Ordner ${specialUse} nicht per IMAP sichtbar (Gmail > Einstellungen > Labels > "In IMAP anzeigen")`;
+        lastError = t('gmail.folderMissing', { folder: specialUse });
         log.warn(`[${name}] ${lastError}`);
         stopped = true;
-        state = 'fehlt';
+        state = t('state.missing');
         await client.logout();
         return;
       }
@@ -125,11 +126,11 @@ function watchFolder({ user, pass, specialUse, onMessage, log }) {
       }
       backoff = 2000;
       lastError = null;
-      state = 'bereit (IDLE)';
-      log.info(`[${name}] verbunden: ${folder.path}`);
+      state = t('state.idle');
+      log.info(t('gmail.connected', { name, path: folder.path }));
     } catch (e) {
       const msg = e.authenticationFailed || /AUTHENTICATIONFAILED|Invalid credentials/i.test(e.message + (e.responseText || ''))
-        ? 'Anmeldung fehlgeschlagen – App-Passwort prüfen (wird bei Passwortänderung ungültig)'
+        ? t('gmail.authFailed')
         : e.message;
       log.warn(`[${name}] ${msg}`);
       lastError = msg;

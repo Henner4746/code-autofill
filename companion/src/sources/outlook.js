@@ -4,6 +4,7 @@ const { PublicClientApplication } = require('@azure/msal-node');
 const { PersistenceCachePlugin } = require('@azure/msal-node-extensions');
 const { persistence } = require('../secrets');
 const { extractCode } = require('../extract');
+const { t } = require('../i18n');
 
 // Persönliches Microsoft-Konto (outlook.com / hotmail / live): nur über OAuth + Microsoft Graph.
 // IMAP mit Passwort ist dort seit 2026 abgeschaltet.
@@ -28,7 +29,7 @@ async function loginInteractive(clientId, log = console) {
 
 async function getToken(app) {
   const accounts = await app.getTokenCache().getAllAccounts();
-  if (!accounts.length) throw Object.assign(new Error('Nicht angemeldet – "npm run setup" ausführen'), { needsLogin: true });
+  if (!accounts.length) throw Object.assign(new Error(t('outlook.notSignedIn')), { needsLogin: true });
   const res = await app.acquireTokenSilent({ account: accounts[0], scopes: SCOPES });
   return res.accessToken;
 }
@@ -47,7 +48,7 @@ function startOutlook({ clientId, pollSeconds = 20, burst = { seconds: 120, inte
   let burstUntil = 0;
   let since = new Date(Date.now() - 10 * 60 * 1000);
   const seen = new Set();
-  let state = 'startet';
+  let state = t('state.starting');
   let lastError = null;
   let running = false;
   let backoffUntil = 0;
@@ -62,7 +63,7 @@ function startOutlook({ clientId, pollSeconds = 20, burst = { seconds: 120, inte
     if (res.status === 429 || res.status === 503) {
       const wait = Number(res.headers.get('retry-after')) || 30;
       backoffUntil = Date.now() + wait * 1000;
-      throw new Error(`Microsoft drosselt (${res.status}), warte ${wait}s`);
+      throw new Error(t('outlook.throttled', { status: res.status, seconds: wait }));
     }
     if (!res.ok) throw new Error(`Graph ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const data = await res.json();
@@ -89,7 +90,7 @@ function startOutlook({ clientId, pollSeconds = 20, burst = { seconds: 120, inte
             });
             if (r.ok) m.internetMessageHeaders = (await r.json()).internetMessageHeaders;
           } catch (e) {
-            log.warn('[outlook] Kopfzeilen:', e.message);
+            log.warn(t('outlook.headersError'), e.message);
           }
         }
         onMessage({
@@ -106,13 +107,13 @@ function startOutlook({ clientId, pollSeconds = 20, burst = { seconds: 120, inte
       }
       if (seen.size > 1000) seen.clear();
       since = pollStart < since ? since : pollStart;
-      state = Date.now() < burstUntil ? 'schnell (Code-Feld offen)' : 'bereit';
+      state = t(Date.now() < burstUntil ? 'state.fast' : 'state.ready');
       lastError = null;
     } catch (e) {
       lastError = e.needsLogin || e.errorCode === 'invalid_grant' || e.name === 'InteractionRequiredAuthError'
-        ? 'Anmeldung abgelaufen – "npm run setup -- outlook" ausführen'
+        ? t('outlook.loginExpired')
         : e.message;
-      state = 'Fehler';
+      state = t('state.error');
       log.warn('[outlook]', lastError);
     } finally {
       running = false;
