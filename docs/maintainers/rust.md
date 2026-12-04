@@ -26,9 +26,8 @@ rust/
     codehop-android/            native library for the Android app (UniFFI)
 ```
 
-The service list and the shared fixtures stay at `companion/src/services.json`
-and `companion/test/fixtures/` until the Node.js companion is removed; they
-then move to `shared/`.
+The service list and the shared fixtures live in `shared/services.json` and
+`shared/fixtures/`.
 
 ### codehop-core
 
@@ -152,7 +151,7 @@ pub use store::{Code, CodeStore}; pub enum Source { Sms, Gmail, Outlook }`
 ### mail
 
 - `struct Message { source: Source, id, from, from_name, subject, text: String, received_at: i64, auth_results: Vec<String>, spam: bool }` (`Default`; missing JSON fields default); `Message::sms(id, from, text, received_at)`, `Message::full_text()`.
-- `fn from_rfc822(raw: &[u8], source: Source, id: &str, internal_date: Option<i64>, spam: bool, now_ms: i64) -> Message`: text parts preferred, HTML converted only without text. Quoted-printable soft line breaks right before a boundary are guarded (mail-parser 0.11 overflowed on them).
+- `fn from_rfc822(raw: &[u8], source: Source, id: &str, internal_date: Option<i64>, spam: bool, now_ms: i64) -> Message`: the text the 1.x companion's mailparser gave (text/plain and delivery-status parts that are not attachments, inline HTML outside multipart/alternative converted and added, inline embedded messages with their header lines, format=flowed unwrapped by `fn decode_flowed(input: &str, del_sp: bool) -> String`); all inline HTML converted when there is no text part. Charsets beyond mail-parser's built-in ones need the `full-encoding` feature (the companion turns it on). Quoted-printable soft line breaks right before a boundary are guarded (mail-parser 0.11 overflowed on them).
 - `struct Parsed { message: Message, text_from_html: bool, skip: bool }`; `fn parse_rfc822(..same as from_rfc822..) -> Parsed`, `fn parse_gmail(json, now_ms) -> Parsed`, `fn parse_graph(json, spam, now_ms) -> Parsed`: the same messages plus `text_from_html` (no text/plain part with text, the text is converted HTML). A flag on `Message` itself would break the struct literals other crates write.
 - `Message.text` from all three sources has `\n` line breaks only (`\r\n` and a lone `\r` become `\n`, as in Node's mailparser); extraction gives the same results either way.
 - `struct GmailMessage { message: Message, skip: bool }` (skip: SENT or DRAFT); `fn from_gmail(json: &serde_json::Value, now_ms: i64) -> GmailMessage`.
@@ -186,11 +185,12 @@ pub use store::{Code, CodeStore}; pub enum Source { Sms, Gmail, Outlook }`
 
 ### Data and tests
 
-- `data/psl-trie.txt`: the Public Suffix List as tldts ships it, regenerated with `node data/gen-psl.js` after a
-  tldts update (`companion/node_modules`).
+- `data/psl-trie.txt`: the Public Suffix List as tldts ships it, regenerated with
+  `node data/gen-psl.js <folder of the tldts package>` after a tldts update (see the script's header).
 - `tests/fixtures.rs` runs the shared fixtures; `examples/differential.rs` plus `tools/differential.js` compare
   codehop-core with the JavaScript originals on generated inputs (extraction, registrable domains, every PSL
   rule, Authentication-Results parsing, payment wording, SMS senders, origins, pairing URLs and the whole
   `ingest()` decision):
   `cargo build --release --example differential -p codehop-core`, then
-  `node rust/crates/codehop-core/tools/differential.js <target>/release/examples/differential[.exe] 100000`.
+  `node rust/crates/codehop-core/tools/differential.js <target>/release/examples/differential[.exe] 100000`
+  with `CODEHOP_JS_COMPANION` set to the `companion/` folder of a 1.x checkout (see the script's header).

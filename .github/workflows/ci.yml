@@ -30,8 +30,26 @@ jobs:
         with:
           node-version: 22
 
-      - name: Compare app, extension, companion, F-Droid and fastlane versions
+      - name: Compare app, extension, Rust workspace (companion), F-Droid and fastlane versions
         run: node scripts/check-versions.js
+
+      # The service list that codehop-core embeds (and through it the companion, the extension and the app)
+      - name: Validate shared/services.json
+        run: |
+          node -e '
+            const s = require("./shared/services.json");
+            const ids = new Set();
+            for (const x of s) {
+              if (!x.id || !x.name) throw new Error("service without id/name");
+              if (ids.has(x.id)) throw new Error("duplicate id: " + x.id);
+              ids.add(x.id);
+              for (const d of x.domains || []) if (d !== d.toLowerCase() || d.includes("/")) throw new Error(x.id + ": invalid domain " + d);
+            }
+            console.log(s.length + " services OK");
+          '
+
+      - name: Shared fixtures are valid JSON
+        run: for f in shared/fixtures/*.json; do node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$f" && echo "$f OK"; done
 
       # Without a Rust toolchain: extension/wasm/ was built from the current codehop-core sources
       - name: The extension's WebAssembly module is current with codehop-core
@@ -55,82 +73,12 @@ jobs:
           cache: npm
           cache-dependency-path: tools/lint/package-lock.json
 
-      # The lint toolchain lives in tools/lint, so companion/ and extension/ gain no dependency.
+      # The lint toolchain lives in tools/lint, so extension/ and scripts/ gain no dependency.
       - name: Install ESLint
         run: npm ci --prefix tools/lint --no-audit --no-fund
 
-      - name: Lint companion, extension and scripts
+      - name: Lint extension, scripts and the Rust crates' Node tools
         run: npx --prefix tools/lint eslint -c tools/lint/eslint.config.js .
-
-  companion:
-    name: Companion (${{ matrix.os }}, Node ${{ matrix.node }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-        node: [22, 24]
-    defaults:
-      run:
-        working-directory: companion
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # The merge commit and the base branch tip, for changed-paths.
-          fetch-depth: 2
-
-      # Pull requests that leave the companion alone skip the remaining steps.
-      - name: Does the pull request touch the companion?
-        id: changes
-        uses: ./.github/actions/changed-paths
-        with:
-          paths: |
-            companion/
-            .github/workflows/ci.yml
-            .github/actions/changed-paths/
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: ${{ steps.changes.outputs.changed == 'true' }}
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-          cache-dependency-path: companion/package-lock.json
-
-      - name: Install dependencies
-        if: ${{ steps.changes.outputs.changed == 'true' }}
-        run: npm ci --no-audit --no-fund
-
-      - name: Validate services.json
-        if: ${{ steps.changes.outputs.changed == 'true' }}
-        shell: bash
-        run: |
-          node -e '
-            const s = require("./src/services.json");
-            const ids = new Set();
-            for (const x of s) {
-              if (!x.id || !x.name) throw new Error("service without id/name");
-              if (ids.has(x.id)) throw new Error("duplicate id: " + x.id);
-              ids.add(x.id);
-              for (const d of x.domains || []) if (d !== d.toLowerCase() || d.includes("/")) throw new Error(x.id + ": invalid domain " + d);
-            }
-            console.log(s.length + " services OK");
-          '
-
-      - name: Syntax check
-        if: ${{ steps.changes.outputs.changed == 'true' }}
-        shell: bash
-        run: find src -name '*.js' -print0 | xargs -0 -n1 node --check
-
-      - name: Test
-        if: ${{ steps.changes.outputs.changed == 'true' && !(matrix.os == 'ubuntu-latest' && matrix.node == 24) }}
-        run: npm test
-
-      # One leg reports coverage; it runs the same tests as `npm test`.
-      - name: Test with coverage
-        if: ${{ steps.changes.outputs.changed == 'true' && matrix.os == 'ubuntu-latest' && matrix.node == 24 }}
-        run: node --test --experimental-test-coverage
 
   extension:
     name: Extension
@@ -243,7 +191,7 @@ jobs:
           fetch-depth: 2
 
       # Pull requests that touch neither the app, its native library (codehop-android and
-      # codehop-core, the workspace files) nor the companion files codehop-core embeds and
+      # codehop-core, the workspace files) nor the shared files codehop-core embeds and
       # tests with (services.json, test fixtures) skip the remaining steps.
       - name: Does the pull request touch the Android app?
         id: changes
@@ -255,8 +203,8 @@ jobs:
             rust/Cargo.lock
             rust/crates/codehop-android/
             rust/crates/codehop-core/
-            companion/src/services.json
-            companion/test/fixtures/
+            shared/services.json
+            shared/fixtures/
             .github/workflows/ci.yml
             .github/actions/changed-paths/
 

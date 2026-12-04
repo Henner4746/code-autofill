@@ -1,23 +1,31 @@
 'use strict';
 
-// Differential test: runs the JavaScript originals (companion/src) and codehop-core (examples/differential.rs) on
-// the same generated inputs and reports every difference.
+// Differential test: runs the JavaScript originals (companion/src of Codehop 1.x, removed in 2.0) and codehop-core
+// (examples/differential.rs) on the same generated inputs and reports every difference.
 //
+//   git worktree add ../codehop-1.x "$(git log -1 --format=%H --diff-filter=D -- companion/package.json)^"
+//   npm ci --prefix ../codehop-1.x/companion
 //   cargo build --release --example differential -p codehop-core
-//   node rust/crates/codehop-core/tools/differential.js <path to differential(.exe)> [count] [seed]
+//   CODEHOP_JS_COMPANION=../codehop-1.x/companion node rust/crates/codehop-core/tools/differential.js \
+//     <path to differential(.exe)> [count] [seed]
 //
-// Needs the companion's node_modules (npm ci in companion/). Exits with 1 when any result differs.
+// CODEHOP_JS_COMPANION is the companion/ folder of a 1.x checkout with its node_modules. Exits with 1 when any
+// result differs.
 
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const ROOT = path.join(__dirname, '..', '..', '..', '..');
-const { extractCode, normalize } = require(path.join(ROOT, 'companion', 'src', 'extract'));
-const services = require(path.join(ROOT, 'companion', 'src', 'services'));
-const { parseAuthResults } = require(path.join(ROOT, 'companion', 'src', 'mailauth'));
-const pairing = require(path.join(ROOT, 'companion', 'src', 'pairing'));
-const { ingest } = require(path.join(ROOT, 'companion', 'src', 'ingest'));
-const { CodeStore } = require(path.join(ROOT, 'companion', 'src', 'store'));
+if (!process.env.CODEHOP_JS_COMPANION) {
+  console.error('CODEHOP_JS_COMPANION must name the companion/ folder of a Codehop 1.x checkout (see the header)');
+  process.exit(2);
+}
+const SRC = path.join(path.resolve(process.env.CODEHOP_JS_COMPANION), 'src');
+const { extractCode, normalize } = require(path.join(SRC, 'extract'));
+const services = require(path.join(SRC, 'services'));
+const { parseAuthResults } = require(path.join(SRC, 'mailauth'));
+const pairing = require(path.join(SRC, 'pairing'));
+const { ingest } = require(path.join(SRC, 'ingest'));
+const { CodeStore } = require(path.join(SRC, 'store'));
 
 const [bin, countArg, seedArg] = process.argv.slice(2);
 if (!bin) {

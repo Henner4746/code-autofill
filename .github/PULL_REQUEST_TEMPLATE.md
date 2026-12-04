@@ -26,7 +26,7 @@
 
 <!-- How did you verify it? Commands, browsers, devices. -->
 
-- [ ] `npm test` passes in `companion/`
+- [ ] `cargo test --workspace` passes in `rust/`
 - [ ] Added or updated tests (extraction / service matching changes)
 - [ ] Tested manually in Chrome and/or on Android
 

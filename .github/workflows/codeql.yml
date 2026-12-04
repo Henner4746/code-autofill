@@ -38,6 +38,11 @@ jobs:
             build-mode: none
           - language: java-kotlin
             build-mode: manual
+            paths: android/
+          # CodeQL reads the Rust sources without building them (codehop-core, the companion and the libraries).
+          - language: rust
+            build-mode: none
+            paths: rust/
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,17 +50,18 @@ jobs:
           # The merge commit and the base branch tip, for changed-paths.
           fetch-depth: 2
 
-      # The Kotlin leg is the slowest check of a pull request. A pull request
-      # that changes no file under android/ cannot change its result, so the
-      # leg skips its steps there; pushes to main and the weekly run always
-      # analyze. The JavaScript and Actions legs always run (under a minute).
-      - name: Does the pull request touch the Android app?
+      # The Kotlin and Rust legs are the slowest checks of a pull request. A
+      # pull request that changes no file under their folder (matrix.paths)
+      # cannot change their result, so those legs skip their steps there;
+      # pushes to main and the weekly run always analyze. The JavaScript and
+      # Actions legs always run (under a minute).
+      - name: Does the pull request touch the analysed sources?
         id: changes
-        if: ${{ matrix.language == 'java-kotlin' }}
+        if: ${{ matrix.paths }}
         uses: ./.github/actions/changed-paths
         with:
           paths: |
-            android/
+            ${{ matrix.paths }}
             .github/workflows/codeql.yml
             .github/actions/changed-paths/
 
@@ -78,7 +84,7 @@ jobs:
           cache-read-only: true
 
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        if: ${{ matrix.language != 'java-kotlin' || steps.changes.outputs.changed == 'true' }}
+        if: ${{ steps.changes.outputs.changed != 'false' }}
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
@@ -105,6 +111,6 @@ jobs:
           exit 1
 
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        if: ${{ matrix.language != 'java-kotlin' || steps.changes.outputs.changed == 'true' }}
+        if: ${{ steps.changes.outputs.changed != 'false' }}
         with:
           category: /language:${{ matrix.language }}

@@ -2,7 +2,7 @@
   "name": "codehop-lint",
   "version": "1.0.0",
   "private": true,
-  "description": "ESLint (correctness rules only) for the JavaScript in companion/, extension/ and scripts/. Kept out of the code areas so they gain no dependency.",
+  "description": "ESLint (correctness rules only) for the JavaScript in extension/, scripts/ and the Rust crates' Node tools. Kept out of the code areas so they gain no dependency.",
   "license": "MIT",
   "scripts": {
     "lint": "cd ../.. && eslint -c tools/lint/eslint.config.js ."

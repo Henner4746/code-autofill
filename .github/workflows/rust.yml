@@ -51,3 +51,20 @@ jobs:
 
       - name: Core builds for WebAssembly
         run: cargo build -p codehop-core --target wasm32-unknown-unknown --locked
+
+      # The companion as the release workflow builds it (release profile, MSVC target); uploaded for testing.
+      - name: Companion release build
+        if: ${{ runner.os == 'Windows' }}
+        run: |
+          rustup target add x86_64-pc-windows-msvc
+          cargo build --release --locked -p codehop-companion --target x86_64-pc-windows-msvc
+          ./target/x86_64-pc-windows-msvc/release/codehop-companion.exe --version
+
+      - name: Upload the companion
+        if: ${{ runner.os == 'Windows' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codehop-companion-windows
+          path: rust/target/x86_64-pc-windows-msvc/release/codehop-companion.exe
+          if-no-files-found: error
+          retention-days: 14

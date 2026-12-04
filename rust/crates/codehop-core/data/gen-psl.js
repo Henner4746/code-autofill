@@ -1,18 +1,21 @@
 'use strict';
 
-// Writes psl-trie.txt from the trie that tldts ships (companion/node_modules/tldts/src/data/trie.ts), so
-// codehop-core uses exactly the rules of the tldts version the Node.js companion runs with.
+// Writes psl-trie.txt from the trie that tldts ships (tldts/src/data/trie.ts), so codehop-core uses exactly the
+// rules of one tldts release. tldts is not a dependency of the repository; install the wanted version anywhere
+// and pass its folder (default: the tldts that Node resolves from the current folder):
 //
-//   node rust/crates/codehop-core/data/gen-psl.js
+//   npm install --prefix <folder> --no-save tldts@<version>
+//   node rust/crates/codehop-core/data/gen-psl.js <folder>/node_modules/tldts
 //
-// ICANN and private sections are merged: the companion calls tldts with allowPrivateDomains: true, so both count
-// the same. Rules and exceptions stay two tries, as in tldts, because a walk only follows the nodes of its own trie.
+// ICANN and private sections are merged: the 1.x companion called tldts with allowPrivateDomains: true, so both
+// count the same. Rules and exceptions stay two tries, as in tldts, because a walk only follows the nodes of its own trie.
 
 const fs = require('node:fs');
 const path = require('node:path');
 
-const root = path.join(__dirname, '..', '..', '..', '..');
-const tldtsDir = path.join(root, 'companion', 'node_modules', 'tldts');
+const tldtsDir = process.argv[2]
+  ? path.resolve(process.argv[2])
+  : path.dirname(require.resolve('tldts/package.json', { paths: [process.cwd()] }));
 const version = require(path.join(tldtsDir, 'package.json')).version;
 const src = fs.readFileSync(path.join(tldtsDir, 'src', 'data', 'trie.ts'), 'utf8');
 const data = new Function(`${src.replace(/export const/g, 'const')}
