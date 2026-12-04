@@ -301,3 +301,15 @@ pub async fn main(what: Option<&str>) -> i32 {
     println!("\n{}", t!("setup.done"));
     0
 }
+
+#[cfg(test)]
+mod tests {
+    /// Port of "candidateAddresses copes with the real machine": every address offered for pairing on this PC is
+    /// one the app accepts. Reads the network interfaces only.
+    #[test]
+    fn candidate_addresses_of_this_machine_are_pairing_hosts() {
+        for c in super::candidate_addresses() {
+            assert!(codehop_core::pairing::is_pairing_host(&c.ip), "{}", c.ip);
+        }
+    }
+}

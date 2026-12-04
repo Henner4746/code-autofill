@@ -152,7 +152,47 @@ mod tests {
         assert!(matches!(rx.recv().await.unwrap(), StoreEvent::Used(c) if c.id == item.id));
         assert!(rx.try_recv().is_err(), "no second used event");
         assert!(s.mark_used("nope").is_none());
+        assert!(s.mark_used("").is_none());
+        assert!(rx.try_recv().is_err(), "unknown ids emit nothing");
         assert_eq!(public_json(&item)["confidence"].to_string(), "1");
         assert_eq!(public_json(&item)["source"], "sms");
+    }
+
+    /// Port of "markUsed and events work with the injected clock" and "a used code still expires 10 minutes after
+    /// it was received", through this wrapper's clock.
+    #[tokio::test]
+    async fn the_injected_clock_decides_expiry() {
+        use std::sync::atomic::{AtomicI64, Ordering};
+        let t = Arc::new(AtomicI64::new(1_800_000_000_000));
+        let c = t.clone();
+        let s = CodeStore::new(Arc::new(move || c.load(Ordering::SeqCst)));
+        let mut rx = s.subscribe();
+        let item = s.add(entry("482913", "a")).unwrap();
+        assert_eq!(item.expires_at, item.received_at + TTL_MS);
+        t.fetch_add(60_000, Ordering::SeqCst);
+        assert!(s.mark_used(&item.id).unwrap().used);
+        assert!(s.recent()[0].used);
+        t.store(item.received_at + TTL_MS - 1, Ordering::SeqCst);
+        assert_eq!(s.recent().len(), 1);
+        t.fetch_add(1, Ordering::SeqCst);
+        assert!(s.recent().is_empty());
+        assert!(s.mark_used(&item.id).is_none());
+        let events: Vec<&str> = std::iter::from_fn(|| rx.try_recv().ok())
+            .map(|e| match e {
+                StoreEvent::Code(_) => "code",
+                StoreEvent::Used(_) => "used",
+            })
+            .collect();
+        assert_eq!(events, ["code", "used"]);
+    }
+
+    /// Port of "nothing is written to disk" for this wrapper (the rules are checked in codehop-core).
+    #[test]
+    fn nothing_is_written_to_disk() {
+        let src = include_str!("store.rs");
+        let code = src.split("#[cfg(test)]").next().unwrap();
+        for api in ["std::fs", "std::io", "tokio::fs", "File::", "OpenOptions"] {
+            assert!(!code.contains(api), "store.rs uses {api}");
+        }
     }
 }

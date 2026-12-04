@@ -216,10 +216,19 @@ fn summarize_exit_code() {
         }
     );
     assert_eq!(
-        summarize(&[c(Status::Ok), c(Status::Fail), c(Status::Fail)]).exit_code,
-        1
+        summarize(&[c(Status::Ok), c(Status::Fail), c(Status::Fail)]),
+        Summary {
+            ok: 1,
+            warn: 0,
+            fail: 2,
+            exit_code: 1
+        }
     );
     assert_eq!(summarize(&[]).exit_code, 0);
+    assert_eq!(
+        [Status::Ok, Status::Warn, Status::Fail].map(Status::word),
+        ["OK", "WARN", "FAIL"]
+    );
 }
 
 #[test]

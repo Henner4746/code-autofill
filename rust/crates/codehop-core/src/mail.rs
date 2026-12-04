@@ -14,8 +14,18 @@
 //! - HTML is converted by one small converter (below) instead of html-to-text (companion) and two regex chains
 //!   (extension, app). Like html-to-text, source line breaks are spaces and block elements make the lines; like
 //!   the extension and the app, link targets and image text are left out, so digits in a URL never become a code.
+//! - RFC 822 (the companion's IMAP mail) assembles the text the way the companion's mailparser did: text/plain
+//!   and message/delivery-status parts that are not attachments (a file name alone does not make one), an inline
+//!   text/html part outside a multipart/alternative converted when the mail also has a text part, and inline
+//!   embedded messages (message/rfc822, not transfer-encoded) with their From/Subject/Date/To/Cc/Bcc lines in front;
+//!   an attached message is left out. text/plain with `format=flowed` is unwrapped as RFC 3676 says
+//!   ([`decode_flowed`]). Charsets beyond mail-parser's built-in ones (Shift_JIS, EUC-KR, GBK, Big5 ...) need the
+//!   `full-encoding` feature, which only the companion turns on (the WebAssembly and Android builds stay small).
 
-use mail_parser::{HeaderValue, MessageParser, PartType};
+use mail_parser::{
+    Address, Encoding, HeaderValue, Message as Mail, MessageParser, MessagePart, MimeHeaders,
+    PartType,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -141,8 +151,316 @@ fn guard_soft_breaks(raw: &[u8]) -> std::borrow::Cow<'_, [u8]> {
     std::borrow::Cow::Owned(out)
 }
 
-/// A raw RFC 822 message (as IMAP delivers it) as a [`Message`]. The text/plain parts are the text; only when
-/// there are none (or they are empty) the HTML parts are converted. `internal_date` is the server's arrival time
+/// The body part types that count as text (mailparser's `textTypes`).
+const TEXT_TYPES: [&str; 3] = ["text/plain", "text/html", "message/delivery-status"];
+
+/// The MIME type of a part in lower case; a part without one is text/plain (RFC 2045), as in mail-parser.
+fn mime_type(part: &MessagePart<'_>) -> String {
+    match part.content_type() {
+        Some(ct) => match ct.subtype() {
+            Some(sub) => format!("{}/{sub}", ct.ctype()).to_ascii_lowercase(),
+            None => ct.ctype().to_ascii_lowercase(),
+        },
+        None => "text/plain".into(),
+    }
+}
+
+/// A part without a Content-Disposition or with "inline" (any other disposition is an attachment).
+fn is_inline(part: &MessagePart<'_>) -> bool {
+    part.content_disposition()
+        .is_none_or(|d| d.ctype().eq_ignore_ascii_case("inline"))
+}
+
+/// A leaf part whose content is body text: a text type that is not an attachment (a file name alone does not make
+/// it one, as in mailparser).
+fn is_body_text(part: &MessagePart<'_>, mime: &str) -> bool {
+    TEXT_TYPES.contains(&mime) && is_inline(part)
+}
+
+/// An embedded message (message/rfc822) is read as part of the mail only when it is marked inline and its content
+/// is not transfer-encoded, as mailparser (mailsplit) does and gmail_body.rs fetches it.
+fn is_embedded_message(part: &MessagePart<'_>) -> bool {
+    part.content_disposition()
+        .is_some_and(|d| d.ctype().eq_ignore_ascii_case("inline"))
+        && part.encoding == Encoding::None
+}
+
+/// The decoded content of a leaf part as text (a delivery status is not a text/* part for mail-parser).
+fn part_text(part: &MessagePart<'_>) -> Option<String> {
+    match &part.body {
+        PartType::Text(t) | PartType::Html(t) => Some(t.to_string()),
+        PartType::Binary(b) | PartType::InlineBinary(b) => {
+            Some(String::from_utf8_lossy(b).into_owned())
+        }
+        PartType::Message(_) | PartType::Multipart(_) => None,
+    }
+}
+
+/// Which kinds of body text the message has, also in its inline embedded messages (mailparser's `hasText` and
+/// `hasHtml`): an HTML part outside a multipart/alternative is added to the text only when there is a text part,
+/// and the header lines of an embedded message go into the text, or into the HTML, only when there is such a part.
+#[derive(Clone, Copy, Default)]
+struct Kinds {
+    text: bool,
+    html: bool,
+}
+
+fn kinds(mail: &Mail<'_>, id: u32, k: &mut Kinds) {
+    let Some(part) = mail.part(id) else {
+        return;
+    };
+    match &part.body {
+        PartType::Multipart(children) => children.iter().for_each(|&c| kinds(mail, c, k)),
+        PartType::Message(inner) => {
+            if is_embedded_message(part) {
+                kinds(inner, 0, k);
+            }
+        }
+        _ => {
+            let mime = mime_type(part);
+            if is_body_text(part, &mime) {
+                if mime == "text/html" {
+                    k.html = true;
+                } else {
+                    k.text = true;
+                }
+            }
+        }
+    }
+}
+
+/// The text of an RFC 822 message as mailparser assembles it (`getTextContent`), piece by piece, and its HTML
+/// parts for a mail whose text turns out empty.
+#[derive(Default)]
+struct BodyText {
+    kinds: Kinds,
+    pieces: Vec<String>,
+    html_parts: Vec<String>,
+    /// A text/plain or delivery status piece has text.
+    plain: bool,
+    /// A converted HTML piece has text.
+    html: bool,
+}
+
+impl BodyText {
+    fn of(mail: &Mail<'_>) -> BodyText {
+        let mut b = BodyText::default();
+        kinds(mail, 0, &mut b.kinds);
+        b.walk(mail, 0, false);
+        b
+    }
+
+    fn walk(&mut self, mail: &Mail<'_>, id: u32, alternative: bool) {
+        let Some(part) = mail.part(id) else {
+            return;
+        };
+        match &part.body {
+            PartType::Multipart(children) => {
+                let alternative = alternative || mime_type(part) == "multipart/alternative";
+                for &c in children {
+                    self.walk(mail, c, alternative);
+                }
+            }
+            PartType::Message(inner) => {
+                if is_embedded_message(part) {
+                    let lines = embedded_header(inner);
+                    if self.kinds.html {
+                        let rows: String = lines
+                            .iter()
+                            .map(|l| format!("<div>{}</div>", escape_html(l)))
+                            .collect();
+                        self.html_parts.push(rows);
+                    }
+                    if self.kinds.text {
+                        self.pieces.push(format!("\n{}\n", lines.join("\n")));
+                    }
+                    self.walk(inner, 0, alternative);
+                }
+            }
+            _ => {
+                let mime = mime_type(part);
+                if !is_body_text(part, &mime) {
+                    return;
+                }
+                let Some(text) = part_text(part) else {
+                    return;
+                };
+                if mime == "text/html" {
+                    // An HTML twin of a text part stays out of the text; without any text part the HTML is
+                    // converted as a whole (see parse_rfc822)
+                    if !alternative && self.kinds.text {
+                        let t = html_to_text(&text);
+                        self.html |= !js::trim(&t).is_empty();
+                        self.pieces.push(t);
+                    }
+                    self.html_parts.push(text);
+                    return;
+                }
+                let text = if mime == "text/plain" {
+                    flowed_text(part, text)
+                } else {
+                    text
+                };
+                self.plain |= !js::trim(&text).is_empty();
+                self.pieces.push(text);
+            }
+        }
+    }
+}
+
+/// `<`, `>`, `&` and `"` as entities, for text put into HTML.
+fn escape_html(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// The header lines mailparser puts in front of an inline embedded message: From, Subject, Date (in UTC, as
+/// JavaScript's `toUTCString`), To, Cc and Bcc, those that are there.
+fn embedded_header(m: &Mail<'_>) -> Vec<String> {
+    fn addresses(a: &Address<'_>) -> String {
+        let one = |x: &mail_parser::Addr<'_>| {
+            let name = x.name().filter(|n| !n.is_empty());
+            let quoted =
+                name.map(|n| format!("\"{}\"", n.replace('\\', "\\\\").replace('"', "\\\"")));
+            match (quoted, x.address().filter(|a| !a.is_empty())) {
+                (Some(n), Some(a)) => format!("{n} <{a}>"),
+                (Some(n), None) => n,
+                (None, Some(a)) => a.to_string(),
+                (None, None) => String::new(),
+            }
+        };
+        match a {
+            Address::List(list) => list.iter().map(one).collect::<Vec<_>>().join(", "),
+            Address::Group(groups) => groups
+                .iter()
+                .map(|g| {
+                    let members = g.addresses.iter().map(one).collect::<Vec<_>>().join(", ");
+                    match g.name.as_deref().filter(|n| !n.is_empty()) {
+                        Some(n) => format!("\"{n}\": {members};"),
+                        None => members,
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(", "),
+        }
+    }
+    let mut lines = Vec::new();
+    if let Some(a) = m.from() {
+        lines.push(format!("From: {}", addresses(a)));
+    }
+    if let Some(s) = m.subject().filter(|s| !s.is_empty()) {
+        lines.push(format!("Subject: {s}"));
+    }
+    if let Some(d) = m.date().filter(|d| d.is_valid()) {
+        lines.push(format!("Date: {}", utc_string(d.to_timestamp())));
+    }
+    for (key, a) in [("To", m.to()), ("Cc", m.cc()), ("Bcc", m.bcc())] {
+        if let Some(a) = a {
+            lines.push(format!("{key}: {}", addresses(a)));
+        }
+    }
+    lines
+}
+
+/// Epoch seconds as JavaScript's `Date.prototype.toUTCString` writes them ("Thu, 03 Dec 2026 10:00:00 GMT").
+fn utc_string(secs: i64) -> String {
+    const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let days = secs.div_euclid(86_400);
+    let rem = secs.rem_euclid(86_400);
+    // civil_from_days (H. Hinnant), the inverse of days_from_civil below
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!(
+        "{}, {d:02} {} {y:04} {:02}:{:02}:{:02} GMT",
+        DAYS[(days + 4).rem_euclid(7) as usize],
+        MONTHS[(m - 1) as usize],
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
+}
+
+/// A text/plain part with `format=flowed` is decoded as RFC 3676 says (as mailparser does); other text is kept.
+fn flowed_text(part: &MessagePart<'_>, text: String) -> String {
+    let Some(ct) = part.content_type() else {
+        return text;
+    };
+    let is = |name: &str, value: &str| {
+        ct.attribute(name)
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case(value))
+    };
+    if is("format", "flowed") {
+        decode_flowed(&text, is("delsp", "yes"))
+    } else {
+        text
+    }
+}
+
+/// RFC 3676 format=flowed (port of libmime's `decodeFlowed`): a line ending in a space continues on the next line
+/// of the same quote depth (with `del_sp`, that space goes), the space-stuffing at the start of a line goes, and
+/// the signature separator "-- " is never joined. Lines end in "\n" afterwards.
+pub fn decode_flowed(input: &str, del_sp: bool) -> String {
+    let mut result: Vec<String> = Vec::new();
+    // The current paragraph, its quote depth and the original quote prefix ("> ", ">>" ...)
+    let mut para = String::new();
+    let mut depth = 0;
+    let mut prefix = String::new();
+    for (i, line) in input.split('\n').enumerate() {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let line_depth = line.bytes().take_while(|&b| b == b'>').count();
+        // The one space after the quote marker is space-stuffing
+        let prefix_len = if line_depth > 0 && line.as_bytes().get(line_depth) == Some(&b' ') {
+            line_depth + 1
+        } else {
+            line_depth
+        };
+        let content = &line[prefix_len..];
+        let soft = line_depth == depth && para.ends_with(' ') && para != "-- ";
+        if soft {
+            if del_sp {
+                para.pop();
+                para.push_str(content);
+            } else if line_depth > 0 {
+                para.push_str(content);
+            } else {
+                // Without delsp the text is wrapped after spaces only, so a leading space is stuffing
+                para.push_str(content.strip_prefix(' ').unwrap_or(content));
+            }
+        } else {
+            if i > 0 {
+                result.push(format!("{prefix}{para}"));
+            }
+            para.clear();
+            para.push_str(content);
+            depth = line_depth;
+            prefix = line[..prefix_len].to_string();
+        }
+    }
+    if !para.is_empty() || !prefix.is_empty() {
+        result.push(format!("{prefix}{para}"));
+    }
+    // The space-stuffing of the first line of each paragraph (RFC 3676 section 4.4)
+    result
+        .iter()
+        .map(|l| l.strip_prefix(' ').unwrap_or(l))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// A raw RFC 822 message (as IMAP delivers it) as a [`Message`]. The body text parts are the text (see the
+/// module docs); only when they are empty the HTML parts are converted. `internal_date` is the server's arrival time
 /// (IMAP INTERNALDATE); without it the Date header is used, without that `now_ms`.
 pub fn from_rfc822(
     raw: &[u8],
@@ -195,32 +513,18 @@ pub fn parse_rfc822(
         })
         .collect();
 
-    let plain: Vec<String> = mail
-        .text_bodies()
-        .filter_map(|p| match &p.body {
-            PartType::Text(t) => Some(t.to_string()),
-            _ => None,
-        })
-        .collect();
-    let text = plain.join("\n");
-    let mut text_from_html = false;
-    msg.text = unify_line_breaks(if js::trim(&text).is_empty() {
-        let html: Vec<String> = mail
-            .html_bodies()
-            .filter_map(|p| match &p.body {
-                PartType::Html(h) => Some(h.to_string()),
-                _ => None,
-            })
-            .collect();
-        if html.is_empty() {
-            text
-        } else {
+    let body = BodyText::of(&mail);
+    let text = body.pieces.join("\n");
+    // HTML converted next to text parts that are all empty: the text came from HTML all the same
+    let mut text_from_html = body.html && !body.plain;
+    msg.text = unify_line_breaks(
+        if js::trim(&text).is_empty() && !body.html_parts.is_empty() {
             text_from_html = true;
-            html_to_text(&html.join("\n"))
-        }
-    } else {
-        text
-    });
+            html_to_text(&body.html_parts.join("\n"))
+        } else {
+            text
+        },
+    );
     if msg.received_at == 0 {
         msg.received_at = mail
             .date()
@@ -1181,5 +1485,171 @@ Content-Type: multipart/alternative; boundary=\"alt-5\"\r\n\r\n\
             guard_soft_breaks(plain),
             std::borrow::Cow::Borrowed(_)
         ));
+    }
+
+    fn rfc822_text(raw: &[u8]) -> String {
+        from_rfc822(raw, Source::Gmail, "x", None, false, T0).text
+    }
+
+    /// Shift_JIS needs mail-parser's encoding_rs tables (the `full-encoding` feature, on in the companion).
+    #[cfg(feature = "full-encoding")]
+    #[test]
+    fn rfc822_multi_byte_charsets_are_decoded() {
+        let mut raw =
+            b"From: a@b.de\r\nContent-Type: text/plain; charset=Shift_JIS\r\n\r\n".to_vec();
+        raw.extend_from_slice(&[
+            0x83, 0x52, 0x81, 0x5b, 0x83, 0x68, 0x3a, 0x20, 0x33, 0x31, 0x34, 0x31, 0x35, 0x39,
+        ]);
+        assert_eq!(rfc822_text(&raw), "コード: 314159");
+        let mut raw = b"From: a@b.de\r\nContent-Type: text/plain; charset=koi8-r\r\n\r\n".to_vec();
+        raw.extend_from_slice(&[
+            0xeb, 0xcf, 0xc4, 0x3a, 0x20, 0x32, 0x37, 0x31, 0x38, 0x32, 0x38,
+        ]);
+        assert_eq!(rfc822_text(&raw), "Код: 271828");
+    }
+
+    #[test]
+    fn rfc822_inline_embedded_messages_are_read_attached_ones_not() {
+        let raw = "From: me@example.com\r\nSubject: Fwd\r\nContent-Type: multipart/mixed; boundary=\"m\"\r\n\r\n\
+--m\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nWeitergeleitet:\r\n\
+--m\r\nContent-Type: message/rfc822\r\nContent-Disposition: inline\r\n\r\n\
+From: =?UTF-8?Q?Shop_=C3=9Cbersicht?= <Shop@Example.org>\r\nTo: a@b.de, Bob <bob@b.de>\r\nSubject: Ihr Code\r\nDate: Thu, 03 Dec 2026 11:00:00 +0100\r\n\
+Content-Type: multipart/alternative; boundary=\"i\"\r\n\r\n\
+--i\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nCode 445566\r\n\
+--i\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Code <b>999000</b></p>\r\n--i--\r\n\
+--m\r\nContent-Type: message/rfc822\r\nContent-Disposition: attachment; filename=\"old.eml\"\r\n\r\n\
+From: Hidden <hidden@example.org>\r\nSubject: Hidden\r\n\r\nHidden 999999\r\n--m--\r\n";
+        let p = parse_rfc822(raw.as_bytes(), Source::Gmail, "x", None, false, T0);
+        assert_eq!(
+            p.message.text,
+            "Weitergeleitet:\n\nFrom: \"Shop Übersicht\" <Shop@Example.org>\nSubject: Ihr Code\n\
+Date: Thu, 03 Dec 2026 10:00:00 GMT\nTo: a@b.de, \"Bob\" <bob@b.de>\n\nCode 445566"
+        );
+        assert!(!p.text_from_html);
+        // The outer message keeps its own sender and subject
+        assert_eq!(
+            (p.message.from.as_str(), p.message.subject.as_str()),
+            ("me@example.com", "Fwd")
+        );
+        // Without a disposition (or transfer-encoded) an embedded message is an attachment, as in mailparser
+        let plain = raw.replacen("Content-Disposition: inline\r\n", "", 1);
+        assert_eq!(rfc822_text(plain.as_bytes()), "Weitergeleitet:");
+        let encoded = raw.replacen(
+            "Content-Disposition: inline\r\n",
+            "Content-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n",
+            1,
+        );
+        assert!(!rfc822_text(encoded.as_bytes()).contains("445566"));
+    }
+
+    #[test]
+    fn rfc822_html_only_forward_has_its_header_lines_in_the_html() {
+        // Without any text part mailparser puts the header lines into the HTML (a table), which is converted
+        let raw = "From: me@example.com\r\nContent-Type: multipart/mixed; boundary=\"m\"\r\n\r\n\
+--m\r\nContent-Type: message/rfc822\r\nContent-Disposition: inline\r\n\r\n\
+From: shop@example.org\r\nSubject: Ihr <Code>\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Code <b>445566</b></p>\r\n--m--\r\n";
+        let p = parse_rfc822(raw.as_bytes(), Source::Gmail, "x", None, false, T0);
+        assert!(p.text_from_html);
+        assert_eq!(
+            p.message.text,
+            "From: shop@example.org\nSubject: Ihr <Code>\nCode 445566"
+        );
+    }
+
+    #[test]
+    fn decode_flowed_follows_rfc_3676() {
+        // delsp=yes: the space before a soft line break goes
+        assert_eq!(
+            decode_flowed(
+                "Dein Code ist  \r\n908172. Er gilt 10 Min \r\nuten.\r\n",
+                true
+            ),
+            "Dein Code ist 908172. Er gilt 10 Minuten."
+        );
+        // Without delsp the space stays; a line without a trailing space ends the paragraph
+        assert_eq!(
+            decode_flowed("Your code \r\nis 482913.\r\nThanks", false),
+            "Your code is 482913.\nThanks"
+        );
+        // Space-stuffing goes, on the first line of a paragraph and on a continuation
+        assert_eq!(decode_flowed(" From here \r\n  on", false), "From here  on");
+        // Quotes join only at the same depth, without the continuation's marker
+        assert_eq!(
+            decode_flowed("> Code \r\n> 482913\r\n>> older \r\n> new", false),
+            "> Code 482913\n>> older \n> new"
+        );
+        // The signature separator is never joined
+        assert_eq!(decode_flowed("Text\r\n-- \r\nSig", false), "Text\n-- \nSig");
+        assert_eq!(decode_flowed("", false), "");
+    }
+
+    #[test]
+    fn rfc822_format_flowed_text_is_unwrapped() {
+        let raw = "From: a@b.de\r\nContent-Type: text/plain; charset=utf-8; format=Flowed; DelSp=Yes\r\n\r\n\
+Dein Code f\u{fc}r die Anmeldung ist  \r\n908172. Er gilt 10 Min \r\nuten.\r\n";
+        assert_eq!(
+            rfc822_text(raw.as_bytes()),
+            "Dein Code für die Anmeldung ist 908172. Er gilt 10 Minuten."
+        );
+        // Not flowed: the lines stay as they are
+        let fixed = raw.replace("; format=Flowed; DelSp=Yes", "");
+        assert_eq!(
+            rfc822_text(fixed.as_bytes()),
+            "Dein Code für die Anmeldung ist  \n908172. Er gilt 10 Min \nuten.\n"
+        );
+    }
+
+    #[test]
+    fn rfc822_inline_html_next_to_a_text_part_is_added() {
+        let mixed = "From: a@b.de\r\nContent-Type: multipart/mixed; boundary=\"m\"\r\n\r\n\
+--m\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nCode: 604311\r\n\
+--m\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Disposition: attachment; filename=\"log.txt\"\r\n\r\nOrder 99887766\r\n\
+--m\r\nContent-Type: text/plain; charset=utf-8; name=\"named.txt\"\r\n\r\nKundennummer 55443322\r\n\
+--m\r\nContent-Type: text/html; charset=utf-8\r\nContent-Disposition: inline\r\n\r\n<p>Footer 2026</p>\r\n--m--\r\n";
+        let p = parse_rfc822(mixed.as_bytes(), Source::Gmail, "x", None, false, T0);
+        assert_eq!(
+            p.message.text,
+            "Code: 604311\nKundennummer 55443322\nFooter 2026"
+        );
+        assert!(!p.text_from_html);
+        // Inside a multipart/alternative the HTML is the twin of the text and stays out
+        let alt = mixed.replacen("multipart/mixed", "multipart/alternative", 1);
+        assert_eq!(
+            rfc822_text(alt.as_bytes()),
+            "Code: 604311\nKundennummer 55443322"
+        );
+        // HTML parts of a mail without any text part are converted all together, as before
+        let html_only = "From: a@b.de\r\nContent-Type: multipart/mixed; boundary=\"m\"\r\n\r\n\
+--m\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Code 1</p>\r\n\
+--m\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>482913</p>\r\n--m--\r\n";
+        let p = parse_rfc822(html_only.as_bytes(), Source::Gmail, "x", None, false, T0);
+        assert!(p.text_from_html);
+        assert_eq!(p.message.text, "Code 1\n482913");
+        // An empty text part next to the HTML: the text comes from the HTML
+        let empty = mixed
+            .replacen("Code: 604311", "", 1)
+            .replacen("Kundennummer 55443322", " ", 1);
+        let p = parse_rfc822(empty.as_bytes(), Source::Gmail, "x", None, false, T0);
+        assert!(p.text_from_html);
+        assert!(p.message.text.contains("Footer 2026"));
+    }
+
+    #[test]
+    fn rfc822_delivery_status_is_text() {
+        let raw = "From: mailer-daemon@example.com\r\nContent-Type: multipart/report; report-type=delivery-status; boundary=\"r\"\r\n\r\n\
+--r\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nDelivery failed.\r\n\
+--r\r\nContent-Type: message/delivery-status\r\n\r\nReporting-MTA: dns; mx.example.com\r\nStatus: 5.1.1\r\n--r--\r\n";
+        assert_eq!(
+            rfc822_text(raw.as_bytes()),
+            "Delivery failed.\nReporting-MTA: dns; mx.example.com\nStatus: 5.1.1"
+        );
+    }
+
+    #[test]
+    fn utc_string_like_javascript() {
+        assert_eq!(utc_string(0), "Thu, 01 Jan 1970 00:00:00 GMT");
+        assert_eq!(utc_string(1_796_378_400), "Fri, 04 Dec 2026 10:00:00 GMT");
+        assert_eq!(utc_string(951_782_400), "Tue, 29 Feb 2000 00:00:00 GMT");
+        assert_eq!(utc_string(-1), "Wed, 31 Dec 1969 23:59:59 GMT");
     }
 }

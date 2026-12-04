@@ -458,6 +458,24 @@ mod tests {
         assert_eq!(r[2499].received_at, T0);
     }
 
+    /// Port of "nothing is written to disk": the store only keeps codes in memory, so its code (the part above the
+    /// tests) uses no file or other I/O API at all.
+    #[test]
+    fn nothing_is_written_to_disk() {
+        let src = include_str!("store.rs");
+        let code = src.split("#[cfg(test)]").next().unwrap();
+        for api in [
+            "std::fs",
+            "std::io",
+            "std::net",
+            "File::",
+            "OpenOptions",
+            "tokio",
+        ] {
+            assert!(!code.contains(api), "store.rs uses {api}");
+        }
+    }
+
     #[test]
     fn json_matches_the_companion() {
         let mut s = CodeStore::new();

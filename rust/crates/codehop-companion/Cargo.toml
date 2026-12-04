@@ -19,7 +19,7 @@ name = "codehop-companion"
 path = "src/main.rs"
 
 [dependencies]
-codehop-core = { path = "../codehop-core" }
+codehop-core = { path = "../codehop-core", features = ["full-encoding"] }
 tokio = { version = "1.47", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "signal", "process", "fs"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "tls12", "std", "logging"] }
@@ -44,5 +44,5 @@ sys-locale = "0.3"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [dev-dependencies]
-codehop-core = { path = "../codehop-core" }
+codehop-core = { path = "../codehop-core", features = ["full-encoding"] }
 tokio = { version = "1.47", features = ["test-util"] }

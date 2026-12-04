@@ -280,6 +280,79 @@ async fn body_same_message_as_the_whole_source_for_every_fixture() {
     }
 }
 
+/// Port of "the fixtures cover what they claim": the whole-source parse finds the codes, decodes the charsets and
+/// reads the embedded messages, so the comparison above checks something.
+#[test]
+fn body_the_fixtures_cover_what_they_claim() {
+    let text = |name: &str| parse_mail(&fixture(name)).text.replace("\r\n", "\n");
+    let iso = text("ISO-8859-1 quoted-printable");
+    assert!(iso.contains("Bestätigungscode: 739104\nGrüße"), "{iso:?}");
+    let cp = text("windows-1252 base64 html in multipart/alternative");
+    assert!(cp.contains("Bestätigungscode – 551203 €"), "{cp:?}");
+    let att = text("text attachments next to the body");
+    // a text part with a name but no disposition still counts as body text, an attachment does not
+    assert_eq!(att, "Code: 604311\nKundennummer 55443322\nFooter 2026");
+    assert!(text("HTML only, single part").contains("482913"));
+    // codehop-core's own HTML converter: one line per block and no image text (html-to-text gave
+    // "Hallo,\n\ndein ...\n\nGültig für 10 Minuten.\n\n[cid:logo]"; documented in mail.rs)
+    assert_eq!(
+        text("HTML only inside multipart/mixed with an image"),
+        "Hallo,\ndein Bestätigungscode lautet 482913.\nGültig für 10 Minuten."
+    );
+    assert!(text("empty text/plain next to HTML").contains("482913"));
+    let auth = parse_mail(&fixture("multipart/alternative, quoted-printable")).auth_results;
+    assert_eq!(auth.len(), 2);
+    assert!(auth[0].starts_with("mx.google.com;"), "topmost first");
+}
+
+/// Shift_JIS needs mail-parser's encoding_rs tables (codehop-core's `full-encoding` feature, which the companion
+/// turns on); KOI8-R is built in.
+#[test]
+fn body_a_shift_jis_part_is_decoded() {
+    let cjk = parse_mail(&fixture("Shift_JIS and KOI8-R parts"))
+        .text
+        .replace("\r\n", "\n");
+    let (sjis, koi) = (cjk.find("コード: 314159"), cjk.find("Код: 271828"));
+    assert!(sjis.is_some() && koi.is_some() && sjis < koi, "{cjk:?}");
+}
+
+/// format=flowed with delsp=yes: the soft line breaks are joined and the space before each goes.
+#[test]
+fn body_format_flowed_with_delsp_is_joined() {
+    let flowed = parse_mail(&fixture("format=flowed with delsp"))
+        .text
+        .replace("\r\n", "\n");
+    assert!(
+        flowed.contains("ist 908172. Er gilt 10 Minuten."),
+        "{flowed:?}"
+    );
+}
+
+/// Inline message/rfc822 parts are part of the text, with their From/Subject/Date lines; an attached one is not.
+#[test]
+fn body_inline_embedded_messages_are_read() {
+    let fwd = parse_mail(&fixture("inline embedded message (forwarded)"))
+        .text
+        .replace("\r\n", "\n");
+    let pos = |s: &str| {
+        fwd.find(s)
+            .unwrap_or_else(|| panic!("{s} missing in {fwd:?}"))
+    };
+    assert!(pos("Weitergeleitet:") < pos("Subject: Ihr Code"));
+    assert!(pos("Date: Thu, 03 Dec 2026 10:00:00 GMT") < pos("Code 445566"));
+    assert!(pos("Code 445566") < pos("Single part 112233"));
+    assert!(!fwd.contains("Hidden 999999"), "{fwd:?}");
+}
+
+/// An inline text/html part that follows the text/plain part of a multipart/mixed message is added to the text.
+#[test]
+fn body_an_inline_html_part_next_to_the_text_is_read() {
+    let att = parse_mail(&fixture("text attachments next to the body"))
+        .text
+        .replace("\r\n", "\n");
+    assert!(att.ends_with("\nFooter 2026"), "{att:?}");
+}
+
 #[tokio::test]
 async fn body_a_small_mail_comes_whole_with_the_first_fetch() {
     let server = FakeGmail::start().await;
@@ -390,6 +463,13 @@ async fn body_an_html_part_is_capped_lower_than_a_text_part() {
     assert!(
         start.starts_with("Dein Bestätigungscode: 482913"),
         "{start:?}"
+    );
+    let text = f.mail.text.replace("\r\n", "\n");
+    let full = parse_mail(&single).text.replace("\r\n", "\n");
+    let head: Vec<&str> = text.lines().take(500).collect();
+    assert!(
+        full.starts_with(&head.join("\n")),
+        "the capped text is the start of the whole text"
     );
 }
 

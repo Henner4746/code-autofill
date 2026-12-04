@@ -275,4 +275,29 @@ mod tests {
         );
         assert_eq!(fill("a {b} {c d} {", &[("b", "x")]), "a x {c d} {");
     }
+
+    /// Port of "t() fills placeholders and follows the selected language".
+    #[test]
+    fn t_follows_the_selected_language() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let before = lang();
+        set_lang(Lang::En);
+        assert_eq!(
+            crate::t!("server.wsConnected", client = "phone"),
+            "[ws] phone connected"
+        );
+        set_lang(Lang::De);
+        assert_eq!(
+            crate::t!("server.wsConnected", client = "phone"),
+            "[ws] phone verbunden"
+        );
+        // A missing parameter stays visible
+        assert_eq!(crate::t!("server.wsConnected"), "[ws] {client} verbunden");
+        // Unknown language -> English; an unknown key is printed as it is
+        assert_eq!(set_lang_code("fr"), Lang::En);
+        assert_eq!(lang(), Lang::En);
+        assert_eq!(set_lang_code("de_CH.UTF-8"), Lang::De);
+        assert_eq!(crate::t!("no.such.key"), "no.such.key");
+        set_lang(before);
+    }
 }
