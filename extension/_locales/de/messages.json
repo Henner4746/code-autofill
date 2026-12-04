@@ -12,10 +12,11 @@
 
   "popupSettings": { "message": "Einstellungen" },
   "popupEmpty": { "message": "Keine aktuellen Codes" },
+  "popupEmptyNoSource": { "message": "Keine aktuellen Codes. Melde dich in den Einstellungen bei einem Postfach an, um Codes zu empfangen." },
   "popupClickToCopy": { "message": "Klicken zum Kopieren" },
   "popupCopy": { "message": "Kopieren" },
   "popupCopied": { "message": "Kopiert" },
-  "popupListLabel": { "message": "Neueste Codes" },
+  "popupListLabel": { "message": "Aktuelle Codes" },
   "popupSourceOn": { "message": "Eine Code-Quelle ist verbunden" },
   "popupSourceOff": { "message": "Keine Code-Quelle verbunden" },
   "popupUsed": { "message": "benutzt" },
@@ -72,7 +73,7 @@
     "placeholders": { "sender": { "content": "$1", "example": "Contoso" } }
   },
   "toastFilledSubmitted": {
-    "message": "Code von $SENDER$ eingefügt und bestätigt",
+    "message": "Code von $SENDER$ eingefügt und abgeschickt",
     "placeholders": { "sender": { "content": "$1", "example": "Contoso" } }
   },
   "toastNoAutoSubmit": { "message": "Auf dieser Seite nicht automatisch absenden" },
@@ -84,7 +85,7 @@
   "optionsTitle": { "message": "Codehop – Einstellungen" },
   "optionsIntro": { "message": "Einmal-Codes aus deinen Postfächern werden auf der passenden Webseite automatisch eingefügt." },
   "optionsAccounts": { "message": "Konten" },
-  "optionsAccountsHint": { "message": "Die Erweiterung liest neue Mails nur, wenn eine Seite ein Code-Feld zeigt, und nur in deinem Browser. Nichts wird an einen Server gesendet." },
+  "optionsAccountsHint": { "message": "Codehop liest neue Mails nur, wenn eine Seite ein Code-Feld zeigt, und nur in deinem Browser. Nichts wird an einen Server gesendet." },
   "signInGoogle": { "message": "Mit Google anmelden" },
   "signInMicrosoft": { "message": "Mit Microsoft anmelden" },
   "signOut": { "message": "Abmelden" },

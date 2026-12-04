@@ -17,6 +17,7 @@ body { font: 14px/1.4 system-ui, "Segoe UI", sans-serif; width: 320px; margin: 0
 .dot.on { background: var(--dot-on); }
 a { color: var(--accent); font-size: 12px; }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.item:focus-visible { outline-offset: -2px; }
 
 ul.list { list-style: none; margin: 0; padding: 0; }
 .row { margin: 6px 0; border-radius: 10px; background: var(--item); }
@@ -27,7 +28,6 @@ ul.list { list-style: none; margin: 0; padding: 0; }
 .sub { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; }
 .act { color: var(--accent); font-size: 12px; }
 .foreign .meta { color: var(--warn); }
-.used .item { opacity: .6; }
 .used .code { color: var(--muted); text-decoration: line-through; }
 .expired .item { opacity: .45; cursor: default; }
 .fill { display: block; width: calc(100% - 20px); margin: 0 10px 8px; padding: 5px 10px; border: 0; border-radius: 8px;

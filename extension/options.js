@@ -126,7 +126,9 @@ async function refresh() {
     const n = st.codes.length;
     parts.push(n === 0 ? t('statusCodesNone') : n === 1 ? t('statusCodesOne') : t('statusCodesMany', n));
   }
-  $('status').textContent = parts.join(' ');
+  const text = parts.join(' ');
+  // Only on change: the live region would otherwise be re-announced every 3 s
+  if ($('status').textContent !== text) $('status').textContent = text;
 }
 
 $('save').addEventListener('click', async () => {

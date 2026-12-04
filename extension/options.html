@@ -37,11 +37,12 @@
     #status { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--soft); font-size: 14px; }
     details { margin-top: 8px; }
     summary { cursor: pointer; font-weight: 600; }
-    code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size: 13px; word-break: break-all; }
+    code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size: 13px; overflow-wrap: anywhere; }
     a { color: var(--accent); }
     h3 { font-size: 14px; margin: 24px 0 4px; }
     ul.sites { list-style: none; margin: 8px 0 0; padding: 0; }
     ul.sites li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+    ul.sites li span { min-width: 0; overflow-wrap: anywhere; }
     ul.sites li.none { color: var(--muted); font-size: 14px; border: 0; }
     .copyrow { display: flex; gap: 8px; align-items: center; }
     .copyrow input { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
@@ -98,7 +99,7 @@
   </details>
 
   <div class="row"><button id="save" data-i18n="optionsSave"></button></div>
-  <div id="status">…</div>
+  <div id="status" role="status" aria-live="polite">…</div>
 
   <script src="lib/i18n.js"></script>
   <script src="options.js"></script>

@@ -190,7 +190,7 @@ async function render() {
   if (!codes.length) {
     const empty = document.createElement('li');
     empty.className = 'empty';
-    empty.textContent = t('popupEmpty');
+    empty.textContent = on ? t('popupEmpty') : t('popupEmptyNoSource');
     list.appendChild(empty);
     return;
   }

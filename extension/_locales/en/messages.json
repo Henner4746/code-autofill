@@ -13,6 +13,7 @@
 
   "popupSettings": { "message": "Settings", "description": "Popup link that opens the options page." },
   "popupEmpty": { "message": "No recent codes", "description": "Popup text when no code is stored." },
+  "popupEmptyNoSource": { "message": "No recent codes. Sign in to a mailbox in Settings to receive codes.", "description": "Popup text when no code is stored and no mailbox or companion is connected." },
   "popupClickToCopy": { "message": "Click to copy", "description": "Tooltip of a code in the popup." },
   "popupCopy": { "message": "Copy", "description": "Action label next to a code in the popup." },
   "popupCopied": { "message": "Copied", "description": "Shown after a code was copied to the clipboard." },
@@ -95,7 +96,7 @@
   "optionsTitle": { "message": "Codehop – Settings", "description": "Title of the options page." },
   "optionsIntro": { "message": "One-time codes from your mailboxes are filled in automatically on the matching website.", "description": "Introduction on the options page." },
   "optionsAccounts": { "message": "Accounts", "description": "Heading of the accounts section." },
-  "optionsAccountsHint": { "message": "The extension reads new mail only while a page shows a code field, and only in your browser. Nothing is sent to a server.", "description": "Privacy note under the accounts heading." },
+  "optionsAccountsHint": { "message": "Codehop reads new mail only while a page shows a code field, and only in your browser. Nothing is sent to a server.", "description": "Privacy note under the accounts heading." },
   "signInGoogle": { "message": "Sign in with Google", "description": "Button that connects a Gmail account." },
   "signInMicrosoft": { "message": "Sign in with Microsoft", "description": "Button that connects an Outlook.com account." },
   "signOut": { "message": "Sign out", "description": "Button that disconnects a mailbox." },

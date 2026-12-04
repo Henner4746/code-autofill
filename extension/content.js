@@ -283,8 +283,8 @@
       <style>
         .bar{display:flex;gap:6px;align-items:center;padding:6px;border-radius:12px;background:#1f1f1f;color:#fff;
              font:500 14px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.28);
-             max-width:min(92vw,560px);overflow-x:auto;scrollbar-width:none}
-        .chip{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:6px 12px;border-radius:9px;background:#2f2f2f;white-space:nowrap}
+             max-width:min(92vw,560px);box-sizing:border-box;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#80868b transparent}
+        .chip{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:6px 12px;border-radius:9px;background:#2f2f2f;white-space:nowrap;box-sizing:border-box;flex:none;max-width:100%}
         .chip:hover,.chip:focus-visible{background:#3d3d3d;outline:2px solid #8ab4f8}
         .chip.match{background:#1b3a5c}
         .chip.warn{background:#4a2a12}
@@ -292,7 +292,8 @@
         .chip[aria-pressed=true]{outline:2px solid #ffcc80}
         .code{font:600 16px/1.1 ui-monospace,"Cascadia Mono",Consolas,monospace;letter-spacing:.08em}
         .meta{font-size:11px;color:#bdbdbd}
-        .close{all:unset;cursor:pointer;color:#bdbdbd;padding:4px 8px;font-size:16px;border-radius:6px}
+        .code,.meta{overflow:hidden;text-overflow:ellipsis}
+        .close{all:unset;cursor:pointer;color:#bdbdbd;padding:4px 8px;margin-left:auto;position:sticky;right:0;background:#1f1f1f;font-size:16px;border-radius:6px}
         .close:hover,.close:focus-visible{color:#fff;outline:2px solid #8ab4f8}
         .toast{padding:8px 12px}
         .act{all:unset;cursor:pointer;padding:6px 10px;border-radius:8px;background:#2f2f2f;color:#8ab4f8;white-space:nowrap}
