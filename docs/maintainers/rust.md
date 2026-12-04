@@ -88,3 +88,107 @@ access tokens to Rust and receives codes and status through callbacks.
 - TLS through `rustls` only; no OpenSSL.
 - Old implementations are deleted only after the Rust replacement passes the
   same tests in CI.
+
+## codehop-core API
+
+Kept current by the crate's author; the doc comments in the source are the
+reference. All functions are pure: time is an `i64` of epoch milliseconds
+passed in, ids are passed in, nothing reads a clock, the network or files.
+Types derive `Clone`, `Debug`, `PartialEq` and serde (`camelCase` field names,
+the same JSON shape as the Node.js companion) unless noted.
+
+Crate root: `pub use mail::Message; pub use services::{Service, Services};
+pub use store::{Code, CodeStore}; pub enum Source { Sms, Gmail, Outlook }`
+(serde `"sms" | "gmail" | "outlook"`, `Source::as_str()`).
+
+### extract
+
+- `enum Kind { WebOtp, Prefixed, Split, Digits, Alnum }` (serde `"webotp"`, `"prefixed"`, ...).
+- `struct Found { code: String, confidence: f64, kind: Kind, origin_domain: Option<String> }`.
+- `fn extract_code(text: &str, now_ms: i64) -> Option<Found>`: `extractCode`; `now_ms` only gives the current year (UTC) for the footer-year rule.
+- `fn extract_code_for_year(text: &str, current_year: i32) -> Option<Found>`: the same with the year given.
+- `fn normalize(text: &str) -> String`, `const KEYWORDS: &[&str]`, `fn year_of(epoch_ms: i64) -> i32`.
+
+### mailauth
+
+- `struct AuthResult { method: String, result: String, props: BTreeMap<String, String> }`.
+- `fn parse_auth_results(header: &str) -> Vec<AuthResult>`.
+- `fn sender_verified<S: AsRef<str>>(auth_results: &[S], from_domain: Option<&str>) -> bool`: topmost header only.
+
+### origin
+
+- `fn registrable(host_or_domain: &str) -> Option<String>`: eTLD+1 by the full Public Suffix List (private section included, as tldts with `allowPrivateDomains`); accepts hosts, `user@host`, `host:port` and http(s) URLs; `None` for IPs, single labels, bare suffixes and invalid hosts.
+- `fn normalize_host(value: &str) -> String`, `fn host_of(page_url: &str) -> String`.
+- `fn host_matches<S: AsRef<str>>(host: &str, domains: &[S]) -> bool`: host equals or is below a listed domain that has a registrable domain.
+- `fn matches_here(code: &Code, page_url: &str) -> bool`, `fn foreign_here(code: &Code, page_url: &str) -> bool`.
+- `fn mask_code(value: &str) -> String`, `fn group_code(value: &str) -> Vec<String>`, `fn display_code(code: &Code, page_url: &str) -> String`.
+- `fn is_finance(code: &Code) -> bool`, `fn site_of(page_url: &str) -> Option<String>`, `fn site_listed<S: AsRef<str>>(page_url: &str, sites: &[S]) -> bool`.
+- `struct AutoSettings { now: i64, max_age_ms: i64, auto_submit: bool, no_auto_submit_sites: Vec<String> }`, `AutoSettings::at(now)` (defaults: 5 minutes, auto-submit on, no excluded sites).
+- `fn should_auto_fill(code: &Code, page_url: &str, s: &AutoSettings) -> bool`, `fn should_auto_submit(...) -> bool`, `const AUTO_MAX_AGE_MS: i64`.
+
+### services
+
+- `struct Service { id, name: String, domains, mail_domains, sms_senders, keywords: Vec<String>, no_auto: bool }` (all lower case, ambiguous SMS senders removed).
+- `struct Services`: `Services::builtin()` (embedded `services.json`), `Services::shared() -> &'static Services`, `Services::with_local(local_json: &str) -> (Services, LocalReport)` (local entries first, invalid ones skipped), `Services::from_entries(local: &[serde_json::Value])`.
+- `struct LocalReport { loaded: usize, skipped: usize, error: Option<String> }`, `fn parse_local(json: &str) -> Result<(Vec<serde_json::Value>, usize), String>`, `fn is_valid_entry(v: &serde_json::Value) -> bool`.
+- `Services::{all, by_id, by_domain, by_sms_sender, by_text}` -> `Option<&Service>`; `Services::resolve_origin(source: Source, from: &str, text: &str, origin_domain: Option<&str>) -> Origin<'_>`.
+- `struct Origin<'a> { service: Option<&'a Service>, domains: Vec<String> }` (not serde).
+- `const FINANCE: &[&str]`, `const GENERIC_MAILERS: &[&str]`, `fn is_generic_mailer(domain: Option<&str>) -> bool`; `registrable` re-exported.
+
+### policy
+
+- `enum Trust { Trusted, Unverified, Spam }`, `enum Caution { Spam, Unverified, Finance }` (serde lower case).
+- `struct Verdict<'a> { trust: Trust, finance: bool, service: Option<&'a Service>, domains: Vec<String>, auto_submit: bool }` (not serde).
+- `fn payment_context(text: &str) -> bool`, `fn message_text(subject: &str, text: &str) -> String`, `fn redact_code(code: &str) -> String`.
+- `fn classify_sms(services, from: &str, text: &str, origin_domain: Option<&str>) -> Verdict`.
+- `fn classify_mail(services, source: Source, from: &str, text: &str, auth_results: &[String], spam: bool, origin_domain: Option<&str>) -> Verdict`.
+- `fn classify(services, msg: &Message, found: &Found) -> Verdict`: SMS or mail by `msg.source`.
+- `fn classify_companion(services, auto_submit: bool, spam: bool, verified: Option<bool>, service_id: Option<&str>, finance_flag: bool) -> Verdict`.
+- `fn offered_directly(trust: Trust, finance: bool) -> bool`, `fn caution(trust: Trust, finance: bool) -> Option<Caution>`.
+- `fn new_code(msg: &Message, found: &Found, verdict: &Verdict) -> NewCode`.
+- `fn ingest(services, store: &mut CodeStore, msg: &Message, found: Option<Found>, id: String, now_ms: i64) -> Option<Code>`: the companion's `ingest()`; `found: None` runs `extract_code` on `msg.full_text()`.
+- `fn build_code(services, msg: &Message, found: Option<Found>, now_ms: i64, ttl_ms: i64) -> Option<Code>`: the extension's `buildCode()` (id "source:messageId", `spam`, `verified`, `preview`, `finance`).
+
+### mail
+
+- `struct Message { source: Source, id, from, from_name, subject, text: String, received_at: i64, auth_results: Vec<String>, spam: bool }` (`Default`; missing JSON fields default); `Message::sms(id, from, text, received_at)`, `Message::full_text()`.
+- `fn from_rfc822(raw: &[u8], source: Source, id: &str, internal_date: Option<i64>, spam: bool, now_ms: i64) -> Message`: text parts preferred, HTML converted only without text.
+- `struct GmailMessage { message: Message, skip: bool }` (skip: SENT or DRAFT); `fn from_gmail(json: &serde_json::Value, now_ms: i64) -> GmailMessage`.
+- `fn from_graph(json: &serde_json::Value, spam: bool, now_ms: i64) -> Message`, `fn auth_results_from_headers(headers: &serde_json::Value) -> Vec<String>`.
+- `struct GmailHistory { ids: Vec<String>, history_id: Option<String> }`, `fn gmail_history(json: &serde_json::Value) -> GmailHistory`.
+- `fn html_to_text(html: &str) -> String`, `fn parse_address(v: &str) -> (String, String)` (name, lower-case address), `fn b64url_to_utf8(data: &str) -> String`, `fn parse_rfc3339_ms(s: &str) -> Option<i64>`.
+
+### schedule
+
+- `const BURST_INTERVAL_MS, BURST_WINDOW_MS, IDLE_INTERVAL_MS, RECHECK_MS: i64` (Android values).
+- `struct PollConfig { burst_interval_ms, burst_window_ms, idle_interval_ms, recheck_ms: i64 }`, `PollConfig::ANDROID`, `PollConfig::companion(poll_seconds: i64, burst_seconds: i64, burst_interval_seconds: i64)`.
+- `struct Plan { poll_now: bool, wait_ms: i64 }`; free functions (Android config) and `PollConfig` methods: `burst_until(now, current) -> i64`, `in_burst(now, burst_until) -> bool`, `interval(now, burst_until, screen_on) -> Option<i64>`, `plan(now, last_poll, burst_until, screen_on) -> Plan`.
+- Extension burst: `fn waiting_domains<S: AsRef<str>>(hosts: &[S]) -> Vec<String>`, `fn code_matches(code_domains: &[String], waiting: &[String]) -> bool`, `fn ends_burst(code_domains: Option<&[String]>, waiting: &[String]) -> bool`, `struct BurstState { until: i64, found: bool }`, `fn should_poll(state: Option<&BurstState>, now: i64) -> bool`.
+
+### store
+
+- `const TTL_MS: i64 = 600_000`.
+- `struct NewCode { code: String, source: Source, from: String, service_id, service_name: Option<String>, domains: Vec<String>, auto_submit, finance: bool, confidence: f64, received_at: Option<i64>, dedupe_key: Option<String> }`.
+- `struct Code { id, code: String, source: Source, from: String, service_id, service_name: Option<String>, domains: Vec<String>, auto_submit, finance: bool, confidence: f64, received_at, added_at, expires_at: i64, used: bool, used_at: Option<i64>, spam, verified: Option<bool>, preview: Option<String> }` (the last three only for the extension's own codes, skipped in JSON when `None`).
+- `struct CodeStore`: `new()`, `add(entry: NewCode, id: String, now: i64) -> Option<Code>` (`None`: duplicate or too old; the caller emits the "code" event), `mark_used(id: &str, now: i64) -> MarkUsed`, `recent(now) -> Vec<Code>` (newest first), `prune(now)`, `get(id) -> Option<&Code>`, `len()`, `is_empty()`, `seen_len()`, `seen_keys()`.
+- `enum MarkUsed { Unknown, Newly(Code), Already(Code) }` (`Newly`: emit "used"), `fn dedupe_hash(key: &str) -> String` (SHA-256, base64url).
+
+### pairing
+
+- `const MIN_TOKEN_LENGTH: usize = 16`.
+- `fn ipv4(host: &str) -> Option<[u8; 4]>`, `fn is_pairing_host(host: &str) -> bool`, `fn is_pairing_url(url: &str) -> bool`, `fn token_ok(token: &str) -> bool`.
+- `struct PairingUrl { scheme: String, host: String, port: Option<u16>, path: String }`, `fn parse_pairing_url(url: &str) -> Option<PairingUrl>`.
+- `struct PairingLink { url: String, link: String }`, `enum LinkError { Address, Token }`, `fn pairing_link(host: &str, port: i64, token: &str) -> Result<PairingLink, LinkError>`.
+- `enum Check { Ok { url, token, display: String }, Rejected { reason: Reason, display: Option<String> } }`, `enum Reason { BadUrl, HostNotAllowed, BadToken }`, `fn check(url: &str, token: &str) -> Check` (the app's `Pairing.check`).
+- `struct Interface { name: String, address: String, ipv4: bool, internal: bool }`, `struct Candidate { name: String, ip: String }`, `fn candidate_addresses(interfaces: &[Interface]) -> Vec<Candidate>`.
+
+### Data and tests
+
+- `data/psl-trie.txt`: the Public Suffix List as tldts ships it, regenerated with `node data/gen-psl.js` after a
+  tldts update (`companion/node_modules`).
+- `tests/fixtures.rs` runs the shared fixtures; `examples/differential.rs` plus `tools/differential.js` compare
+  codehop-core with the JavaScript originals on generated inputs (extraction, registrable domains, every PSL
+  rule, Authentication-Results parsing, payment wording, SMS senders, origins, pairing URLs and the whole
+  `ingest()` decision):
+  `cargo build --release --example differential -p codehop-core`, then
+  `node rust/crates/codehop-core/tools/differential.js <target>/release/examples/differential[.exe] 100000`.
