@@ -96,3 +96,46 @@ test('nothing is written to disk', (t) => {
   const src = fs.readFileSync(require.resolve('../src/store'), 'utf8');
   assert.ok(!/require\(['"](node:)?fs/.test(src), 'store.js must not use fs');
 });
+
+test('markUsed is idempotent: one event, usedAt is kept', () => {
+  const c = clock();
+  const store = new CodeStore({ now: c.now });
+  const events = [];
+  store.on('used', (item) => events.push(item.id));
+  const item = store.add(entry());
+  assert.equal(item.used, false);
+  assert.equal(item.usedAt, null);
+  c.t += 1000;
+  store.markUsed(item.id);
+  const usedAt = item.usedAt;
+  assert.equal(usedAt, c.t);
+  c.t += 1000;
+  assert.equal(store.markUsed(item.id), item);
+  assert.equal(item.usedAt, usedAt);
+  assert.deepEqual(events, [item.id]);
+});
+
+test('unknown ids are not marked and emit nothing', () => {
+  const store = new CodeStore({ now: clock().now });
+  let fired = false;
+  store.on('used', () => (fired = true));
+  store.add(entry());
+  assert.equal(store.markUsed('nope'), undefined);
+  assert.equal(store.markUsed(''), undefined);
+  assert.equal(fired, false);
+});
+
+test('a used code still expires 10 minutes after it was received', () => {
+  const c = clock();
+  const store = new CodeStore({ now: c.now });
+  const item = store.add(entry({ receivedAt: c.t }));
+  c.t += 60_000;
+  store.markUsed(item.id);
+  assert.equal(store.recent()[0].used, true);
+  c.t = item.receivedAt + TTL_MS - 1;
+  assert.equal(store.recent().length, 1);
+  c.t += 1;
+  assert.equal(store.recent().length, 0);
+  assert.equal(store.codes.size, 0);
+  assert.equal(store.markUsed(item.id), undefined);
+});

@@ -53,6 +53,12 @@ function signatureOk(req, raw, secret) {
   return safeEqual(sig.toLowerCase(), expected);
 }
 
+function tooLarge() {
+  const e = new Error(t('server.tooLarge'));
+  e.code = 'too_large';
+  return e;
+}
+
 function readBody(req, limit = 64 * 1024) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -60,7 +66,7 @@ function readBody(req, limit = 64 * 1024) {
     req.on('data', (c) => {
       size += c.length;
       if (size > limit) {
-        reject(new Error(t('server.tooLarge')));
+        reject(tooLarge());
         req.destroy();
       } else chunks.push(c);
     });
@@ -87,7 +93,7 @@ function readJson(req, limit = 64 * 1024) {
     req.on('data', (c) => {
       size += c.length;
       if (size > limit) {
-        reject(new Error(t('server.tooLarge')));
+        reject(tooLarge());
         req.destroy();
       } else chunks.push(c);
     });
@@ -108,6 +114,40 @@ function readJson(req, limit = 64 * 1024) {
 function send(res, status, body) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   res.end(JSON.stringify(body));
+}
+
+/**
+ * Every API error is { error: <stable snake_case code>, message: <English text> }. Clients branch on the HTTP
+ * status (Android app) or on `error`, never on `message`. The messages are deliberately not localized: they are
+ * part of the API, not of the companion's console output.
+ */
+const ERRORS = {
+  missing_text: [400, 'The SMS has no message text.'],
+  unauthorized: [401, 'Missing or wrong token.'],
+  invalid_signature: [401, 'The X-Signature header is missing or does not match the request body.'],
+  origin_not_allowed: [403, 'Requests from this Origin are not allowed.'],
+  phone_only: [403, 'Only the phone token may use this endpoint.'],
+  extension_only: [403, 'Only the extension token may use this endpoint.'],
+  not_found: [404, 'Unknown path or method.'],
+  code_not_found: [404, 'No unexpired code has this id.'],
+  too_large: [500, 'The request body is larger than 64 KB.'],
+  internal: [500, 'Internal error.'],
+};
+
+function fail(res, error) {
+  const [status, message] = ERRORS[error] || ERRORS.internal;
+  return send(res, status, { error: ERRORS[error] ? error : 'internal', message });
+}
+
+/** /api/codes/<id>/used -> id, or null for any other path */
+function usedPathId(pathname) {
+  const m = /^\/api\/codes\/([^/]+)\/used$/.exec(pathname);
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return null;
+  }
 }
 
 /** Nimmt die Felder verschiedener SMS-Weiterleitungs-Formate an (eigene App, "SMS to URL Forwarder", Tasker ...). */
@@ -134,17 +174,17 @@ function startServer({ cfg, store, onNudge, status, log = console }) {
     try {
       if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true });
 
-      if (!originAllowed(req)) return send(res, 403, { error: 'origin not allowed' });
+      if (!originAllowed(req)) return fail(res, 'origin_not_allowed');
       const client = authenticate(req, cfg, url);
-      if (!client) return send(res, 401, { error: 'unauthorized' });
-      if (client === 'phone' && url.pathname === '/api/status') return send(res, 403, { error: 'nur Erweiterung' });
+      if (!client) return fail(res, 'unauthorized');
+      if (client === 'phone' && url.pathname === '/api/status') return fail(res, 'extension_only');
 
       if (req.method === 'POST' && (url.pathname === '/api/sms' || url.pathname === '/sms')) {
-        if (client !== 'phone') return send(res, 403, { error: 'nur Handy' });
+        if (client !== 'phone') return fail(res, 'phone_only');
         const raw = await readBody(req);
-        if (!signatureOk(req, raw, cfg.smsHmacSecret)) return send(res, 401, { error: 'Signatur ungültig' });
+        if (!signatureOk(req, raw, cfg.smsHmacSecret)) return fail(res, 'invalid_signature');
         const sms = normalizeSms(parseBody(raw));
-        if (!sms.text) return send(res, 400, { error: 'text fehlt' });
+        if (!sms.text) return fail(res, 'missing_text');
         const item = ingest(store, sms, log);
         return send(res, 200, { ok: true, code: item ? publicCode(item) : null });
       }
@@ -153,28 +193,49 @@ function startServer({ cfg, store, onNudge, status, log = console }) {
         return send(res, 200, { codes: store.recent().map(publicCode) });
       }
 
-      // Long-Polling für die Handy-App: wartet bis zu 45 s auf einen neuen Code (kein WebSocket nötig)
+      // Long-Polling für die Handy-App: wartet bis zu 45 s auf einen neuen Code (kein WebSocket nötig).
+      // `events` carries the same { type: 'used', id } events as the WebSocket for codes marked used after
+      // `since`; clients that only read `codes` and `now` keep working unchanged.
       if (req.method === 'GET' && url.pathname === '/api/wait') {
         const since = Number(url.searchParams.get('since')) || 0;
-        const fresh = () => store.recent().filter((c) => c.receivedAt > since && !c.used);
-        if (fresh().length) return send(res, 200, { codes: fresh().map(publicCode), now: Date.now() });
+        const snapshot = () => {
+          // `now` is taken first, so nothing that happens after it can be skipped by the next `since`
+          const now = Date.now();
+          const all = store.recent();
+          return {
+            codes: all.filter((c) => c.receivedAt > since && !c.used).map(publicCode),
+            events: all.filter((c) => c.used && c.usedAt > since).map((c) => ({ type: 'used', id: c.id })),
+            now,
+          };
+        };
+        const first = snapshot();
+        if (first.codes.length || first.events.length) return send(res, 200, first);
         let done = false;
+        const stop = () => {
+          done = true;
+          store.off('code', onChange);
+          store.off('used', onChange);
+          clearTimeout(timer);
+        };
         const finish = () => {
           if (done) return;
-          done = true;
-          store.off('code', onCode);
-          clearTimeout(timer);
-          send(res, 200, { codes: fresh().map(publicCode), now: Date.now() });
+          stop();
+          send(res, 200, snapshot());
         };
-        const onCode = () => setTimeout(finish, 50);
+        const onChange = () => setTimeout(finish, 50);
         const timer = setTimeout(finish, 45_000);
-        store.on('code', onCode);
-        req.on('close', () => {
-          done = true;
-          store.off('code', onCode);
-          clearTimeout(timer);
-        });
+        store.on('code', onChange);
+        store.on('used', onChange);
+        req.on('close', stop);
         return;
+      }
+
+      // Mark one code used. Idempotent; the first call broadcasts { type: 'used', id } to every client.
+      const usedId = req.method === 'POST' ? usedPathId(url.pathname) : null;
+      if (usedId !== null) {
+        const item = store.markUsed(usedId);
+        if (!item) return fail(res, 'code_not_found');
+        return send(res, 200, { ok: true, code: publicCode(item) });
       }
 
       if (req.method === 'POST' && url.pathname === '/api/nudge') {
@@ -183,6 +244,7 @@ function startServer({ cfg, store, onNudge, status, log = console }) {
         return send(res, 200, { ok: true });
       }
 
+      // Legacy form of POST /api/codes/:id/used, kept for older clients: always answers ok, also for unknown ids
       if (req.method === 'POST' && url.pathname === '/api/used') {
         const body = await readJson(req);
         store.markUsed(String(body.id || ''));
@@ -193,11 +255,11 @@ function startServer({ cfg, store, onNudge, status, log = console }) {
         return send(res, 200, status());
       }
 
-      return send(res, 404, { error: 'not found' });
+      return fail(res, 'not_found');
     } catch (e) {
       // Only the message: never a request body or message text
       log.error(t('server.error'), e && e.message);
-      return send(res, 500, { error: 'internal' });
+      return fail(res, e && e.code === 'too_large' ? 'too_large' : 'internal');
     }
   });
 
@@ -258,4 +320,4 @@ function startServer({ cfg, store, onNudge, status, log = console }) {
   return { server, wss, broadcast };
 }
 
-module.exports = { startServer, normalizeSms, originAllowed };
+module.exports = { startServer, normalizeSms, originAllowed, ERRORS };

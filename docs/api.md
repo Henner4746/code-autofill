@@ -1,7 +1,7 @@
 # API reference
 
 > [!TIP]
-> **Kurzfassung (DE):** Der Companion lauscht auf Port **47823** (HTTP + WebSocket `/ws`). Jeder Aufruf außer `/health` braucht ein Token (`Authorization: Bearer …`, `X-Token` oder `?token=`). Das **Erweiterungs-Token** gilt nur vom PC selbst und nur mit `chrome-extension://`-Origin; das **Handy-Token** gilt im Netz. SMS-Weiterleitungs-Apps (eigene App, „SMS to URL Forwarder“, Tasker …) schicken an `POST /api/sms`; optional mit HMAC-Signatur im Header `X-Signature` (`smsHmacSecret` in `config.json`).
+> **Kurzfassung (DE):** Der Companion lauscht auf Port **47823** (HTTP + WebSocket `/ws`). Jeder Aufruf außer `/health` braucht ein Token (`Authorization: Bearer …`, `X-Token` oder `?token=`). Das **Erweiterungs-Token** gilt nur vom PC selbst und nur mit `chrome-extension://`-Origin; das **Handy-Token** gilt im Netz. SMS-Weiterleitungs-Apps (eigene App, „SMS to URL Forwarder“, Tasker …) schicken an `POST /api/sms`; optional mit HMAC-Signatur im Header `X-Signature` (`smsHmacSecret` in `config.json`). Wer einen Code benutzt hat, meldet `POST /api/codes/<id>/used`; alle Geräte bekommen dann das Ereignis `{"type":"used","id":…}`. Fehler kommen als `{"error":"<code>","message":"…"}`.
 
 Base URL: `http://<host>:47823` — `127.0.0.1` from the PC, the LAN or Tailscale address from the phone. Port and bind address come from `config.json` (`port`, `host`).
 
@@ -31,9 +31,10 @@ Both tokens live in `%USERPROFILE%\.code-autofill\config.json`. Print them with 
 | `GET` | [`/health`](#get-health) | anyone | Liveness check |
 | `POST` | [`/api/sms`](#post-apisms) (alias `/sms`) | phone | Submit an SMS |
 | `GET` | [`/api/codes`](#get-apicodes) | both | Current codes |
-| `GET` | [`/api/wait`](#get-apiwait) | both | Long-poll for new codes |
+| `GET` | [`/api/wait`](#get-apiwait) | both | Long-poll for new codes and `used` events |
+| `POST` | [`/api/codes/{id}/used`](#post-apicodesidused) | both | Mark a code as used |
 | `POST` | [`/api/nudge`](#post-apinudge) | both | "A code field is open" |
-| `POST` | [`/api/used`](#post-apiused) | both | Mark a code as used |
+| `POST` | [`/api/used`](#post-apiused-legacy) | both | Mark a code as used (legacy) |
 | `GET` | [`/api/status`](#get-apistatus) | extension | Source status |
 | `GET` | [`/ws`](#websocket-ws) | both | WebSocket push channel |
 
@@ -61,7 +62,7 @@ Every code returned by the API has this shape:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `id` | string (UUID) | Random per code. Use it for `/api/used`. |
+| `id` | string (UUID) | Random per code. Use it for `POST /api/codes/{id}/used`. |
 | `code` | string | The code to enter. |
 | `source` | `"sms"` \| `"gmail"` \| `"outlook"` | Where it came from. |
 | `from` | string | SMS sender, or `Name <address>` for mail. |
@@ -70,20 +71,34 @@ Every code returned by the API has this shape:
 | `autoSubmit` | boolean | `true` = trusted for automatic fill + submit on a matching page. See the [decision table](how-it-works.md#auto-submit-decision-table). |
 | `confidence` | number 0–1 | Extraction confidence (`1` for WebOTP format, `0.5` for keyword-less fallback). |
 | `receivedAt`, `expiresAt` | number (ms since epoch) | `expiresAt` = `receivedAt` + 10 min. |
-| `used` | boolean | Set once any client marks it used. |
+| `used` | boolean | `true` once any client marked it used. A used code is still listed by `/api/codes` and still expires at `expiresAt`; `/api/wait` no longer returns it. |
 | `preview` | string | First 80 characters of subject (mail) or text (SMS), whitespace collapsed. |
 
 ### Errors
 
-| Status | Body | When |
+Every error response has the same shape:
+
+```json
+{ "error": "invalid_signature", "message": "The X-Signature header is missing or does not match the request body." }
+```
+
+`error` is a stable snake_case code: branch on it (or on the HTTP status). `message` is English text for humans and may change; it is not localized.
+
+| Status | `error` | When |
 |---|---|---|
-| `400` | `{"error":"text fehlt"}` | `/api/sms` without message text (*text missing*). |
-| `401` | `{"error":"unauthorized"}` | Missing/wrong token, or extension token from a non-loopback address / foreign origin. |
-| `401` | `{"error":"Signatur ungültig"}` | HMAC signature missing or wrong (*signature invalid*). |
-| `403` | `{"error":"nur Handy"}` | Extension token on `/api/sms` (*phone only*). |
-| `403` | `{"error":"nur Erweiterung"}` | Phone token on `/api/status` (*extension only*). |
-| `404` | `{"error":"not found"}` | Unknown path or method. |
-| `500` | `{"error":"internal"}` | Unexpected error. Bodies over 64 KB are rejected and the connection is closed. |
+| `400` | `missing_text` | `/api/sms` without message text. |
+| `401` | `unauthorized` | Missing/wrong token, or extension token from a non-loopback address / foreign origin. |
+| `401` | `invalid_signature` | HMAC signature missing or wrong (only when `smsHmacSecret` is set). |
+| `403` | `origin_not_allowed` | Request from a web page `Origin` other than the extension or a loopback page, even with a valid token. |
+| `403` | `phone_only` | Extension token on `/api/sms`. |
+| `403` | `extension_only` | Phone token on `/api/status`. |
+| `404` | `not_found` | Unknown path or method. |
+| `404` | `code_not_found` | `POST /api/codes/{id}/used` with an id that never existed or has expired. |
+| `500` | `too_large` | Request body over 64 KB. The connection is closed, so the client may see a reset instead of this body. |
+| `500` | `internal` | Unexpected error. |
+
+> [!NOTE]
+> Up to Codehop 1.1 the `error` values were free text, partly German (`"text fehlt"`, `"Signatur ungültig"`, `"nur Handy"`, `"nur Erweiterung"`, `"not found"`, `"origin not allowed"`). The HTTP status codes did not change. The Codehop Android app and extension only look at the status, so they are not affected.
 
 ---
 
@@ -162,7 +177,7 @@ X-Signature: hex( HMAC-SHA256( smsHmacSecret, <raw request body bytes> ) )
 
 - Computed over the **exact raw body** as sent — re-serializing JSON changes the bytes.
 - Hex, case-insensitive.
-- A missing or wrong signature returns `401 {"error":"Signatur ungültig"}`.
+- A missing or wrong signature returns `401` with `"error": "invalid_signature"`.
 - The phone token is still required in addition.
 
 Generate a signature for testing:
@@ -200,15 +215,21 @@ Long-poll for new codes — the Android app uses this instead of a WebSocket.
 
 | Query | Meaning |
 |---|---|
-| `since` | Epoch ms. Only codes with `receivedAt > since` and `used == false` are returned. Default `0`. |
+| `since` | Epoch ms. Only codes with `receivedAt > since` and `used == false` are returned, and only `used` events for codes marked used after `since`. Default `0`. |
 
-- If matching codes already exist, the response is immediate.
-- Otherwise the request is held open for up to **45 seconds** and answered ~50 ms after the next new code (or with an empty list on timeout).
-- Use the returned `now` as the next `since`.
+- If matching codes or events already exist, the response is immediate.
+- Otherwise the request is held open for up to **45 seconds** and answered ~50 ms after the next new code or the next code marked used (or with empty lists on timeout).
+- Use the returned `now` as the next `since`. Each event is then delivered once per poll chain.
 
 ```json
-{ "codes": [ { "id": "…", "code": "482913", "…": "…" } ], "now": 1764795612345 }
+{
+  "codes": [ { "id": "…", "code": "482913", "…": "…" } ],
+  "events": [ { "type": "used", "id": "6f1c2a7e-3b0d-4d5e-9a51-2c8f7b4e1d90" } ],
+  "now": 1764795612345
+}
 ```
+
+`events` has the same objects as the WebSocket [`used` message](#websocket-ws); remove or grey out those codes. Clients that only read `codes` and `now` (Codehop Android up to 1.1) keep working: for them a `used` event is just a poll that returns no codes.
 
 ```bash
 curl "http://192.168.1.20:47823/api/wait?since=0" -H "Authorization: Bearer <PHONE_TOKEN>"
@@ -224,15 +245,31 @@ Tell the companion that a code field is open, so mail sources check **now**: Gma
 
 Response: `{ "ok": true }`. `hostname` is only used for the log.
 
-### `POST /api/used`
+### `POST /api/codes/{id}/used`
 
-Mark a code as used. It stays listed until it expires, but `/api/wait` no longer returns it, and every connected WebSocket client gets a `used` event.
+Mark a code as used, so every other device learns it. No body. Both tokens may call it.
+
+```bash
+curl -X POST http://127.0.0.1:47823/api/codes/6f1c2a7e-3b0d-4d5e-9a51-2c8f7b4e1d90/used \
+  -H "Authorization: Bearer <TOKEN>"
+```
+
+```json
+{ "ok": true, "code": { "id": "6f1c2a7e-…", "code": "482913", "used": true, "…": "…" } }
+```
+
+- **Idempotent.** Marking an already used code again returns the same `200` response. Only the first call broadcasts.
+- The first call sends `{ "type": "used", "id": "…" }` to every connected WebSocket client and to every pending or following `/api/wait` poll (in `events`).
+- A used code is still returned by `/api/codes` (with `"used": true`) and still disappears 10 minutes after `receivedAt`. Marking it used does not extend or shorten that.
+- `404` with `"error": "code_not_found"` when the id is unknown or the code has already expired.
+
+### `POST /api/used` (legacy)
+
+Older form of [`POST /api/codes/{id}/used`](#post-apicodesidused), kept for clients up to 1.1. Same effect and broadcast, but it always answers `{ "ok": true }`, also for unknown ids. New clients should use `/api/codes/{id}/used`.
 
 ```json
 { "id": "6f1c2a7e-3b0d-4d5e-9a51-2c8f7b4e1d90" }
 ```
-
-Response: `{ "ok": true }` (also for unknown IDs).
 
 ### `GET /api/status`
 
@@ -241,15 +278,15 @@ Extension token only.
 ```json
 {
   "sources": [
-    { "folder": "gmail/alle", "state": "bereit (IDLE)", "error": null },
-    { "folder": "gmail/spam", "state": "bereit (IDLE)", "error": null },
-    { "folder": "outlook", "state": "bereit", "error": null }
+    { "folder": "gmail/alle", "state": "ready (IDLE)", "error": null },
+    { "folder": "gmail/spam", "state": "ready (IDLE)", "error": null },
+    { "folder": "outlook", "state": "ready", "error": null }
   ],
   "codes": 1
 }
 ```
 
-`state` values are German: `startet` (*starting*), `verbindet` (*connecting*), `bereit` / `bereit (IDLE)` (*ready*), `schnell (Code-Feld offen)` (*fast polling*), `getrennt` (*disconnected, retrying*), `fehlt` (*folder not visible via IMAP*), `Fehler` (*error*). `error` carries the last error message or `null`.
+`state` is display text in the companion's language (English by default, German when the system locale is German or `CODEHOP_LANG=de`): `starting`, `connecting`, `ready` / `ready (IDLE)`, `fast (code field open)`, `disconnected` (*retrying*), `missing` (*folder not visible via IMAP*), `error` — in German `startet`, `verbindet`, `bereit` / `bereit (IDLE)`, `schnell (Code-Feld offen)`, `getrennt`, `fehlt`, `Fehler`. Show it, don't branch on it. `error` carries the last error message or `null`.
 
 ## WebSocket `/ws`
 
@@ -265,7 +302,7 @@ Same authentication as HTTP (header or `?token=`; browsers can only use the quer
 |---|---|---|
 | `hello` | `{ "type":"hello", "client":"extension", "codes":[…] }` | Right after connecting; `client` is `"extension"` or `"phone"`. |
 | `code` | `{ "type":"code", "code":{…} }` | A new code was ingested. |
-| `used` | `{ "type":"used", "id":"…" }` | A client marked a code as used. |
+| `used` | `{ "type":"used", "id":"…" }` | A client marked a code as used (first time only). Clients that don't know this type ignore it. |
 | `pong` | `{ "type":"pong" }` | Reply to `ping`. |
 
 **Client to server**
@@ -273,7 +310,7 @@ Same authentication as HTTP (header or `?token=`; browsers can only use the quer
 | `type` | Payload | Effect |
 |---|---|---|
 | `nudge` | `{ "type":"nudge", "hostname":"login.live.com" }` | Same as `POST /api/nudge`. |
-| `used` | `{ "type":"used", "id":"…" }` | Same as `POST /api/used`. |
+| `used` | `{ "type":"used", "id":"…" }` | Same as `POST /api/codes/{id}/used`, without a reply. |
 | `ping` | `{ "type":"ping" }` | Server answers `pong`. |
 
 The server sends a WebSocket-level ping every **20 s** and terminates connections that didn't answer the previous one. The extension additionally sends an application `ping` every 20 s, which keeps Chrome's MV3 service worker alive (Chrome 116+).

@@ -56,17 +56,26 @@ class CodeStore extends EventEmitter {
       receivedAt,
       expiresAt,
       used: false,
+      usedAt: null,
     };
     this.codes.set(item.id, item);
     this.emit('code', item);
     return item;
   }
 
+  /**
+   * Mark a code as used. Idempotent: only the first call for a code sets usedAt and emits 'used', later calls
+   * return the same item without an event. A used code still expires at expiresAt like any other.
+   * @param {string} id
+   * @returns {object|undefined} the item, or undefined when the id is unknown or already expired
+   */
   markUsed(id) {
-    this.prune();
+    const now = this.now();
+    this.prune(now);
     const c = this.codes.get(id);
-    if (c) {
+    if (c && !c.used) {
       c.used = true;
+      c.usedAt = now;
       this.emit('used', c);
     }
     return c;
