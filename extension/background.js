@@ -452,14 +452,16 @@ async function broadcastCodes(newCode) {
       continue;
     }
     const topHost = hostOf(tab.url);
-    for (const frameId of frames.keys()) {
+    const msg = { type: 'codes', codes, topHost, newCodeId: newCode ? newCode.id : null, autoSubmit: s.autoSubmit, noAutoSubmitSites: s.noAutoSubmitSites };
+    for (const [frameId, documentId] of frames) {
+      // To the registered document, not to whatever the frame shows now; a failed send drops only that
+      // document, not one that registered the frame again meanwhile (as in dropGoneDocuments)
       chrome.tabs
-        .sendMessage(
-          tabId,
-          { type: 'codes', codes, topHost, newCodeId: newCode ? newCode.id : null, autoSubmit: s.autoSubmit, noAutoSubmitSites: s.noAutoSubmitSites },
-          { frameId },
-        )
-        .catch(() => dropFrame(tabId, frameId));
+        .sendMessage(tabId, msg, documentId ? { documentId } : { frameId })
+        .catch(() => {
+          const now = otpTabs.get(tabId);
+          if (now && now.get(frameId) === documentId) dropFrame(tabId, frameId, documentId);
+        });
     }
   }
 }

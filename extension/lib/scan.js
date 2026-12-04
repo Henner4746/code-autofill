@@ -15,6 +15,10 @@
   const BUSY_TICKS = 5; // then look at added subtrees again
   const SETTLE_NOW = 50; // new shadow roots per look walked and observed at once; more wait for the next look
   const MAX_TAGS = 200; // custom tag names kept for the busy page's query (more: walk every element instead)
+  // Defined custom elements without a shadow root may attach one a moment later (after a timeout or an async
+  // import), which no observer reports: a few of them are checked again on each look for a few seconds
+  const MAX_WATCH = 32;
+  const WATCH_MS = 8000;
   // Elements with a hyphen in their tag name: custom elements (and a few SVG elements, which the walk counts too)
   const CUSTOM_XPATH = "//*[contains(local-name(), '-')]";
   const escape = (tag) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(tag) : tag);
@@ -50,23 +54,28 @@
    * A new shadow root gets one native query for inputs; it is walked (for components inside) and observed
    * (onRoot) at once, or, when a look found more than SETTLE_NOW, at the next look if its host is still there.
    * Custom elements not defined yet may get a shadow root when the page defines them, without a mutation:
-   * one element per such tag is kept and checked on each look.
+   * one element per such tag is kept and checked on each look. Defined ones without a shadow root may attach
+   * one later (timeout, async import), also without a mutation: up to MAX_WATCH of them are checked again on
+   * each look for WATCH_MS; a tag whose element got none in that time is not watched again (light DOM tag).
    * Busy pages (more than BUSY_ROOTS added subtrees in one tick): the page's observer stops queueing; each tick
    * asks the browser for inputs and iframes not seen before and for possible hosts (custom elements not
    * defined yet, and the custom tags seen so far); the last tick of a busy spell walks every element once, so
    * components of a tag first seen during the spell are found too, BUSY_TICKS ticks later at the latest.
    *
-   * @param {{onRoot?:(root:object)=>void, document?:object}} [opts] onRoot: observe this new shadow root;
-   *   document: the page (defaults to the global document)
+   * @param {{onRoot?:(root:object)=>void, document?:object, now?:()=>number}} [opts] onRoot: observe this new
+   *   shadow root; document: the page (defaults to the global document); now: clock in ms (tests)
    */
   function createShadowTracker(opts = {}) {
     const onRoot = opts.onRoot || (() => {});
     const doc = () => opts.document || document;
+    const now = opts.now || (() => Date.now());
     const hosts = new Set(); // custom elements with an open shadow root, in the order they were found
     const definedTags = new Set(); // custom tags seen defined: their elements had their chance at a shadow root
     const undefinedTags = new Map(); // custom tag -> one element of it that was not defined yet
     const seenFields = new WeakSet(); // inputs and iframes already counted
     const customTags = new Set(); // custom tag names seen (for the busy page's query)
+    const watched = new Map(); // defined custom element without a shadow root yet -> {tag, until}
+    const lightTags = new Set(); // tags whose watched element got no shadow root in time: not watched again
     let candidates = null; // ':not(:defined),x-a,x-b', rebuilt when a tag was added
     let young = []; // hosts not walked and observed yet
     let queued = [];
@@ -82,17 +91,45 @@
       }
       const sr = el.shadowRoot;
       if (!sr) {
-        if (!definedTags.has(tag) && !undefinedTags.has(tag)) {
-          if (el.matches(':defined')) definedTags.add(tag);
-          else undefinedTags.set(tag, el);
+        if (definedTags.has(tag)) watch(el, tag);
+        else if (!undefinedTags.has(tag)) {
+          if (el.matches(':defined')) {
+            definedTags.add(tag);
+            watch(el, tag);
+          } else undefinedTags.set(tag, el);
         }
         return false;
       }
       if (hosts.has(el)) return false;
       hosts.add(el);
+      watched.delete(el);
+      lightTags.delete(tag);
       young.push(el);
       newFields(sr); // counted as seen; a new host means a rescan anyway
       return true;
+    }
+
+    /** A defined custom element without a shadow root: checked again on the next looks (see checkWatched) */
+    function watch(el, tag) {
+      if (watched.size >= MAX_WATCH || lightTags.has(tag) || watched.has(el)) return;
+      watched.set(el, { tag, until: now() + WATCH_MS });
+    }
+
+    /** Watched elements that attached a shadow root since become hosts; elements gone or out of time are dropped */
+    function checkWatched() {
+      let found = false;
+      const t = now();
+      for (const [el, w] of watched) {
+        if (!el.isConnected) watched.delete(el);
+        else if (el.shadowRoot) {
+          watched.delete(el);
+          if (checkCustom(el, w.tag)) found = true;
+        } else if (t >= w.until) {
+          watched.delete(el);
+          if (lightTags.size < MAX_TAGS) lightTags.add(w.tag);
+        }
+      }
+      return found;
     }
 
     /** Walk and observe the new hosts still in the page; true if their shadow trees brought something new */
@@ -262,6 +299,7 @@
       if (young.length && settle()) need = true;
       // Tags noted in earlier looks first: the ones found below were not defined a moment ago
       if (undefinedTags.size && checkUpgrades()) need = true;
+      if (watched.size && checkWatched()) need = true;
       if (fullPass) {
         if (walkAll(busyTicks === 1)) need = true;
         busyTicks = busyTicks > 0 ? busyTicks - 1 : BUSY_TICKS;
@@ -279,8 +317,21 @@
       note,
       look,
       roots,
-      /** New shadow roots wait for the next look: content.js schedules one even on a quiet page */
-      settling: () => young.length > 0,
+      /**
+       * New shadow roots wait for the next look, and watched elements may still attach one: content.js
+       * schedules a look even on a quiet page while this is true (at most WATCH_MS after the last watched one)
+       */
+      settling: () => young.length > 0 || watched.size > 0,
+      /**
+       * A custom element known to have an open shadow root (the focused host): tracked from now on, its shadow
+       * tree walked and observed at once. True if it is a new host.
+       */
+      adopt(el) {
+        if (!el || !el.shadowRoot || !isCustomElement(el) || hosts.has(el)) return false;
+        const added = checkCustom(el, tagOf(el));
+        while (young.length) settle();
+        return added;
+      },
       /** The page at start: its shadow roots (at any depth) are walked and observed at once (see inspectPage) */
       inspect(node) {
         const d = opts.document || (typeof document !== 'undefined' ? document : null);
@@ -289,7 +340,7 @@
         while (young.length) settle();
         return found;
       },
-      stats: () => ({ busy: fullPass, hosts: hosts.size, undefinedTags: undefinedTags.size, queued: queued.length }),
+      stats: () => ({ busy: fullPass, hosts: hosts.size, undefinedTags: undefinedTags.size, queued: queued.length, watched: watched.size }),
     };
   }
 

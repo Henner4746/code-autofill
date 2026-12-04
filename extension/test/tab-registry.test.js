@@ -226,7 +226,51 @@ test('codes still reach a waiting tab after a same-document navigation', async (
   await inWorker(w, 'broadcastCodes()');
   await settle(w);
   assert.deepEqual(
-    w.tabMessages.filter((m) => m.msg.type === 'codes').map((m) => [m.tabId, m.frameId]),
-    [[5, 0]],
+    w.tabMessages.filter((m) => m.msg.type === 'codes').map((m) => [m.tabId, m.documentId]),
+    [[5, 'doc-a']],
   );
+});
+
+test('codes go to the registered document; a failed send drops it, not a document that registered the frame again', async () => {
+  const documents = new Set(['doc-a']);
+  const w = await waitingWorker(documents);
+  // While the codes are on their way, the frame moved on to doc-b, which reports its code field
+  const send = w.ctx.chrome.tabs.sendMessage;
+  w.ctx.chrome.tabs.sendMessage = async (tabId, msg, opts) => {
+    if (msg.type === 'codes') {
+      documents.delete('doc-a');
+      documents.add('doc-b');
+      await w.send({ type: 'otp-field', hostname: 'login.contoso.test' }, top('doc-b'));
+    }
+    return send(tabId, msg, opts);
+  };
+  w.tabMessages.length = 0;
+  await inWorker(w, 'broadcastCodes()');
+  await settle(w);
+  const sent = w.tabMessages.filter((m) => m.msg.type === 'codes');
+  assert.deepEqual(sent.map((m) => [m.tabId, m.documentId]), [[5, 'doc-a']]); // failed: doc-a is gone
+  assert.deepEqual(inWorker(w, '[...otpTabs.get(5)]'), [[0, 'doc-b']]); // the new document still waits
+  w.ctx.chrome.tabs.sendMessage = send;
+
+  // The registered document itself is gone and nothing replaced it: dropped, the tab stops waiting
+  documents.delete('doc-b');
+  await inWorker(w, 'broadcastCodes()');
+  await settle(w);
+  assert.deepEqual(waiting(w), []);
+});
+
+test('a frame registered without a documentId still gets codes by its frameId', async () => {
+  const w = startWorker({ clock: { now: 5_000_000_000 }, tabs: { 5: URL_A }, documents: new Set() });
+  await w.ready();
+  await settle(w);
+  await w.send({ type: 'otp-field', hostname: 'login.contoso.test' }, { tab: { id: 5, url: URL_A }, frameId: 2 });
+  await settle(w);
+  w.tabMessages.length = 0;
+  await inWorker(w, 'broadcastCodes()');
+  await settle(w);
+  assert.deepEqual(
+    w.tabMessages.filter((m) => m.msg.type === 'codes').map((m) => [m.tabId, m.frameId, m.documentId]),
+    [[5, 2, undefined]],
+  );
+  assert.deepEqual(waiting(w), [5]);
 });

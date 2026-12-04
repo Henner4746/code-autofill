@@ -253,6 +253,10 @@ in the source and was never released, so its changes are listed here.
   no longer offered a second time; a network lost while the service starts
   is noticed; a token file interrupted by a crash falls back to its
   complete temporary copy.
+- Extension: a code field inside a web component that attaches its shadow
+  root after it was inserted is found again without a focus, and *Fill on
+  this page* reaches into open shadow roots; codes are sent to the frame's
+  current document, so a navigation during sending no longer drops it.
 - Android app: used codes keep a readable contrast; at 200 % font size the
   caution hint stays aligned and the client-ID fields are no longer cut off.
 - Extension: with three or more codes the suggestion bar scrolls and keeps

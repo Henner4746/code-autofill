@@ -572,3 +572,68 @@ test('isCustomElement: a hyphen in the tag, our own bar excluded', () => {
   assert.equal(S.isCustomElement(el('code-autofill-bar')), false);
   assert.equal(S.isCustomElement(null), false);
 });
+
+test('a defined custom element that attaches its shadow root later is found within a few seconds', () => {
+  let clock = 0;
+  const roots = [];
+  const late = el('x-late');
+  const t = S.createShadowTracker({ now: () => clock, onRoot: (r) => roots.push(r) });
+  assert.equal(rescans([added(late)], t), false); // defined, no shadow root yet
+  assert.equal(t.stats().watched, 1);
+  assert.equal(t.settling(), true); // content.js keeps looking while it is watched
+  clock += 600;
+  assert.equal(t.look(), false);
+  // attachShadow after a timeout: no mutation the observer would see
+  host(late, el('input'));
+  clock += 1000;
+  assert.equal(t.look(), true);
+  assert.deepEqual(t.roots(), [late.shadowRoot]);
+  assert.deepEqual(roots, [late.shadowRoot]);
+  assert.equal(t.stats().watched, 0);
+  assert.equal(t.settling(), false);
+  // A second element of the same tag is watched too (the tag is known as defined)
+  const late2 = el('x-late');
+  t.note([added(late2)]);
+  t.look();
+  host(late2, el('input'));
+  assert.equal(t.look(), true);
+  assert.deepEqual(t.roots(), [late.shadowRoot, late2.shadowRoot]);
+});
+
+test('watched elements: bounded, dropped when gone, and a tag without a shadow root in time is not watched again', () => {
+  let clock = 0;
+  const t = S.createShadowTracker({ now: () => clock });
+  const rows = Array.from({ length: 100 }, () => el('x-row'));
+  t.note([added(...rows)]);
+  t.look();
+  assert.ok(t.stats().watched <= 32 && t.stats().watched > 0);
+  const gone = el('x-gone');
+  t.note([added(gone)]);
+  t.look();
+  gone.isConnected = false;
+  t.look();
+  clock += 10000; // past the watch time: nothing attached a shadow root
+  assert.equal(t.look(), false);
+  assert.equal(t.stats().watched, 0);
+  assert.equal(t.settling(), false);
+  // x-row rendered in the light DOM: new ones are not watched any more
+  t.note([added(el('x-row'))]);
+  t.look();
+  assert.equal(t.stats().watched, 0);
+  // A light tag whose element does get a shadow root (when added with it) is a host as usual
+  const withRoot = host(el('x-row'), el('input'));
+  assert.equal(rescans([added(withRoot)], t), true);
+});
+
+test('adopt: a focused host not known yet is tracked and its shadow tree observed at once', () => {
+  const roots = [];
+  const t = S.createShadowTracker({ onRoot: (r) => roots.push(r) });
+  const inner = host(el('x-inner'), el('input'));
+  const outer = host(el('x-outer'), inner);
+  assert.equal(t.adopt(outer), true);
+  assert.deepEqual(t.roots(), [outer.shadowRoot, inner.shadowRoot]);
+  assert.deepEqual(roots, [outer.shadowRoot, inner.shadowRoot]);
+  assert.equal(t.adopt(outer), false);
+  assert.equal(t.adopt(el('x-plain')), false);
+  assert.equal(t.adopt(host(el('div'), el('input'))), false);
+});

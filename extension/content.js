@@ -707,11 +707,25 @@
   addEventListener('resize', () => barFor && bar && bar.host.style.display !== 'none' && positionBar(barFor));
 
   /**
+   * The focused element, inside open shadow roots too (document.activeElement is only the outermost host).
+   * Hosts on the way are tracked from now on, so the scan also looks into their shadow roots.
+   */
+  function deepActiveElement() {
+    let a = document.activeElement;
+    for (let i = 0; i < 32 && a && a.shadowRoot; i++) {
+      shadows.adopt(a);
+      if (!a.shadowRoot.activeElement) break;
+      a = a.shadowRoot.activeElement;
+    }
+    return a;
+  }
+
+  /**
    * "Fill on this page" from the popup: fill the code field of this frame through the same path as a click
    * in the suggestion bar. Only frames with a code field answer; the code must belong to the page.
    */
   function fillFromPopup(msg) {
-    if (!currentTarget || !anchorOf(currentTarget).isConnected) scan(document.activeElement);
+    if (!currentTarget || !anchorOf(currentTarget).isConnected) scan(deepActiveElement());
     if (!currentTarget || !msg.code) return null;
     if (msg.topHost && !topHost) topHost = msg.topHost;
     if (!Origin.matchesHere(msg.code, pageHost())) return { ok: false, reason: 'foreign' };
@@ -731,4 +745,5 @@
 
   shadows.inspect(document.documentElement); // open shadow roots already in the page (observed from now on)
   scan();
+  if (shadows.settling()) scheduleLook(); // components that may still attach a shadow root (no mutation tells)
 })();

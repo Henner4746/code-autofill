@@ -190,7 +190,11 @@ async function render() {
   if (!codes.length) {
     const empty = document.createElement('li');
     empty.className = 'empty';
-    empty.textContent = on ? t('popupEmpty') : t('popupEmptyNoSource');
+    // The sign-in hint only when no source is set up for certain: not when the status request failed, nor
+    // when a companion is configured but disconnected for the moment
+    const noSource = !!(st && st.auth && !st.connected && st.hasToken === false &&
+      ['google', 'microsoft'].every((p) => st.auth[p] && st.auth[p].email === null));
+    empty.textContent = noSource ? t('popupEmptyNoSource') : t('popupEmpty');
     list.appendChild(empty);
     return;
   }
