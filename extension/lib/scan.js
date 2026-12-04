@@ -15,6 +15,8 @@
   const BUSY_TICKS = 5; // then look at added subtrees again
   const SETTLE_NOW = 50; // new shadow roots per look walked and observed at once; more wait for the next look
   const MAX_TAGS = 200; // custom tag names kept for the busy page's query (more: walk every element instead)
+  // Elements with a hyphen in their tag name: custom elements (and a few SVG elements, which the walk counts too)
+  const CUSTOM_XPATH = "//*[contains(local-name(), '-')]";
   const escape = (tag) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(tag) : tag);
 
   function tagOf(node) {
@@ -196,6 +198,30 @@
       return found;
     }
 
+    /**
+     * The page at start: the same answers as inspectTree(page), but the browser finds the inputs, iframes and
+     * custom elements of the light DOM (one query, one XPath), so JavaScript touches only those, not every
+     * element. Small pages and frames hold few or none of them. Null where XPath is missing or fails (the
+     * caller walks the page then).
+     */
+    function inspectPage(d) {
+      if (typeof d.evaluate !== 'function') return null;
+      let list;
+      try {
+        // 7 = XPathResult.ORDERED_NODE_SNAPSHOT_TYPE: tree order, as the walk finds them
+        list = d.evaluate(CUSTOM_XPATH, d, null, 7, null);
+      } catch {
+        return null;
+      }
+      let found = newFields(d);
+      for (let i = 0; i < list.snapshotLength; i++) {
+        const el = list.snapshotItem(i);
+        const tag = el.localName;
+        if (!OWN_TAGS.has(tag) && checkCustom(el, tag)) found = true;
+      }
+      return found;
+    }
+
     /** Known open shadow roots of hosts still in the page (hosts that left are forgotten) */
     function roots() {
       const out = [];
@@ -255,9 +281,11 @@
       roots,
       /** New shadow roots wait for the next look: content.js schedules one even on a quiet page */
       settling: () => young.length > 0,
-      /** The page at start: its shadow roots (at any depth) are walked and observed at once */
+      /** The page at start: its shadow roots (at any depth) are walked and observed at once (see inspectPage) */
       inspect(node) {
-        const found = inspectTree(node);
+        const d = opts.document || (typeof document !== 'undefined' ? document : null);
+        const page = d && node === d.documentElement ? inspectPage(d) : null;
+        const found = page === null ? inspectTree(node) : page;
         while (young.length) settle();
         return found;
       },

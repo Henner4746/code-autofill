@@ -1,4 +1,4 @@
-// GENERIERT aus companion/src/extract.js – nicht von Hand ändern, sondern: node scripts/sync-shared.js
+// GENERATED from companion/src/extract.js - do not edit by hand, run: node scripts/sync-shared.js
 (function (root) {
   const module = { exports: {} };
 'use strict';

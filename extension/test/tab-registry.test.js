@@ -3,7 +3,9 @@
 // Tests for the service worker's list of tabs waiting for a code (background.js): a tab stops waiting when
 // its documents went away (navigation to another document), when the content script reports that the code
 // field is gone, or when it is closed. A same-document navigation (pushState, #hash) keeps it waiting.
-// While no tab waits, the worker has no tabs.onUpdated listener (it would wake it on every page load).
+// While no tab waits, the worker has no tabs.onUpdated listener (it would wake it on every page load), and no
+// tabs.onRemoved listener unless a tab holds the popup's "don't auto-submit" offer (it would wake it on every
+// closed tab).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -35,11 +37,62 @@ async function waitingWorker(documents = new Set(['doc-a'])) {
   return w;
 }
 
-test('no tabs.onUpdated listener while no tab waits for a code', async () => {
+const listening = (w) => [w.ctx.chrome.tabs.onUpdated.listeners.length, w.ctx.chrome.tabs.onRemoved.listeners.length];
+
+test('no tabs.onUpdated or tabs.onRemoved listener while no tab waits for a code', async () => {
   const w = startWorker({ clock: { now: 5_000_000_000 } });
   await w.ready();
   await settle(w);
-  assert.equal(w.ctx.chrome.tabs.onUpdated.listeners.length, 0);
+  assert.deepEqual(listening(w), [0, 0]);
+});
+
+test('both tab listeners while a tab waits; none once its field is gone', async () => {
+  const w = await waitingWorker();
+  assert.deepEqual(listening(w), [1, 1]);
+  await w.send({ type: 'otp-field-gone' }, top('doc-a'));
+  await settle(w);
+  assert.deepEqual(listening(w), [0, 0]);
+});
+
+test('the popup offer not to auto-submit keeps only tabs.onRemoved, until the tab closes or the offer runs out', async () => {
+  const clock = { now: 5_000_000_000 };
+  const w = startWorker({ clock, tabs: { 5: URL_A, 6: URL_A } });
+  await w.ready();
+  await settle(w);
+  await w.send({ type: 'otp-field', hostname: 'login.contoso.test' }, top('doc-a'));
+  await w.send({ type: 'auto-submitted' }, top('doc-a'));
+  await w.send({ type: 'otp-field-gone' }, top('doc-a'));
+  await settle(w);
+  assert.deepEqual(listening(w), [0, 1]);
+  for (const fn of [...w.ctx.chrome.tabs.onRemoved.listeners]) fn(5);
+  await settle(w);
+  assert.deepEqual(listening(w), [0, 0]);
+
+  await w.send({ type: 'auto-submitted' }, top('doc-c', URL_A, 6));
+  await settle(w);
+  assert.deepEqual(listening(w), [0, 1]);
+  assert.ok(w.alarms.has('keepalive'));
+  clock.now += 10 * 60_000 + 1;
+  w.fire('keepalive');
+  await settle(w);
+  assert.deepEqual(listening(w), [0, 0]);
+  assert.equal(w.alarms.has('keepalive'), false);
+});
+
+test('a worker restarted while a tab waits starts without tab listeners and registers them again on demand', async () => {
+  const w = await waitingWorker();
+  assert.deepEqual(listening(w), [1, 1]);
+  // The registry lives in memory: the new worker knows no waiting tab, so it must not keep either listener
+  const w2 = startWorker({ clock: { now: 5_000_060_000 }, tabs: { 5: URL_A }, session: w.session, alarms: w.alarms });
+  await w2.ready();
+  await settle(w2);
+  assert.deepEqual(listening(w2), [0, 0]);
+  await w2.send({ type: 'otp-field', hostname: 'login.contoso.test' }, top('doc-a'));
+  await settle(w2);
+  assert.deepEqual(listening(w2), [1, 1]);
+  for (const fn of [...w2.ctx.chrome.tabs.onRemoved.listeners]) fn(5);
+  await settle(w2);
+  assert.deepEqual(listening(w2), [0, 0]);
 });
 
 test('navigating to another document: the tab stops waiting, the keepalive alarm and the listener go', async () => {

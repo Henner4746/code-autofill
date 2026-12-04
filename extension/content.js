@@ -10,7 +10,7 @@
   const { t, ago } = self.CAI18n;
 
   // ---------------------------------------------------------------------------
-  // 1) Code-Felder erkennen
+  // 1) Detecting code fields
   // ---------------------------------------------------------------------------
 
   const OTP_HINT = /(one[-_ ]?time|otp|totp|hotp|2fa|mfa|two[-_ ]?factor|verif|passcode|security[-_ ]?code|sicherheits|bestätig|bestaetig|einmal|auth(entication)?[-_ ]?code|login[-_ ]?code|sign[-_ ]?in[-_ ]?code|sms[-_ ]?code|smscode|\btan\b|mtan|pin|\botc\b|_otc|\bott|idvpin|totppin|confirmation[-_ ]?code|access[-_ ]?code|\bcode\b|[-_]code\b|code[-_]|código|codigo|\bkod\b|codice)/i;
@@ -81,7 +81,7 @@
   }
 
   /**
-   * Bewertet ein einzelnes Eingabefeld: 0 = kein Code-Feld, höher = sicherer. Only scores >= MIN_SCORE are
+   * Scores one input field: 0 = no code field, higher = more certain. Only scores >= MIN_SCORE are
    * used, so a field that cannot reach it (even with the page-text bonus) returns 0 before layout is read.
    */
   function otpScore(el) {
@@ -97,10 +97,10 @@
     if (max >= 4 && max <= 10) score += 2;
     const im = (el.getAttribute('inputmode') || '').toLowerCase();
     if (im === 'numeric' || im === 'decimal' || el.type === 'tel' || el.type === 'number') score += 1;
-    if (el.type === 'password' && !OTP_HINT.test(text)) return 0; // normales Passwortfeld
+    if (el.type === 'password' && !OTP_HINT.test(text)) return 0; // ordinary password field
     if (ac && NOT_OTP_AUTOCOMPLETE.test(ac)) score -= 6;
     if (score + 2 < MIN_SCORE || !isVisible(el)) return 0;
-    // Seitentext als Hinweis (z. B. "Code eingeben" als Überschrift)
+    // Page text as a hint (e.g. "Enter code" as a heading)
     if (score < MIN_SCORE && PAGE_HINT.test(document.title + ' ' + nearbyText(el))) score += 2;
     return score;
   }
@@ -111,7 +111,7 @@
     return (n.innerText || '').slice(0, 400);
   }
 
-  /** Mehrere Einzel-Ziffern-Felder nebeneinander (z. B. 6 Kästchen) */
+  /** Several single-digit fields side by side (e.g. 6 boxes) */
   function findSplitGroup(el) {
     if (!(el instanceof HTMLInputElement) || el.maxLength !== 1 || !isVisible(el)) return null;
     let container = el.parentElement;
@@ -133,7 +133,7 @@
 
   function* allInputs() {
     yield* document.querySelectorAll('input');
-    // offene Shadow-DOMs mit durchsuchen
+    // search open shadow roots too
     // (most component shadow roots hold no input: one query without a list for those)
     for (const root of shadows.roots()) if (root.querySelector('input')) yield* root.querySelectorAll('input');
   }
@@ -184,7 +184,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 2) Werte so setzen, dass React/Angular/Vue sie übernehmen
+  // 2) Setting values so that React/Angular/Vue pick them up
   // ---------------------------------------------------------------------------
 
   const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -206,13 +206,13 @@
       return target.el.value === code || target.el.value.replace(/\D/g, '') === code;
     }
     const els = target.els;
-    // Erst Einfügen probieren – viele Kästchen-Komponenten verteilen den Code selbst
+    // Try a paste first: many code-box components spread the code themselves
     try {
       const dt = new DataTransfer();
       dt.setData('text/plain', code);
       els[0].focus();
       els[0].dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-    } catch { /* ignorieren */ }
+    } catch { /* ignore */ }
     const joined = () => els.map((e) => e.value).join('');
     if (joined() === code.slice(0, els.length)) return true;
     for (let i = 0; i < els.length && i < code.length; i++) {
@@ -227,7 +227,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 3) Automatisch absenden – nur wenn der Code zur Seite passt
+  // 3) Automatic submit, only when the code belongs to the page
   // ---------------------------------------------------------------------------
 
   const SUBMIT_TEXT = /^(weiter|bestätigen|bestaetigen|verifizieren|überprüfen|prüfen|anmelden|einloggen|fortfahren|absenden|senden|ok|verify|next|submit|continue|confirm|sign in|log ?in|done|fertig|code bestätigen|code senden|verify code|confirm code|ja|yes)$/i;
@@ -255,7 +255,7 @@
     clearTimeout(pendingSubmit);
     pendingSubmit = setTimeout(() => {
       pendingSubmit = 0;
-      // Viele Seiten schicken bei vollständigem Code selbst ab – dann nichts mehr tun
+      // Many pages submit on their own once the code is complete: then do nothing more
       if (location.href !== startUrl || !field.isConnected || !isVisible(field)) return;
       const btn = findSubmitButton(field);
       if (btn) btn.click();
@@ -268,7 +268,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 4) Vorschlagsleiste (wie die Leiste über der Handy-Tastatur)
+  // 4) Suggestion bar (like the bar above a phone keyboard)
   // ---------------------------------------------------------------------------
 
   let bar = null;
@@ -305,7 +305,7 @@
     el.setAttribute('aria-label', t('barLabel'));
     const live = root.querySelector('.sr');
     (document.body || document.documentElement).appendChild(host);
-    // Oberste Ebene (Popover-API), damit Dialoge der Seite die Leiste nicht verdecken
+    // Top layer (Popover API), so the page's dialogs do not cover the bar
     try {
       host.setAttribute('popover', 'manual');
       host.style.cssText += 'margin:0;padding:0;border:0;background:transparent;inset:auto;overflow:visible;';
@@ -425,7 +425,7 @@
       chip.className = 'chip' + (Origin.matchesHere(c, here) ? ' match' : '') + (foreign ? ' warn' : '');
       const code = document.createElement('span');
       code.className = 'code';
-      // Schutz vor gefälschten Login-Seiten: Code eines anderen Dienstes erst nach Bestätigung zeigen
+      // Guard against fake login pages: a code of another service is shown only after a confirming click
       code.textContent = Origin.displayCode(c, here);
       const meta = document.createElement('span');
       meta.className = 'meta';
@@ -437,7 +437,7 @@
         chip.setAttribute('aria-label', `${t('barMaskedCode', String(c.code).slice(-2))}. ${meta.textContent}`);
         chip.setAttribute('aria-pressed', 'false');
       }
-      chip.addEventListener('mousedown', (e) => e.preventDefault()); // Fokus im Feld lassen
+      chip.addEventListener('mousedown', (e) => e.preventDefault()); // keep the focus in the field
       let armed = !foreign;
       chip.addEventListener('click', () => {
         if (!armed) {
@@ -523,7 +523,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 5) Ablauf
+  // 5) Flow
   // ---------------------------------------------------------------------------
 
   const filledIds = new Set();
@@ -539,8 +539,8 @@
     return t.kind === 'single' ? t.el : t.els[0];
   }
 
-  // Maßgeblich ist die Adresse der Hauptseite (vom Hintergrundskript geliefert). Ein Microsoft-Login
-  // in einem Frame auf einer fremden Seite zählt damit NICHT als Microsoft.
+  // What counts is the address of the top-level page (delivered by the service worker). A Microsoft login
+  // in a frame on another site therefore does NOT count as Microsoft.
   function pageHost() {
     if (topHost) return topHost;
     try {
@@ -563,7 +563,7 @@
   function tryAuto() {
     if (!currentTarget || !anchorOf(currentTarget).isConnected) return false;
     const anchor = anchorOf(currentTarget);
-    if (currentTarget.kind === 'single' && anchor.value && anchor.value.length >= 4) return false; // schon ausgefüllt
+    if (currentTarget.kind === 'single' && anchor.value && anchor.value.length >= 4) return false; // already filled in
     const here = pageHost();
     // Origin binding, freshness and the finance / TAN / spam / unverified rules live in lib/origin.js
     const match = usable().find((c) => Origin.shouldAutoFill(c, here));
@@ -594,7 +594,7 @@
     if (resp.topHost) topHost = resp.topHost;
     if (!currentTarget) return;
     if (tryAuto()) return;
-    // Neuer Code, der nicht zur Seite passt: Leiste trotzdem anzeigen (wie die Handy-Tastatur)
+    // A new code that does not belong to the page: show the bar anyway (like a phone keyboard)
     if (newCodeId && usable().some((c) => c.id === newCodeId) && Date.now() >= dismissedUntil) showBar(currentTarget, usable());
     else refreshBar();
   }
@@ -655,7 +655,7 @@
       chrome.runtime.sendMessage({ type: 'get-codes' }).then((r) => onCodes(r, null)).catch(() => {});
       return;
     }
-    // Kein erkanntes Code-Feld, aber ganz frischer Code (< 3 Min.): trotzdem anbieten. Fields that can never get
+    // No detected code field, but a very fresh code (< 3 min): offer it anyway. Fields that can never get
     // the offer do not wake the service worker; a frame that had a code field still asks (keeps its mail burst).
     const offerable = () => FIELD_TYPES.has((el.getAttribute('type') || '').toLowerCase()) && !NOT_OTP.test(attrText(el));
     if (!reported && !offerable()) return;

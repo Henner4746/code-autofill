@@ -1,11 +1,11 @@
 'use strict';
 
-// Übernimmt die gemeinsamen Teile aus dem Companion in die Erweiterung:
-//   companion/src/extract.js   -> extension/lib/extract.js   (in eine IIFE verpackt, setzt self.CAExtract)
+// Copies the parts shared with the companion into the extension:
+//   companion/src/extract.js   -> extension/lib/extract.js   (wrapped in an IIFE, sets self.CAExtract)
 //   companion/src/services.json -> extension/lib/services.json
 //   companion/src/mailauth.js  -> extension/lib/mailauth.js  (IIFE, sets self.CAMailAuth; registrable() comes from lib/origin.js)
-// Aufruf:  node scripts/sync-shared.js          (schreibt die Kopien)
-//          node scripts/sync-shared.js --check  (bricht ab, wenn die Kopien veraltet sind – für CI)
+// Usage:  node scripts/sync-shared.js          (writes the copies)
+//         node scripts/sync-shared.js --check  (fails when the copies are out of date, for CI)
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -16,7 +16,7 @@ const SRC = path.join(EXT, '..', 'companion', 'src');
 function wrappedExtract() {
   const src = fs.readFileSync(path.join(SRC, 'extract.js'), 'utf8').replace(/\r\n/g, '\n');
   return [
-    '// GENERIERT aus companion/src/extract.js – nicht von Hand ändern, sondern: node scripts/sync-shared.js',
+    '// GENERATED from companion/src/extract.js - do not edit by hand, run: node scripts/sync-shared.js',
     '(function (root) {',
     '  const module = { exports: {} };',
     src.trimEnd(),
@@ -69,13 +69,13 @@ for (const t of targets) {
   const current = fs.existsSync(t.file) ? fs.readFileSync(t.file, 'utf8').replace(/\r\n/g, '\n') : null;
   if (current === t.content) continue;
   if (check) {
-    console.error(`veraltet: ${path.relative(EXT, t.file)} – bitte "node scripts/sync-shared.js" ausführen`);
+    console.error(`out of date: ${path.relative(EXT, t.file)} - run "node scripts/sync-shared.js"`);
     stale++;
   } else {
     fs.mkdirSync(path.dirname(t.file), { recursive: true });
     fs.writeFileSync(t.file, t.content);
-    console.log(`aktualisiert: ${path.relative(EXT, t.file)}`);
+    console.log(`updated: ${path.relative(EXT, t.file)}`);
   }
 }
 if (check && stale) process.exit(1);
-if (check) console.log('gemeinsame Dateien aktuell');
+if (check) console.log('shared files up to date');

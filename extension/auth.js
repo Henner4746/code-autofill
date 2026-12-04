@@ -1,19 +1,19 @@
 'use strict';
 
-// Anmeldung bei Google und Microsoft direkt in der Erweiterung (chrome.identity.launchWebAuthFlow).
-//  - Google:    Implicit Flow (Zugriffstoken ~1 h), stille Erneuerung mit prompt=none solange der
-//               Browser bei Google angemeldet ist. Kein Client-Geheimnis nötig.
-//  - Microsoft: Authorization Code + PKCE (Plattform "Single-page application"). Refresh-Token gilt 24 h;
-//               nach ~20 h holt die Erweiterung still einen neuen (prompt=none), solange der Browser bei
-//               Microsoft angemeldet ist.
-// Zugriffstokens liegen nur in chrome.storage.session (Arbeitsspeicher), Konten in chrome.storage.local.
+// Sign-in with Google and Microsoft directly in the extension (chrome.identity.launchWebAuthFlow).
+//  - Google:    implicit flow (access token ~1 h), renewed silently with prompt=none while the browser is
+//               signed in to Google. No client secret needed.
+//  - Microsoft: authorization code + PKCE (platform "Single-page application"). The refresh token lasts 24 h;
+//               after ~20 h the extension silently gets a new one (prompt=none) while the browser is signed
+//               in to Microsoft.
+// Access tokens live only in chrome.storage.session (memory), accounts in chrome.storage.local.
 
 (function (root) {
   const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
   const GOOGLE_SCOPE = 'openid email https://www.googleapis.com/auth/gmail.readonly';
   const MS_BASE = 'https://login.microsoftonline.com/consumers/oauth2/v2.0';
   const MS_SCOPE = 'openid offline_access email https://graph.microsoft.com/Mail.Read';
-  const MS_RT_RENEW_MS = 20 * 60 * 60 * 1000; // SPA-Refresh-Tokens laufen nach 24 h ab
+  const MS_RT_RENEW_MS = 20 * 60 * 60 * 1000; // SPA refresh tokens expire after 24 h
   const t = (key, subs) => root.CAI18n.t(key, subs); // lib/i18n.js, loaded before this file
 
   class AuthNeeded extends Error {
@@ -50,7 +50,7 @@
     return GRANT_ERRORS.has(String(code || '').toLowerCase()) && !offline() ? 'grant' : 'transient';
   }
 
-  // ---------------------------------------------------------------- Hilfen
+  // ---------------------------------------------------------------- helpers
 
   function b64url(bytes) {
     let s = '';
@@ -76,14 +76,14 @@
   }
 
   async function clientId(provider) {
-    const { clientIds = {} } = await chrome.storage.local.get('clientIds'); // eigene IDs aus "Erweitert"
+    const { clientIds = {} } = await chrome.storage.local.get('clientIds'); // own client IDs from "Advanced"
     const cfg = root.CA_CONFIG || {};
     const builtIn = provider === 'google' ? cfg.googleWebClientId : cfg.microsoftClientId;
     return (clientIds[provider] || builtIn || '').trim();
   }
 
   function redirectUrl() {
-    return chrome.identity.getRedirectURL(); // https://<erweiterungs-id>.chromiumapp.org/
+    return chrome.identity.getRedirectURL(); // https://<extension-id>.chromiumapp.org/
   }
 
   async function getAccounts() {
@@ -218,13 +218,13 @@
 
   async function microsoftRefresh(account) {
     const j = await msTokenRequest({ grant_type: 'refresh_token', refresh_token: account.refreshToken });
-    // Ein erneuertes SPA-Refresh-Token behält das ursprüngliche Ablaufdatum -> rtBornAt bleibt
+    // A renewed SPA refresh token keeps the original expiry -> rtBornAt stays
     await setAccount('microsoft', { refreshToken: j.refresh_token || account.refreshToken });
     await setSessionToken('microsoft', j.access_token, j.expires_in);
     return j.access_token;
   }
 
-  // ---------------------------------------------------------------- Anmeldeprobleme (pro Anbieter)
+  // ---------------------------------------------------------------- sign-in problems (per provider)
 
   // Which providers need the user to sign in again, and which got a 401 right after a forced token refresh.
   // Kept in chrome.storage.session (RAM) so a service-worker restart does not clear the other provider's badge.
@@ -283,9 +283,9 @@
     });
   }
 
-  // ---------------------------------------------------------------- öffentliche Funktionen
+  // ---------------------------------------------------------------- public functions
 
-  /** Interaktive Anmeldung (Knopf in den Einstellungen oder Klick auf die Benachrichtigung) */
+  /** Interactive sign-in (button in the options page or a click on the notification) */
   async function signIn(provider) {
     if (provider === 'google') {
       const token = await googleAuthorize({ interactive: true, consent: true });
@@ -305,13 +305,13 @@
   }
 
   /**
-   * Gültiges Zugriffstoken – erneuert still.
+   * A valid access token, renewed silently.
    * Throws AuthNeeded (and notifies once) only when the grant is gone: invalid_grant, or a silent flow that
    * needs the user. Offline, network errors and 5xx throw an error with `transient: true` and notify nobody.
    */
   async function getToken(provider) {
     const account = (await getAccounts())[provider];
-    if (!account) return null; // nicht angemeldet
+    if (!account) return null; // not signed in
     const cached = await getSessionToken(provider);
     if (cached) return cached;
     let refreshRejected = false;
@@ -323,7 +323,7 @@
           return await microsoftRefresh(account);
         } catch (e) {
           refreshRejected = e.kind === 'grant'; // invalid_grant: the refresh token is dead
-          /* weiter mit stiller Neu-Anmeldung */
+          /* fall through to a silent sign-in */
         }
       }
       return await microsoftAuthorize({ interactive: false, loginHint: account.email });
@@ -336,7 +336,7 @@
     }
   }
 
-  /** Vom Alarm aufgerufen: Microsoft-Refresh-Token rechtzeitig vor Ablauf (24 h) still erneuern */
+  /** Called by the alarm: silently renew the Microsoft refresh token before it expires (24 h) */
   async function maintain() {
     const ms = (await getAccounts()).microsoft;
     if (!ms || !ms.rtBornAt || Date.now() - ms.rtBornAt < MS_RT_RENEW_MS) return;
@@ -356,7 +356,7 @@
     return out;
   }
 
-  /** Zugriffstoken verwerfen, beim nächsten getToken wird still erneuert */
+  /** Drop the access token; the next getToken renews it silently */
   async function invalidate(provider) {
     await setSessionToken(provider, null);
   }

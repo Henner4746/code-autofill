@@ -1,8 +1,8 @@
 'use strict';
 
-// Gleiche Entscheidungen wie im Companion (services.js, mailauth.js, ingest.js), für Mails, die die
-// Erweiterung selbst abruft: Code finden, Dienst/Login-Domains bestimmen, entscheiden, ob automatisch
-// abgeschickt werden darf. Läuft im Service Worker (self.CAPipeline) und unter Node (Tests).
+// The same decisions as in the companion (services.js, mailauth.js, ingest.js), for mail the extension
+// fetches itself: find the code, determine the service and login domains, decide whether it may be
+// submitted automatically. Runs in the service worker (self.CAPipeline) and under Node (tests).
 
 (function (root) {
   // Domain rules (registrable domain, finance list, TAN words) live in lib/origin.js, the sender check in
@@ -23,7 +23,7 @@
     'mcsv.net', 'postmarkapp.com', 'sendinblue.com', 'brevo.com', 'mailjet.com', 'zendesk.com', 'freshdesk.com',
   ]);
 
-  /** Dienstliste aufbereiten (wie companion/src/services.js) */
+  /** Prepare the service list (like companion/src/services.js) */
   function prepareServices(list) {
     return (list || []).map((s) => ({
       ...s,
@@ -43,7 +43,7 @@
     return [...new Set(arr.filter(Boolean))];
   }
 
-  /** Herkunft einer Mail: nur die echte Absenderdomain zählt, nie der Text */
+  /** Origin of a mail: only the real sender domain counts, never the text */
   function resolveMailOrigin(services, from, originDomain) {
     if (originDomain) {
       const d = registrable(originDomain);
@@ -72,13 +72,13 @@
     return x;
   }
 
-  /** Nur den Code finden (vor dem teuren Nachladen von Kopfzeilen) */
+  /** Only find the code (before the costly fetch of headers) */
   function findCode(msg) {
     return extractor().extractCode([msg.subject, msg.text].filter(Boolean).join('\n'));
   }
 
   /**
-   * Mail -> Code-Objekt in der Form, die content.js erwartet (oder null).
+   * Mail -> code object in the shape content.js expects (or null).
    * @param {{source:'gmail'|'outlook', id:string, from:string, fromName?:string, subject?:string, text:string,
    *          receivedAt:number, authResults?:string[]|null, spam?:boolean}} msg
    */
@@ -88,7 +88,7 @@
     const origin = resolveMailOrigin(services, msg.from, found.originDomain);
     const fromDomain = registrable(String(msg.from || '').toLowerCase().split('@').pop());
     const auth = msg.authResults || [];
-    // Eigene Sicherheitsmails von Microsoft an Outlook.com tragen intern oft keinen Authentication-Results-Header
+    // Microsoft's own security mails to Outlook.com often carry no Authentication-Results header (internal delivery)
     const internalMs = msg.source === 'outlook' && !auth.length && origin.service && origin.service.id === 'microsoft';
     const trusted = origin.domains.length > 0 && !msg.spam && (internalMs || senderVerified(auth, fromDomain));
     const autoSubmit = trusted && !(origin.service && origin.service.noAuto) && !originLib().PAYMENT_RE.test(fullText);

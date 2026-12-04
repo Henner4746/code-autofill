@@ -1,26 +1,26 @@
 'use strict';
 
-// Hintergrund der Erweiterung. Zwei Quellen für Codes:
-//  1. Direkt angemeldete Konten (Gmail, Outlook.com): Sobald eine Seite ein Code-Feld zeigt, fragt die
-//     Erweiterung die Postfächer 3 Minuten lang alle 3 Sekunden ab (lib/mail.js, lib/pipeline.js, auth.js).
-//  2. Optional der Code-Dienst auf dem PC (Companion) per WebSocket – liefert u. a. SMS-Codes vom Handy.
-// Seit Chrome 116 hält eine aktive WebSocket-Verbindung mit Verkehr alle < 30 s den Service Worker wach.
+// Service worker of the extension. Two sources of codes:
+//  1. Accounts signed in directly (Gmail, Outlook.com): as soon as a page shows a code field, the extension
+//     polls the mailboxes every 3 seconds for 3 minutes (lib/mail.js, lib/pipeline.js, auth.js).
+//  2. Optionally the code service on the PC (companion) over a WebSocket; it also delivers SMS codes from the phone.
+// Since Chrome 116 an active WebSocket with traffic at least every 30 s keeps the service worker alive.
 
 importScripts('config.js', 'lib/i18n.js', 'lib/extract.js', 'lib/origin.js', 'lib/mailauth.js', 'lib/pipeline.js', 'lib/burst.js', 'lib/mail.js', 'auth.js');
 
 const DEFAULTS = { port: 47823, token: '', autoSubmit: true, noAutoSubmitSites: [] };
 const NO_AUTO_SUBMIT_MAX = 200; // cap for the per-site "don't auto-submit" list in storage.local
-const BURST_MS = 180_000; // so lange nach dem Erscheinen eines Code-Felds abfragen
+const BURST_MS = 180_000; // poll this long after a code field appeared
 const BURST_INTERVAL_MS = 3_000;
-const LOOKBACK_MS = 5 * 60_000; // Mails der letzten 5 Minuten beim Start mitnehmen
+const LOOKBACK_MS = 5 * 60_000; // on start, include mails from the last 5 minutes
 const CODE_MAX_AGE_MS = 10 * 60_000; // codes live in RAM for at most 10 minutes
 const CODES_KEY = 'codes'; // key in chrome.storage.session
 
 let ws = null;
-let codes = []; // neueste zuerst
+let codes = []; // newest first
 let connected = false;
 let retry = 0;
-const otpTabs = new Map(); // tabId -> Map(frameId -> documentId) mit erkanntem Code-Feld
+const otpTabs = new Map(); // tabId -> Map(frameId -> documentId) of frames with a detected code field
 // tabId -> { site, at } of the last automatic submit in that tab (memory only), so the popup can still
 // offer "Don't auto-submit on this site" after the page has moved on
 const autoSubmitted = new Map();
@@ -154,14 +154,14 @@ async function addNoAutoSubmitSite(pageUrl) {
   return site;
 }
 
-// ------------------------------------------------------------------ optional: Code-Dienst auf dem PC
+// ------------------------------------------------------------------ optional: code service on the PC
 
 async function connect() {
   await ready; // restore saved codes before new ones arrive
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
   const s = await settings();
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
-  if (!s.token) return; // Companion ist optional
+  if (!s.token) return; // the companion is optional
   try {
     ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws?token=${encodeURIComponent(s.token)}`);
   } catch {
@@ -208,7 +208,7 @@ function scheduleReconnect() {
   setTimeout(connect, Math.min(1000 * 2 ** retry, 30_000));
 }
 
-// Herzschlag: hält Verbindung + Service Worker am Leben
+// Heartbeat: keeps the connection and the service worker alive
 setInterval(() => {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping' }));
   ready.then(() => prune());
@@ -224,8 +224,8 @@ let keepaliveQueue = Promise.resolve();
 function updateKeepalive() {
   keepaliveQueue = keepaliveQueue
     .then(async () => {
-      const now = Date.now();
-      const offer = [...autoSubmitted.values()].some((e) => now - e.at <= AUTO_SUBMITTED_OFFER_MS);
+      pruneAutoSubmitted();
+      const offer = autoSubmitted.size > 0;
       const need = codes.length > 0 || otpTabs.size > 0 || offer || !!(await settings()).token;
       if (keepaliveOn === null) keepaliveOn = !!(await chrome.alarms.get(KEEPALIVE));
       if (need === keepaliveOn) return;
@@ -263,7 +263,7 @@ chrome.runtime.onInstalled.addListener((d) => {
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && ['port', 'token', 'autoSubmit', 'noAutoSubmitSites'].some((k) => k in changes)) dropSettings();
-  // Nur Änderungen an der Companion-Verbindung lösen einen Neuaufbau aus (nicht Tokens/Konten)
+  // Only changes to the companion connection reconnect (not tokens or accounts)
   if (area !== 'local' || !('port' in changes || 'token' in changes)) return;
   updateKeepalive();
   if (ws) ws.close();
@@ -276,7 +276,7 @@ chrome.notifications.onClicked.addListener((id) => {
   if (m) self.CAAuth.signIn(m[1]).catch((e) => console.warn('[auth]', e.message));
 });
 
-// ------------------------------------------------------------------ Postfächer abfragen (Burst)
+// ------------------------------------------------------------------ polling the mailboxes (burst)
 
 const burst = { until: 0, since: 0, timer: null, found: false, gmail: null, skip: new Set(), gen: 0 };
 const seenMail = new Set();
@@ -284,13 +284,13 @@ const seenMail = new Set();
 function startMailBurst() {
   const now = Date.now();
   if (burst.until > now && !burst.found) {
-    burst.until = now + BURST_MS; // läuft schon -> verlängern
+    burst.until = now + BURST_MS; // already running -> extend it
     return;
   }
   burst.until = now + BURST_MS;
   burst.since = now - LOOKBACK_MS;
   burst.found = false;
-  burst.gmail = { historyId: null }; // erster Abruf per Liste (after:), danach per History
+  burst.gmail = { historyId: null }; // first poll by list (after:), then by history
   burst.skip = new Set();
   clearTimeout(burst.timer);
   pollLoop(++burst.gen); // a loop of an earlier burst that is still mid-poll stops by itself
@@ -341,7 +341,7 @@ async function pollProvider(provider, fn) {
     await fn();
     await self.CAAuth.healthy(provider); // a working call clears this provider's sign-in problem (not the other's)
   } catch (e) {
-    if (e.authNeeded) burst.skip.add(provider); // Nutzer muss klicken -> Benachrichtigung ist schon da
+    if (e.authNeeded) burst.skip.add(provider); // the user has to click -> the notification is already there
     else if (e.status === 401) {
       // First 401: drop the token and refresh on the next poll. A 401 right after that refresh: sign in again.
       if (await self.CAAuth.unauthorized(provider)) burst.skip.add(provider);
@@ -379,7 +379,7 @@ async function pollOutlook(services) {
     seenMail.add(key);
     const found = self.CAPipeline.findCode(msg);
     if (!found) continue;
-    // Kopfzeilen für die Absenderprüfung nur bei Mails mit Code nachladen
+    // fetch the headers for the sender check only for mails with a code
     msg.authResults = await M.graphAuthResults(M.makeApi(token), msg.id).catch(() => []);
     await addMailCode(self.CAPipeline.buildCode(services, msg, found));
   }
@@ -394,7 +394,7 @@ async function addMailCode(code) {
   notify(code);
 }
 
-// ------------------------------------------------------------------ Verteilung an die Seiten
+// ------------------------------------------------------------------ delivery to the pages
 
 /** Spam or unverified codes: the OS notification shows only the first two digits ("12••••") */
 function shouldMask(code) {
@@ -418,7 +418,7 @@ function clearNotification(codeId) {
 }
 
 function notify(code) {
-  // Kleine Systembenachrichtigung – praktisch, wenn gerade kein Code-Feld offen ist
+  // Small OS notification, useful when no code field is open right now
   chrome.notifications.create(notificationId(code.id), {
     type: 'basic',
     iconUrl: 'icons/128.png',
@@ -445,7 +445,7 @@ async function broadcastCodes(newCode) {
   prune();
   const s = await settings();
   for (const [tabId, frames] of otpTabs) {
-    // Entscheidend ist die Adresse der Hauptseite im Tab – nicht die eines eingebetteten Frames
+    // What counts is the address of the tab's top-level page, not that of an embedded frame
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab) {
       forgetTab(tabId);
@@ -471,27 +471,45 @@ function nudge(hostname) {
 // ------------------------------------------------------------------ tabs waiting for a code
 
 // A tab waits for a code while one of its documents shows a code field. It stops waiting when the tab is
-// closed, when the content script reports that the field is gone (or the page is left), and when the tab's
+// closed or discarded, when the content script reports that the field is gone (or the page is left), and when the tab's
 // documents went away: on a top-level update of a waiting tab, each registered document is asked whether it
 // is still there (a ping to its documentId fails once the frame moved on to another document). A same-document
 // navigation (history.pushState, #hash) also reports status "loading" with a new URL, so the status alone
 // cannot tell them apart. Without this, a tab that once showed a code field kept the keepalive alarm running
 // and let a later focus on any field restart the mailbox polling, until it was closed.
 //
-// tabs.onUpdated fires for every tab of the browser and would wake the sleeping worker on every page load, so
-// its listener is only registered while some tab waits (the keepalive alarm keeps the worker running then).
-// A listener still registered when the worker stopped would keep waking it: it is removed at the next start
-// by adding and removing it once (the browser keeps one wake-up registration per event and worker).
+// tabs.onUpdated and tabs.onRemoved fire for every tab of the browser and would wake the sleeping worker on
+// every page load and every closed tab, so their listeners are only registered while they have something to
+// do (the keepalive alarm keeps the worker running then): onUpdated while some tab waits, onRemoved while
+// some tab waits or holds the popup's "don't auto-submit" offer. Both registries live in memory only, so a
+// restarted worker starts with neither listener. A listener still registered when the worker stopped would
+// keep waking it: it is removed at the next start by adding and removing it once (the browser keeps one
+// wake-up registration per event and worker).
 chrome.tabs.onUpdated.addListener(onTabUpdated);
 chrome.tabs.onUpdated.removeListener(onTabUpdated);
-let watchingTabs = false;
+chrome.tabs.onRemoved.addListener(onTabRemoved);
+chrome.tabs.onRemoved.removeListener(onTabRemoved);
+const tabWatch = { updated: false, removed: false };
 
 function watchTabs() {
-  const want = otpTabs.size > 0;
-  if (want === watchingTabs) return;
-  watchingTabs = want;
-  if (want) chrome.tabs.onUpdated.addListener(onTabUpdated);
-  else chrome.tabs.onUpdated.removeListener(onTabUpdated);
+  const updated = otpTabs.size > 0;
+  const removed = updated || autoSubmitted.size > 0;
+  if (updated !== tabWatch.updated) {
+    tabWatch.updated = updated;
+    if (updated) chrome.tabs.onUpdated.addListener(onTabUpdated);
+    else chrome.tabs.onUpdated.removeListener(onTabUpdated);
+  }
+  if (removed !== tabWatch.removed) {
+    tabWatch.removed = removed;
+    if (removed) chrome.tabs.onRemoved.addListener(onTabRemoved);
+    else chrome.tabs.onRemoved.removeListener(onTabRemoved);
+  }
+}
+
+/** Forget "don't auto-submit" offers that ran out (the popup no longer shows them) */
+function pruneAutoSubmitted(now = Date.now()) {
+  for (const [tabId, entry] of autoSubmitted) if (now - entry.at > AUTO_SUBMITTED_OFFER_MS) autoSubmitted.delete(tabId);
+  watchTabs();
 }
 
 function registerFrame(tabId, frameId, documentId) {
@@ -522,7 +540,7 @@ async function dropGoneDocuments(tabId) {
   if (!frames) return;
   await Promise.all(
     [...frames].map(async ([frameId, documentId]) => {
-      if (!documentId) return; // registered without a documentId: left to tabs.onRemoved and the content script
+      if (!documentId) return; // registered without a documentId: left to onTabRemoved and the content script
       const alive = await chrome.tabs.sendMessage(tabId, { type: 'alive' }, { documentId }).then(() => true, () => false);
       if (!alive) dropFrame(tabId, frameId, documentId);
     }),
@@ -535,12 +553,12 @@ function onTabUpdated(tabId, change) {
   else if (change.status || change.url) dropGoneDocuments(tabId).catch((e) => console.warn('[tabs]', e && e.message));
 }
 
-chrome.tabs.onRemoved.addListener((tabId) => {
+function onTabRemoved(tabId) {
   otpTabs.delete(tabId);
-  watchTabs();
   autoSubmitted.delete(tabId);
+  watchTabs();
   updateKeepalive();
-});
+}
 
 /** Site of a recent automatic submit in this tab that is not excluded yet, for the popup's offer */
 function autoSubmittedSite(tabId, excluded) {
@@ -554,7 +572,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     await ready; // answer from the restored codes, not an empty list
     const tabId = sender.tab && sender.tab.id;
     if (msg.type === 'otp-field') {
-      // Inhalt meldet: Hier gibt es ein Code-Feld -> Postfächer jetzt abfragen
+      // The content script reports a code field -> poll the mailboxes now
       if (tabId != null) registerFrame(tabId, sender.frameId || 0, sender.documentId);
       connect();
       nudge(msg.hostname);
@@ -582,6 +600,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const site = tabId != null ? self.CAOrigin.siteOf(sender.tab.url) : null;
       if (site) {
         autoSubmitted.set(tabId, { site, at: Date.now() });
+        watchTabs();
         if (keepaliveOn !== true) updateKeepalive();
       }
       sendResponse({ ok: !!site });

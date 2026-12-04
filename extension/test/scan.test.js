@@ -393,6 +393,48 @@ test('a busy page (over 1000 added subtrees in a tick): the browser finds the ca
   assert.equal(t.stats().queued, 1);
 });
 
+test('inspect of the page with XPath: the same hosts in the same order, without touching every element', () => {
+  const make = () => {
+    const inner = host(el('otp-boxes'), el('input'));
+    const outer = host(el('login-form'), el('div', inner));
+    const later = undef(el('x-later', el('span')));
+    const filler = Array.from({ length: 50 }, () => el('div', el('span'), el('b')));
+    return { outer, inner, later, document: page(el('body', ...filler, el('main', outer), el('input'), later, host(el('code-autofill-bar'), el('input')))) };
+  };
+  // The walk (no XPath, as in these tests so far) ...
+  const a = make();
+  const rootsA = [];
+  const ta = S.createShadowTracker({ document: a.document, onRoot: (r) => rootsA.push(r) });
+  assert.equal(ta.inspect(a.document.documentElement), true);
+  // ... and the browser's XPath: elements whose tag holds a hyphen, light DOM only, in tree order
+  const b = make();
+  const queries = [];
+  b.document.evaluate = (expr, ctx, ns, type) => {
+    queries.push([expr, type]);
+    const hits = all([b.document.documentElement], '*').filter((n) => n._tag.includes('-'));
+    return { snapshotLength: hits.length, snapshotItem: (i) => hits[i] };
+  };
+  const rootsB = [];
+  const tb = S.createShadowTracker({ document: b.document, onRoot: (r) => rootsB.push(r) });
+  reads.n = 0;
+  assert.equal(tb.inspect(b.document.documentElement), true);
+  assert.ok(reads.n < 20, `only the custom elements and the shadow trees are read (${reads.n})`);
+  assert.deepEqual(queries, [["//*[contains(local-name(), '-')]", 7]]);
+  assert.deepEqual(rootsB, [b.outer.shadowRoot, b.inner.shadowRoot]);
+  assert.deepEqual(tb.roots(), [b.outer.shadowRoot, b.inner.shadowRoot]);
+  assert.deepEqual(rootsA.length, rootsB.length);
+  assert.deepEqual(tb.stats(), ta.stats());
+  // The page's input was counted as seen: the busy pass that asks for new fields finds none
+  for (const t of [ta, tb]) {
+    t.note([added(...Array.from({ length: 1001 }, () => el('p')))]);
+    assert.equal(t.look(), false);
+  }
+  // A subtree other than the page is still walked
+  const c = host(el('x-card'), el('input'));
+  assert.equal(tb.inspect(el('div', c)), true);
+  assert.equal(queries.length, 1);
+});
+
 test('busy page: an undefined component is found at once, one of a tag new to the page by the end of the spell', () => {
   const body = el('body');
   const document = page(body);
