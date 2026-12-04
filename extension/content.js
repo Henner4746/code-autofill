@@ -7,6 +7,7 @@
   // lib/origin.js and lib/scan.js are loaded before this file (manifest content_scripts)
   const Origin = self.CAOrigin;
   const Scan = self.CAScan;
+  const { t, ago } = self.CAI18n;
 
   // ---------------------------------------------------------------------------
   // 1) Code-Felder erkennen
@@ -270,9 +271,8 @@
 
   function label(c) {
     const src = c.source === 'sms' ? 'SMS' : c.source === 'gmail' ? 'Gmail' : c.source === 'outlook' ? 'Outlook' : c.source;
-    const who = c.serviceName || (c.from || '').replace(/<.*>/, '').trim() || 'Unbekannt';
-    const mins = Math.max(0, Math.round((Date.now() - c.receivedAt) / 60000));
-    return `${who} · ${src} · ${mins ? `vor ${mins} Min.` : 'gerade eben'}`;
+    const who = c.serviceName || (c.from || '').replace(/<.*>/, '').trim() || t('unknownSender');
+    return `${who} · ${src} · ${ago(c.receivedAt)}`;
   }
 
   function showBar(target, list) {
@@ -291,8 +291,8 @@
       code.textContent = Origin.displayCode(c, here);
       const meta = document.createElement('span');
       meta.className = 'meta';
-      meta.textContent = foreign ? `Achtung: ${c.serviceName || 'Code'}-Code, diese Seite ist nicht ${c.serviceName || c.domains[0]}` : label(c);
-      chip.title = foreign ? 'Achtung: Der Code gehört zu einem anderen Dienst. Zweimal klicken zum Einfügen.' : 'Code einfügen';
+      meta.textContent = foreign ? t('barForeignMeta', [c.serviceName || t('codeFallback'), c.serviceName || c.domains[0]]) : label(c);
+      chip.title = foreign ? t('barForeignTitle') : t('barFillIn');
       chip.append(code, meta);
       chip.addEventListener('mousedown', (e) => e.preventDefault()); // Fokus im Feld lassen
       let armed = !foreign;
@@ -300,7 +300,7 @@
         if (!armed) {
           armed = true;
           code.textContent = c.code;
-          meta.textContent = 'Wirklich hier einfügen? Nochmal klicken';
+          meta.textContent = t('barConfirm');
           return;
         }
         if (fillTarget(target, c.code)) {
@@ -313,7 +313,8 @@
     const close = document.createElement('button');
     close.className = 'close';
     close.textContent = '×';
-    close.title = 'Ausblenden';
+    close.title = t('barHide');
+    close.setAttribute('aria-label', t('barHide'));
     close.addEventListener('mousedown', (e) => e.preventDefault());
     close.addEventListener('click', () => {
       dismissedUntil = Date.now() + 60_000;
@@ -386,8 +387,8 @@
     markUsed(match);
     if (Origin.shouldAutoSubmit(match, here, { autoSubmit })) {
       submitAfterFill(currentTarget.kind === 'single' ? anchor : currentTarget.els[currentTarget.els.length - 1]);
-      toast(`Code von ${match.serviceName || match.from} eingefügt und bestätigt`);
-    } else toast(`Code von ${match.serviceName || match.from} eingefügt`);
+      toast(t('toastFilledSubmitted', match.serviceName || match.from));
+    } else toast(t('toastFilled', match.serviceName || match.from));
     return true;
   }
 

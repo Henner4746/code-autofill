@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { stubI18n } = require('./i18n-stub.js');
 
 const EXT = path.join(__dirname, '..');
 const HOUR = 3600_000;
@@ -38,6 +39,7 @@ function load({ accounts = {}, session = area(), webAuth, token, online = true }
   const notes = { created: [], cleared: [] };
   const badge = { text: '' };
   const chrome = {
+    i18n: stubI18n('en'),
     storage: { local: area({ accounts }), session },
     identity: {
       getRedirectURL: () => 'https://ext.chromiumapp.org/',
@@ -72,6 +74,7 @@ function load({ accounts = {}, session = area(), webAuth, token, online = true }
   };
   ctx.self = ctx;
   vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(EXT, 'lib', 'i18n.js'), 'utf8'), ctx, { filename: 'lib/i18n.js' });
   vm.runInContext(fs.readFileSync(path.join(EXT, 'auth.js'), 'utf8'), ctx, { filename: 'auth.js' });
   return { auth: ctx.CAAuth, notes, badge, session, ctx };
 }

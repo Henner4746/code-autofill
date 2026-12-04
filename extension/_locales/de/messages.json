@@ -1,0 +1,116 @@
+{
+  "htmlLang": { "message": "de" },
+  "appDescription": { "message": "Fügt Einmal-Codes aus Gmail, Outlook und SMS automatisch auf der passenden Webseite ein." },
+
+  "codeFallback": { "message": "Code" },
+  "unknownSender": { "message": "Unbekannt" },
+  "timeJustNow": { "message": "gerade eben" },
+  "timeMinutesAgo": {
+    "message": "vor $MINUTES$ Min.",
+    "placeholders": { "minutes": { "content": "$1", "example": "3" } }
+  },
+
+  "popupSettings": { "message": "Einstellungen" },
+  "popupEmpty": { "message": "Keine aktuellen Codes" },
+  "popupClickToCopy": { "message": "Klicken zum Kopieren" },
+  "popupCopy": { "message": "Kopieren" },
+  "popupCopied": { "message": "Kopiert" },
+
+  "barFillIn": { "message": "Code einfügen" },
+  "barForeignMeta": {
+    "message": "Achtung: $SERVICE$-Code, diese Seite ist nicht $SITE$",
+    "placeholders": {
+      "service": { "content": "$1", "example": "Contoso" },
+      "site": { "content": "$2", "example": "contoso.com" }
+    }
+  },
+  "barForeignTitle": { "message": "Achtung: Der Code gehört zu einem anderen Dienst. Zweimal klicken zum Einfügen." },
+  "barConfirm": { "message": "Wirklich hier einfügen? Nochmal klicken" },
+  "barHide": { "message": "Ausblenden" },
+  "toastFilled": {
+    "message": "Code von $SENDER$ eingefügt",
+    "placeholders": { "sender": { "content": "$1", "example": "Contoso" } }
+  },
+  "toastFilledSubmitted": {
+    "message": "Code von $SENDER$ eingefügt und bestätigt",
+    "placeholders": { "sender": { "content": "$1", "example": "Contoso" } }
+  },
+
+  "optionsTitle": { "message": "Codehop – Einstellungen" },
+  "optionsIntro": { "message": "Einmal-Codes aus deinen Postfächern werden auf der passenden Webseite automatisch eingefügt." },
+  "optionsAccounts": { "message": "Konten" },
+  "optionsAccountsHint": { "message": "Die Erweiterung liest neue Mails nur, wenn eine Seite ein Code-Feld zeigt, und nur in deinem Browser. Nichts wird an einen Server gesendet." },
+  "signInGoogle": { "message": "Mit Google anmelden" },
+  "signInMicrosoft": { "message": "Mit Microsoft anmelden" },
+  "signOut": { "message": "Abmelden" },
+  "optionsBehavior": { "message": "Verhalten" },
+  "optionsAutoSubmit": { "message": "Auf passender Seite automatisch einfügen und absenden" },
+  "optionsAdvanced": { "message": "Erweitert" },
+  "optionsCompanion": { "message": "Code-Dienst auf dem PC (optional, für SMS-Codes vom Handy)" },
+  "optionsCompanionHint": { "message": "Nur nötig, wenn SMS-Codes vom Android-Handy auch hier in Chrome ankommen sollen. Token aus `npm run setup -- tokens` im Ordner `companion`." },
+  "optionsToken": { "message": "Erweiterungs-Token" },
+  "optionsPort": { "message": "Port" },
+  "optionsClientIds": { "message": "Eigene OAuth-Client-IDs" },
+  "optionsClientIdsHint": { "message": "Leer lassen, um die eingebauten IDs zu verwenden. Eigene IDs sind z. B. für ein persönliches Google-Projekt gedacht. Weiterleitungs-URL für die Registrierung:" },
+  "optionsGoogleClient": { "message": "Google (Web-Client)" },
+  "optionsMicrosoftClient": { "message": "Microsoft (Anwendungs-ID)" },
+  "optionsSave": { "message": "Speichern" },
+  "optionsSaved": { "message": "Gespeichert." },
+
+  "stateNotConfigured": { "message": "Noch nicht eingerichtet (keine Client-ID in dieser Ausgabe)" },
+  "stateSignedInAs": {
+    "message": "Angemeldet als $EMAIL$",
+    "placeholders": { "email": { "content": "$1", "example": "name@gmail.com" } }
+  },
+  "stateUnknownEmail": { "message": "unbekannt" },
+  "stateSignedOut": { "message": "Nicht angemeldet" },
+  "stateSigningIn": { "message": "Anmeldung läuft …" },
+  "stateSignInFailed": {
+    "message": "Anmeldung fehlgeschlagen: $ERROR$",
+    "placeholders": { "error": { "content": "$1", "example": "access_denied" } }
+  },
+
+  "statusUnknown": { "message": "Status unbekannt." },
+  "statusMailboxes": {
+    "message": "Postfächer: $LIST$.",
+    "placeholders": { "list": { "content": "$1", "example": "Gmail, Outlook" } }
+  },
+  "statusNoMailbox": { "message": "Noch kein Postfach verbunden." },
+  "statusCompanionOn": {
+    "message": "Code-Dienst auf dem PC verbunden (Port $PORT$).",
+    "placeholders": { "port": { "content": "$1", "example": "47823" } }
+  },
+  "statusCompanionOff": {
+    "message": "Code-Dienst auf dem PC nicht erreichbar (127.0.0.1:$PORT$).",
+    "placeholders": { "port": { "content": "$1", "example": "47823" } }
+  },
+  "statusCodesNone": { "message": "Kein aktueller Code." },
+  "statusCodesOne": { "message": "1 aktueller Code." },
+  "statusCodesMany": {
+    "message": "$COUNT$ aktuelle Codes.",
+    "placeholders": { "count": { "content": "$1", "example": "3" } }
+  },
+
+  "authNeeded": {
+    "message": "Anmeldung bei $PROVIDER$ nötig",
+    "placeholders": { "provider": { "content": "$1", "example": "Google" } }
+  },
+  "authNotConfigured": {
+    "message": "$PROVIDER$-Anmeldung ist in dieser Ausgabe noch nicht eingerichtet",
+    "placeholders": { "provider": { "content": "$1", "example": "Google" } }
+  },
+  "authStateMismatch": {
+    "message": "$PROVIDER$: Antwort passt nicht zur Anfrage (state)",
+    "placeholders": { "provider": { "content": "$1", "example": "Google" } }
+  },
+  "authNoToken": {
+    "message": "$PROVIDER$: kein Zugriffstoken erhalten",
+    "placeholders": { "provider": { "content": "$1", "example": "Google" } }
+  },
+  "authNetworkError": { "message": "Netzwerkfehler" },
+  "reauthTitle": { "message": "Codehop: Anmeldung erneuern" },
+  "reauthMessage": {
+    "message": "Die Verbindung zu $MAILBOX$ ist abgelaufen. Zum erneuten Anmelden hier klicken.",
+    "placeholders": { "mailbox": { "content": "$1", "example": "Gmail" } }
+  }
+}

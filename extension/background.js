@@ -6,7 +6,7 @@
 //  2. Optional der Code-Dienst auf dem PC (Companion) per WebSocket – liefert u. a. SMS-Codes vom Handy.
 // Seit Chrome 116 hält eine aktive WebSocket-Verbindung mit Verkehr alle < 30 s den Service Worker wach.
 
-importScripts('config.js', 'lib/extract.js', 'lib/origin.js', 'lib/mailauth.js', 'lib/pipeline.js', 'lib/burst.js', 'lib/mail.js', 'auth.js');
+importScripts('config.js', 'lib/i18n.js', 'lib/extract.js', 'lib/origin.js', 'lib/mailauth.js', 'lib/pipeline.js', 'lib/burst.js', 'lib/mail.js', 'auth.js');
 
 const DEFAULTS = { port: 47823, token: '', autoSubmit: true };
 const BURST_MS = 180_000; // so lange nach dem Erscheinen eines Code-Felds abfragen
@@ -312,8 +312,8 @@ function notify(code) {
   // Kleine Systembenachrichtigung – praktisch, wenn gerade kein Code-Feld offen ist
   chrome.notifications.create(notificationId(code.id), {
     type: 'basic',
-    iconUrl: 'icon128.png',
-    title: `${code.serviceName || 'Code'}: ${shouldMask(code) ? maskDigits(code.code) : code.code}`,
+    iconUrl: 'icons/128.png',
+    title: `${code.serviceName || self.CAI18n.t('codeFallback')}: ${shouldMask(code) ? maskDigits(code.code) : code.code}`,
     message: `${sourceLabel(code.source)} · ${code.from}`,
     priority: 0,
     silent: true,

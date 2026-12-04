@@ -1,5 +1,6 @@
 'use strict';
 
+const { t, apply } = self.CAI18n;
 const $ = (id) => document.getElementById(id);
 const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => null);
 
@@ -29,12 +30,12 @@ async function renderAccounts(errors = {}) {
       state.textContent = errors[p];
       state.classList.add('err');
     } else if (!info.configured) {
-      state.textContent = 'Noch nicht eingerichtet (keine Client-ID in dieser Ausgabe)';
+      state.textContent = t('stateNotConfigured');
     } else if (info.email !== null) {
-      state.textContent = `Angemeldet als ${info.email || 'unbekannt'}`;
+      state.textContent = t('stateSignedInAs', info.email || t('stateUnknownEmail'));
       state.classList.add('on');
     } else {
-      state.textContent = 'Nicht angemeldet';
+      state.textContent = t('stateSignedOut');
     }
     signin.hidden = info.email !== null;
     signin.disabled = !info.configured;
@@ -46,9 +47,9 @@ for (const p of ['google', 'microsoft']) {
   const box = $(`acc-${p}`);
   box.querySelector('[data-signin]').addEventListener('click', async (e) => {
     e.target.disabled = true;
-    box.querySelector('[data-state]').textContent = 'Anmeldung läuft …';
+    box.querySelector('[data-state]').textContent = t('stateSigningIn');
     const r = await send({ type: 'auth-signin', provider: p });
-    await renderAccounts(r && !r.ok ? { [p]: `Anmeldung fehlgeschlagen: ${r.error}` } : {});
+    await renderAccounts(r && !r.ok ? { [p]: t('stateSignInFailed', r.error) } : {});
   });
   box.querySelector('[data-signout]').addEventListener('click', async () => {
     await send({ type: 'auth-signout', provider: p });
@@ -59,12 +60,13 @@ for (const p of ['google', 'microsoft']) {
 async function refresh() {
   const st = await send({ type: 'status' });
   const parts = [];
-  if (!st) parts.push('Status unbekannt.');
+  if (!st) parts.push(t('statusUnknown'));
   else {
     const signed = ['google', 'microsoft'].filter((p) => st.auth && st.auth[p] && st.auth[p].email !== null);
-    parts.push(signed.length ? `Postfächer: ${signed.map((p) => (p === 'google' ? 'Gmail' : 'Outlook')).join(', ')}.` : 'Noch kein Postfach verbunden.');
-    if (st.hasToken) parts.push(st.connected ? `Code-Dienst auf dem PC verbunden (Port ${st.port}).` : `Code-Dienst auf dem PC nicht erreichbar (127.0.0.1:${st.port}).`);
-    parts.push(`${st.codes.length} aktuelle(r) Code(s).`);
+    parts.push(signed.length ? t('statusMailboxes', signed.map((p) => (p === 'google' ? 'Gmail' : 'Outlook')).join(', ')) : t('statusNoMailbox'));
+    if (st.hasToken) parts.push((st.connected ? t('statusCompanionOn', st.port) : t('statusCompanionOff', st.port)));
+    const n = st.codes.length;
+    parts.push(n === 0 ? t('statusCodesNone') : n === 1 ? t('statusCodesOne') : t('statusCodesMany', n));
   }
   $('status').textContent = parts.join(' ');
 }
@@ -76,10 +78,11 @@ $('save').addEventListener('click', async () => {
     autoSubmit: $('autoSubmit').checked,
     clientIds: { google: $('cidGoogle').value.trim(), microsoft: $('cidMicrosoft').value.trim() },
   });
-  $('status').textContent = 'Gespeichert.';
+  $('status').textContent = t('optionsSaved');
   await renderAccounts();
   setTimeout(refresh, 1500);
 });
 
+apply(document);
 load();
 setInterval(refresh, 3000);

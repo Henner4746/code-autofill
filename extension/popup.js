@@ -1,5 +1,6 @@
 'use strict';
 
+const { t, apply, ago } = self.CAI18n;
 const src = (s) => (s === 'sms' ? 'SMS' : s === 'gmail' ? 'Gmail' : s === 'outlook' ? 'Outlook' : s);
 
 async function render() {
@@ -10,25 +11,29 @@ async function render() {
   list.textContent = '';
   const codes = (st && st.codes) || [];
   if (!codes.length) {
-    list.innerHTML = '<div class="empty">Keine aktuellen Codes</div>';
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = t('popupEmpty');
+    list.appendChild(empty);
     return;
   }
   for (const c of codes) {
     const div = document.createElement('div');
     div.className = 'item' + (c.used ? ' used' : '');
-    div.title = 'Klicken zum Kopieren';
-    const mins = Math.round((Date.now() - c.receivedAt) / 60000);
-    div.innerHTML = '<div><div class="code"></div><div class="meta"></div></div><span class="copy">Kopieren</span>';
+    div.title = t('popupClickToCopy');
+    div.innerHTML = '<div><div class="code"></div><div class="meta"></div></div><span class="copy"></span>';
     div.querySelector('.code').textContent = c.code;
-    div.querySelector('.meta').textContent = `${c.serviceName || c.from} · ${src(c.source)} · ${mins ? `vor ${mins} Min.` : 'gerade eben'}`;
+    div.querySelector('.meta').textContent = `${c.serviceName || c.from} · ${src(c.source)} · ${ago(c.receivedAt)}`;
+    div.querySelector('.copy').textContent = t('popupCopy');
     div.addEventListener('click', async () => {
       await navigator.clipboard.writeText(c.code);
-      div.querySelector('.copy').textContent = 'Kopiert';
+      div.querySelector('.copy').textContent = t('popupCopied');
     });
     list.appendChild(div);
   }
 }
 
+apply(document);
 document.getElementById('opts').addEventListener('click', (e) => {
   e.preventDefault();
   chrome.runtime.openOptionsPage();

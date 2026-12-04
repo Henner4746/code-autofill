@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { stubI18n } = require('./i18n-stub.js');
 
 const EXT = path.join(__dirname, '..');
 const MIN = 60_000;
@@ -76,6 +77,7 @@ function startWorker({ session, local = area(), sync = area(), clock, tabs = {} 
   FakeWebSocket.CLOSED = 3;
 
   const chrome = {
+    i18n: stubI18n('en'),
     storage: { session, local, sync, onChanged: event() },
     runtime: {
       getURL: (p) => path.join(EXT, p),

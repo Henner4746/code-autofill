@@ -1,0 +1,131 @@
+{
+  "htmlLang": { "message": "en", "description": "BCP 47 language code of this translation, set as <html lang>." },
+  "appDescription": { "message": "Fills in one-time codes from Gmail, Outlook and SMS on the matching website.", "description": "Extension description in the Chrome Web Store and on chrome://extensions." },
+
+  "codeFallback": { "message": "Code", "description": "Stands in for the service name when a code's service is unknown." },
+  "unknownSender": { "message": "Unknown", "description": "Sender of a code whose service and sender are unknown." },
+  "timeJustNow": { "message": "just now", "description": "Age of a code received less than a minute ago." },
+  "timeMinutesAgo": {
+    "message": "$MINUTES$ min ago",
+    "description": "Age of a code in minutes.",
+    "placeholders": { "minutes": { "content": "$1", "example": "3" } }
+  },
+
+  "popupSettings": { "message": "Settings", "description": "Popup link that opens the options page." },
+  "popupEmpty": { "message": "No recent codes", "description": "Popup text when no code is stored." },
+  "popupClickToCopy": { "message": "Click to copy", "description": "Tooltip of a code in the popup." },
+  "popupCopy": { "message": "Copy", "description": "Action label next to a code in the popup." },
+  "popupCopied": { "message": "Copied", "description": "Shown after a code was copied to the clipboard." },
+
+  "barFillIn": { "message": "Fill in code", "description": "Tooltip of a code chip in the suggestion bar." },
+  "barForeignMeta": {
+    "message": "Caution: $SERVICE$ code, this page is not $SITE$",
+    "description": "Warning under a code that belongs to another service than the current page.",
+    "placeholders": {
+      "service": { "content": "$1", "example": "Contoso" },
+      "site": { "content": "$2", "example": "contoso.com" }
+    }
+  },
+  "barForeignTitle": { "message": "Caution: this code belongs to a different service. Click twice to fill it in.", "description": "Tooltip of a code chip that belongs to another service." },
+  "barConfirm": { "message": "Really fill it in here? Click again", "description": "Shown after the first click on a code of another service." },
+  "barHide": { "message": "Hide", "description": "Tooltip and accessible name of the close button of the suggestion bar." },
+  "toastFilled": {
+    "message": "Code from $SENDER$ filled in",
+    "description": "Short notice after a code was filled in automatically.",
+    "placeholders": { "sender": { "content": "$1", "example": "Contoso" } }
+  },
+  "toastFilledSubmitted": {
+    "message": "Code from $SENDER$ filled in and submitted",
+    "description": "Short notice after a code was filled in and the form was submitted automatically.",
+    "placeholders": { "sender": { "content": "$1", "example": "Contoso" } }
+  },
+
+  "optionsTitle": { "message": "Codehop – Settings", "description": "Title of the options page." },
+  "optionsIntro": { "message": "One-time codes from your mailboxes are filled in automatically on the matching website.", "description": "Introduction on the options page." },
+  "optionsAccounts": { "message": "Accounts", "description": "Heading of the accounts section." },
+  "optionsAccountsHint": { "message": "The extension reads new mail only while a page shows a code field, and only in your browser. Nothing is sent to a server.", "description": "Privacy note under the accounts heading." },
+  "signInGoogle": { "message": "Sign in with Google", "description": "Button that connects a Gmail account." },
+  "signInMicrosoft": { "message": "Sign in with Microsoft", "description": "Button that connects an Outlook.com account." },
+  "signOut": { "message": "Sign out", "description": "Button that disconnects a mailbox." },
+  "optionsBehavior": { "message": "Behavior", "description": "Heading of the behavior section." },
+  "optionsAutoSubmit": { "message": "Fill in and submit automatically on the matching page", "description": "Checkbox label for automatic submission." },
+  "optionsAdvanced": { "message": "Advanced", "description": "Heading of the advanced section." },
+  "optionsCompanion": { "message": "Code service on the PC (optional, for SMS codes from the phone)", "description": "Expandable section about the PC companion." },
+  "optionsCompanionHint": { "message": "Only needed if SMS codes from your Android phone should also arrive here in Chrome. Get the token with `npm run setup -- tokens` in the `companion` folder.", "description": "Help text for the PC companion. Keep the backtick spans unchanged." },
+  "optionsToken": { "message": "Extension token", "description": "Label of the companion token field." },
+  "optionsPort": { "message": "Port", "description": "Label of the companion port field." },
+  "optionsClientIds": { "message": "Custom OAuth client IDs", "description": "Expandable section for custom OAuth client IDs." },
+  "optionsClientIdsHint": { "message": "Leave empty to use the built-in IDs. Custom IDs are meant for a personal Google project, for example. Redirect URL for the registration:", "description": "Help text for custom OAuth client IDs." },
+  "optionsGoogleClient": { "message": "Google (web client)", "description": "Label of the custom Google client ID field." },
+  "optionsMicrosoftClient": { "message": "Microsoft (application ID)", "description": "Label of the custom Microsoft client ID field." },
+  "optionsSave": { "message": "Save", "description": "Button that saves the settings." },
+  "optionsSaved": { "message": "Saved.", "description": "Status after saving." },
+
+  "stateNotConfigured": { "message": "Not set up yet (no client ID in this build)", "description": "Account state when no OAuth client ID is available." },
+  "stateSignedInAs": {
+    "message": "Signed in as $EMAIL$",
+    "description": "Account state of a connected mailbox.",
+    "placeholders": { "email": { "content": "$1", "example": "name@gmail.com" } }
+  },
+  "stateUnknownEmail": { "message": "unknown", "description": "Stands in for the address when the provider did not report it." },
+  "stateSignedOut": { "message": "Not signed in", "description": "Account state without a connected mailbox." },
+  "stateSigningIn": { "message": "Signing in …", "description": "Account state while the sign-in window is open." },
+  "stateSignInFailed": {
+    "message": "Sign-in failed: $ERROR$",
+    "description": "Account state after a failed sign-in.",
+    "placeholders": { "error": { "content": "$1", "example": "access_denied" } }
+  },
+
+  "statusUnknown": { "message": "Status unknown.", "description": "Status line when the background page did not answer." },
+  "statusMailboxes": {
+    "message": "Mailboxes: $LIST$.",
+    "description": "Status line listing the connected mailboxes.",
+    "placeholders": { "list": { "content": "$1", "example": "Gmail, Outlook" } }
+  },
+  "statusNoMailbox": { "message": "No mailbox connected yet.", "description": "Status line without a connected mailbox." },
+  "statusCompanionOn": {
+    "message": "Code service on the PC connected (port $PORT$).",
+    "description": "Status line when the PC companion is connected.",
+    "placeholders": { "port": { "content": "$1", "example": "47823" } }
+  },
+  "statusCompanionOff": {
+    "message": "Code service on the PC not reachable (127.0.0.1:$PORT$).",
+    "description": "Status line when the PC companion does not answer.",
+    "placeholders": { "port": { "content": "$1", "example": "47823" } }
+  },
+  "statusCodesNone": { "message": "No recent codes.", "description": "Status line with zero stored codes." },
+  "statusCodesOne": { "message": "1 recent code.", "description": "Status line with one stored code." },
+  "statusCodesMany": {
+    "message": "$COUNT$ recent codes.",
+    "description": "Status line with two or more stored codes.",
+    "placeholders": { "count": { "content": "$1", "example": "3" } }
+  },
+
+  "authNeeded": {
+    "message": "Sign-in to $PROVIDER$ needed",
+    "description": "Error when a mailbox needs a new sign-in.",
+    "placeholders": { "provider": { "content": "$1", "example": "Google" } }
+  },
+  "authNotConfigured": {
+    "message": "Sign-in with $PROVIDER$ is not set up in this build",
+    "description": "Error when no OAuth client ID is available for a provider.",
+    "placeholders": { "provider": { "content": "$1", "example": "Google" } }
+  },
+  "authStateMismatch": {
+    "message": "$PROVIDER$: the answer does not match the request (state)",
+    "description": "Error when the OAuth state parameter does not match.",
+    "placeholders": { "provider": { "content": "$1", "example": "Google" } }
+  },
+  "authNoToken": {
+    "message": "$PROVIDER$: no access token received",
+    "description": "Error when the provider returned no access token.",
+    "placeholders": { "provider": { "content": "$1", "example": "Google" } }
+  },
+  "authNetworkError": { "message": "network error", "description": "Error detail when the token request failed without a message." },
+  "reauthTitle": { "message": "Codehop: sign in again", "description": "Title of the notification asking to renew a mailbox sign-in." },
+  "reauthMessage": {
+    "message": "The connection to $MAILBOX$ has expired. Click here to sign in again.",
+    "description": "Body of the notification asking to renew a mailbox sign-in.",
+    "placeholders": { "mailbox": { "content": "$1", "example": "Gmail" } }
+  }
+}

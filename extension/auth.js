@@ -14,10 +14,11 @@
   const MS_BASE = 'https://login.microsoftonline.com/consumers/oauth2/v2.0';
   const MS_SCOPE = 'openid offline_access email https://graph.microsoft.com/Mail.Read';
   const MS_RT_RENEW_MS = 20 * 60 * 60 * 1000; // SPA-Refresh-Tokens laufen nach 24 h ab
+  const t = (key, subs) => root.CAI18n.t(key, subs); // lib/i18n.js, loaded before this file
 
   class AuthNeeded extends Error {
     constructor(provider, reason) {
-      super(`Anmeldung bei ${provider === 'google' ? 'Google' : 'Microsoft'} nötig${reason ? ': ' + reason : ''}`);
+      super(`${t('authNeeded', provider === 'google' ? 'Google' : 'Microsoft')}${reason ? ': ' + reason : ''}`);
       this.provider = provider;
       this.authNeeded = true;
     }
@@ -131,7 +132,7 @@
 
   async function googleAuthorize({ interactive, loginHint, consent }) {
     const id = await clientId('google');
-    if (!id) throw new Error('Google-Anmeldung ist in dieser Ausgabe noch nicht eingerichtet');
+    if (!id) throw new Error(t('authNotConfigured', 'Google'));
     const state = randomString(16);
     const p = new URLSearchParams({
       client_id: id,
@@ -148,9 +149,9 @@
     const result = await webAuthFlow(`${GOOGLE_AUTH}?${p}`, interactive);
     const frag = new URLSearchParams(String(result).split('#')[1] || '');
     if (frag.get('error')) throw authError(oauthKind(frag.get('error')), `Google: ${frag.get('error')}`);
-    if (frag.get('state') !== state) throw new Error('Google: Antwort passt nicht zur Anfrage (state)');
+    if (frag.get('state') !== state) throw new Error(t('authStateMismatch', 'Google'));
     const token = frag.get('access_token');
-    if (!token) throw new Error('Google: kein Zugriffstoken erhalten');
+    if (!token) throw new Error(t('authNoToken', 'Google'));
     await setSessionToken('google', token, frag.get('expires_in'));
     return token;
   }
@@ -167,7 +168,7 @@
         body: new URLSearchParams({ client_id: id, scope: MS_SCOPE, ...params }),
       });
     } catch (e) {
-      throw authError('transient', `Microsoft: ${e && e.message ? e.message : 'network error'}`); // offline, DNS, reset
+      throw authError('transient', `Microsoft: ${e && e.message ? e.message : t('authNetworkError')}`); // offline, DNS, reset
     }
     const j = await res.json().catch(() => ({}));
     if (!res.ok || !j.access_token) {
@@ -180,7 +181,7 @@
 
   async function microsoftAuthorize({ interactive, loginHint }) {
     const id = await clientId('microsoft');
-    if (!id) throw new Error('Microsoft-Anmeldung ist in dieser Ausgabe noch nicht eingerichtet');
+    if (!id) throw new Error(t('authNotConfigured', 'Microsoft'));
     const verifier = randomString(48);
     const challenge = b64url(await sha256(verifier));
     const state = randomString(16);
@@ -200,7 +201,7 @@
     const result = await webAuthFlow(`${MS_BASE}/authorize?${p}`, interactive);
     const q = new URL(result).searchParams;
     if (q.get('error')) throw authError(oauthKind(q.get('error')), `Microsoft: ${q.get('error_description') || q.get('error')}`);
-    if (q.get('state') !== state) throw new Error('Microsoft: Antwort passt nicht zur Anfrage (state)');
+    if (q.get('state') !== state) throw new Error(t('authStateMismatch', 'Microsoft'));
     const j = await msTokenRequest({
       grant_type: 'authorization_code',
       code: q.get('code'),
@@ -263,9 +264,9 @@
     chrome.action.setBadgeBackgroundColor({ color: '#b00020' });
     chrome.notifications.create(`reauth-${provider}`, {
       type: 'basic',
-      iconUrl: 'icon128.png',
-      title: 'Codehop: Anmeldung erneuern',
-      message: `Die Verbindung zu ${provider === 'google' ? 'Gmail' : 'Outlook'} ist abgelaufen. Zum erneuten Anmelden hier klicken.`,
+      iconUrl: 'icons/128.png',
+      title: t('reauthTitle'),
+      message: t('reauthMessage', provider === 'google' ? 'Gmail' : 'Outlook'),
       priority: 1,
     });
   }
