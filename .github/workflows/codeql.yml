@@ -60,13 +60,23 @@ jobs:
 
       # The Kotlin extractor only sees code that is actually compiled in this run:
       # no build cache, no up-to-date tasks, no Kotlin daemon.
+      # Maven Central sometimes answers runners with HTTP 429; dependencies already
+      # downloaded stay in ~/.gradle, so a later attempt only fetches what is missing.
       - name: Build debug APK for analysis
         if: ${{ matrix.build-mode == 'manual' }}
         working-directory: android
-        run: >-
-          ./gradlew assembleDebug
-          --no-daemon --no-build-cache --no-configuration-cache --rerun-tasks
-          -Pkotlin.compiler.execution.strategy=in-process
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew assembleDebug \
+                --no-daemon --no-build-cache --no-configuration-cache --rerun-tasks \
+                -Pkotlin.compiler.execution.strategy=in-process; then
+              exit 0
+            fi
+            echo "Build attempt $attempt failed; retrying after $((attempt * 60)) s"
+            sleep $((attempt * 60))
+          done
+          exit 1
 
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
