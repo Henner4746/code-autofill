@@ -82,12 +82,15 @@ jobs:
 
   extension:
     name: Extension
-    runs-on: ubuntu-latest
+    # Windows: the committed WebAssembly module is built on x86_64-pc-windows-msvc, and only a build on the same
+    # host gives the same bytes (see extension/scripts/build-wasm.js).
+    runs-on: windows-latest
     # Most of it is installing wasm-bindgen-cli and two release builds of the WebAssembly module.
-    timeout-minutes: 25
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: extension
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -190,17 +190,21 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  extension:
-    name: Extension ZIP
+  wasm:
+    name: Extension WebAssembly module is current
     needs: verify
-    runs-on: ubuntu-latest
+    # The committed module is built on x86_64-pc-windows-msvc; only a build on the same host gives the same bytes
+    # (see extension/scripts/build-wasm.js).
+    runs-on: windows-latest
     # Most of it is installing wasm-bindgen-cli and the release build of the WebAssembly module.
-    timeout-minutes: 25
+    timeout-minutes: 35
     permissions:
       contents: read
     env:
-      VERSION: ${{ needs.verify.outputs.version }}
       CARGO_TERM_COLOR: never
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -228,6 +232,20 @@ jobs:
       # The ZIP ships the committed extension/wasm/; it must be exactly what the tagged sources give.
       - name: The committed WebAssembly module equals a fresh build
         run: node extension/scripts/build-wasm.js --check
+
+  extension:
+    name: Extension ZIP
+    needs: [verify, wasm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Build the ZIP
         run: |

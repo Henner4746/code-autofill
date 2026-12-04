@@ -15,9 +15,14 @@
 // Needs: rustup with Rust RUST_VERSION and its wasm32-unknown-unknown target, and wasm-bindgen-cli of the version
 // the crate pins (cargo install --locked wasm-bindgen-cli --version <version>). Nothing else; no wasm-opt.
 //
-// Reproducible: the same sources give the same bytes on Windows, Linux and macOS and in any checkout folder.
-// Panic messages carry source file paths; they are rewritten to fixed ones (/rustc/<commit>/..., /cargo/<crate>/...,
+// Reproducible: the same sources give the same bytes in any checkout folder and target directory on the same build
+// host. Panic messages carry source file paths; they are rewritten to fixed ones (/rustc/<commit>/..., /cargo/<crate>/...,
 // /codehop/...) with --remap-path-prefix, one mapping per source folder, so no local path or separator remains.
+// The host does change the bytes: Cargo mixes the host triple into the metadata of proc-macro crates (serde_derive,
+// wasm-bindgen's macro), and every crate that uses them inherits it in its symbol hashes, which decide the order in
+// which LLVM sees the functions. The committed module is therefore built on x86_64-pc-windows-msvc, and CI and the
+// release check it on Windows. The files codehop-core embeds (shared/services.json, data/psl-trie.txt) are checked
+// out with LF line endings everywhere (.gitattributes), so core.autocrlf does not change them.
 
 const fs = require('node:fs');
 const os = require('node:os');
