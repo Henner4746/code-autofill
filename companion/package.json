@@ -1,7 +1,7 @@
 {
   "name": "code-autofill-companion",
-  "version": "1.0.0",
-  "description": "Local companion service for Code Autofill: collects one-time codes from SMS, Gmail and Outlook and delivers them to the Chrome extension and the Android app.",
+  "version": "1.2.0",
+  "description": "Codehop companion: local service that collects one-time codes from SMS, Gmail and Outlook and delivers them to the Chrome extension and the Android app.",
   "main": "src/index.js",
   "directories": {
     "test": "test"

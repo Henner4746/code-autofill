@@ -51,10 +51,21 @@ function registrable(hostOrDomain) {
   return getDomain(String(hostOrDomain).toLowerCase().replace(/^\.+|\.+$/g, ''), { allowPrivateDomains: true }) || null;
 }
 
+/**
+ * Service for a host or domain. The most specific listed entry wins ("signin.aws.amazon.com" -> AWS, not Amazon),
+ * but the search never climbs above the registrable domain, so "co.uk" or "evil.io" can never pick a service.
+ */
 function byDomain(domain) {
   const d = registrable(domain);
   if (!d) return null;
-  return ALL.find((s) => s.domains.includes(d) || s.mailDomains.includes(d)) || null;
+  const host = String(domain).toLowerCase().replace(/^\.+|\.+$/g, '');
+  const labels = host.endsWith(`.${d}`) ? host.slice(0, -d.length - 1).split('.') : [];
+  for (let i = 0; i <= labels.length; i++) {
+    const candidate = [...labels.slice(i), d].join('.');
+    const svc = ALL.find((s) => s.domains.includes(candidate) || s.mailDomains.includes(candidate));
+    if (svc) return svc;
+  }
+  return null;
 }
 
 function bySmsSender(sender) {
@@ -110,10 +121,11 @@ function resolveOrigin({ source, from, fromName, text, originDomain }) {
 
   // Mail: Absenderdomain
   const addr = String(from || '').toLowerCase();
-  const fromDomain = registrable(addr.includes('@') ? addr.split('@').pop() : addr);
+  const fromHost = addr.includes('@') ? addr.split('@').pop() : addr;
+  const fromDomain = registrable(fromHost);
   // Absender von Freemailern (privat@gmail.com) sagen nichts über die Webseite aus
   if (isGenericMailer(fromDomain)) return { service: null, domains: [] };
-  const svc = byDomain(fromDomain);
+  const svc = byDomain(fromHost);
   if (svc) return { service: svc, domains: unique([...svc.domains, fromDomain]) };
   // Unbekannter Absender: die Absenderdomain selbst gilt als Login-Domain (z. B. bank.de -> login.bank.de)
   // Der Text wird bei Mails bewusst NICHT für Domains genutzt: Nur die echte Absenderdomain zählt.

@@ -9,6 +9,11 @@ const { execFileSync } = require('node:child_process');
 const config = require('./config');
 const { writeSecrets } = require('./secrets');
 
+// Visible names only. Data dir, keychain entry and the pairing link codeautofill:// stay unchanged.
+const APP_NAME = 'Codehop';
+const FIREWALL_RULE = 'Codehop companion';
+const LEGACY_FIREWALL_RULE = 'Code Autofill';
+
 const log = { info: (...a) => console.log(...a), warn: (...a) => console.warn(...a) };
 
 function ask(q, { hidden = false } = {}) {
@@ -54,7 +59,7 @@ function tokens(cfg) {
 async function gmail(cfg) {
   console.log('\n=== Gmail ===');
   console.log('Du brauchst ein App-Passwort (Bestätigung in zwei Schritten muss an sein):');
-  console.log('  https://myaccount.google.com/apppasswords  -> Name z. B. "Code Autofill" -> 16 Zeichen kopieren');
+  console.log('  https://myaccount.google.com/apppasswords  -> Name z. B. "Codehop" -> 16 Zeichen kopieren');
   const user = await ask(`Gmail-Adresse${cfg.gmail.user ? ` [${cfg.gmail.user}]` : ''}: `) || cfg.gmail.user;
   if (!user) return console.log('Übersprungen.');
   const pw = await ask('App-Passwort (wird verschlüsselt gespeichert): ', { hidden: true });
@@ -87,7 +92,7 @@ async function outlook(cfg) {
   console.log('     (Falls "Microsoft Services" als Verzeichnis angezeigt wird: kostenloses Azure-Konto anlegen,');
   console.log('      dann gibt es ein eigenes "Standardverzeichnis".)');
   console.log('  2. App-Registrierungen > Neue Registrierung');
-  console.log('     Name: Code Autofill · Kontotypen: "Nur persönliche Microsoft-Konten"');
+  console.log('     Name: Codehop · Kontotypen: "Nur persönliche Microsoft-Konten"');
   console.log('     Umleitungs-URI: "Öffentlicher Client/nativ" -> http://localhost');
   console.log('  3. Authentifizierung > "Öffentliche Clientflows zulassen" = Ja');
   console.log('  4. API-Berechtigungen > Microsoft Graph > Delegiert: Mail.Read, offline_access');
@@ -154,12 +159,14 @@ async function phone(cfg) {
 
   console.log('\nDamit das Handy den PC erreicht, braucht Windows eine Firewall-Freigabe (nur privates Netz).');
   console.log('PowerShell als Administrator:');
-  console.log(`  New-NetFirewallRule -DisplayName "Code Autofill" -Direction Inbound -Protocol TCP -LocalPort ${cfg.port} -Profile Private -Action Allow`);
+  console.log(`  New-NetFirewallRule -DisplayName "${FIREWALL_RULE}" -Direction Inbound -Protocol TCP -LocalPort ${cfg.port} -Profile Private -Action Allow`);
+  console.log(`  (Eine alte Regel "${LEGACY_FIREWALL_RULE}" entfernen:  Remove-NetFirewallRule -DisplayName "${LEGACY_FIREWALL_RULE}")`);
 }
 
 async function main() {
   const cfg = config.load();
   const what = process.argv[2];
+  console.log(`${APP_NAME} – Einrichtung`);
   console.log(`Konfiguration: ${config.CONFIG_PATH}`);
   if (!what || what === 'tokens') tokens(cfg);
   if (what === 'gmail' || (!what && (await yes('\nGmail einrichten?')))) await gmail(cfg);

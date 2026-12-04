@@ -140,7 +140,8 @@ function scoreCandidate(c, text, keywords) {
   const before = text.slice(Math.max(0, c.index - 30), c.index);
   if (NEGATIVE_CONTEXT.test(before)) score -= 5;
   // Telefonnummer-artig (+49 …) oder Uhrzeit
-  if (/[+]\s?\d*\s*$/.test(before)) score -= 5;
+  // International numbers with several groups ("+49 30 1234567", "+1 (415) 555-0132") count as phone numbers too
+  if (/[+]\s?\d*\s*$/.test(before) || /[+]\d[\d\s()./-]*$/.test(before)) score -= 5;
 
   return score;
 }

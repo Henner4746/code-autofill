@@ -16,18 +16,31 @@ function isLoopback(req) {
   return a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
 }
 
+/**
+ * Browsers always send Origin; the Android app and SMS forwarders send none. Anything that comes from a web page
+ * other than the extension itself or a page on this PC is refused, even with a valid token.
+ */
+function originAllowed(req) {
+  const origin = req.headers.origin;
+  if (origin === undefined) return true;
+  const o = String(origin).toLowerCase();
+  if (o.startsWith('chrome-extension://')) return true;
+  return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o);
+}
+
 /** Welcher Client ist das? 'extension' | 'phone' | null */
 function authenticate(req, cfg, url) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : req.headers['x-token'] || url.searchParams.get('token');
+  if (!token) return null; // never let an empty token match an empty configured token
   // Die Erweiterung darf nur von diesem PC aus und nur als Chrome-Erweiterung zugreifen (keine Webseite kann das vortäuschen)
-  if (safeEqual(token, cfg.tokens.extension)) {
+  if (cfg.tokens.extension && safeEqual(token, cfg.tokens.extension)) {
     const origin = String(req.headers.origin || '');
     if (!isLoopback(req)) return null;
     if (origin && !origin.startsWith('chrome-extension://')) return null;
     return 'extension';
   }
-  if (safeEqual(token, cfg.tokens.phone)) return 'phone';
+  if (cfg.tokens.phone && safeEqual(token, cfg.tokens.phone)) return 'phone';
   return null;
 }
 
@@ -120,6 +133,7 @@ function startServer({ cfg, store, onNudge, status, log = console }) {
     try {
       if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, { ok: true });
 
+      if (!originAllowed(req)) return send(res, 403, { error: 'origin not allowed' });
       const client = authenticate(req, cfg, url);
       if (!client) return send(res, 401, { error: 'unauthorized' });
       if (client === 'phone' && url.pathname === '/api/status') return send(res, 403, { error: 'nur Erweiterung' });
@@ -189,6 +203,10 @@ function startServer({ cfg, store, onNudge, status, log = console }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url, 'http://localhost');
+    if (!originAllowed(req)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      return socket.destroy();
+    }
     const client = url.pathname === '/ws' ? authenticate(req, cfg, url) : null;
     if (!client) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
@@ -238,4 +256,4 @@ function startServer({ cfg, store, onNudge, status, log = console }) {
   return { server, wss, broadcast };
 }
 
-module.exports = { startServer, normalizeSms };
+module.exports = { startServer, normalizeSms, originAllowed };

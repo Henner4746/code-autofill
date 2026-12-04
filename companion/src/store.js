@@ -6,11 +6,18 @@ const crypto = require('node:crypto');
 const TTL_MS = 10 * 60 * 1000; // Codes verfallen nach 10 Minuten (nur im Arbeitsspeicher)
 
 class CodeStore extends EventEmitter {
-  constructor() {
+  /**
+   * @param {{now?: () => number}} [opts]  now: clock in ms, injectable for tests (default Date.now)
+   */
+  constructor({ now = Date.now } = {}) {
     super();
+    this.now = now;
     /** @type {Map<string, object>} */
     this.codes = new Map();
-    this.seen = new Set(); // Doppelte vermeiden (gleiche Nachricht aus IDLE + Polling)
+    // Doppelte vermeiden (gleiche Nachricht aus IDLE + Polling). Keys are hashed because they contain the code,
+    // and they expire together with the code, so nothing about a code outlives its 10 minutes.
+    /** @type {Map<string, number>} hashed key -> expiresAt */
+    this.seen = new Map();
     setInterval(() => this.prune(), 30_000).unref();
   }
 
@@ -19,13 +26,21 @@ class CodeStore extends EventEmitter {
    *          receivedAt?:number, confidence:number, preview?:string, dedupeKey?:string}} entry
    */
   add(entry) {
-    const key = entry.dedupeKey || `${entry.source}|${entry.code}|${entry.from}`;
+    const now = this.now();
+    this.prune(now);
+    const key = crypto
+      .createHash('sha256')
+      .update(entry.dedupeKey || `${entry.source}|${entry.code}|${entry.from}`)
+      .digest('base64url');
     if (this.seen.has(key)) return null;
-    this.seen.add(key);
-    if (this.seen.size > 2000) this.seen = new Set([...this.seen].slice(-1000));
 
-    const receivedAt = entry.receivedAt || Date.now();
-    if (Date.now() - receivedAt > TTL_MS) return null; // zu alt
+    // A timestamp from the future (wrong phone clock) must not stretch the 10 minutes
+    const receivedAt = Math.min(entry.receivedAt || now, now);
+    if (now - receivedAt >= TTL_MS) return null; // zu alt
+
+    const expiresAt = receivedAt + TTL_MS;
+    this.seen.set(key, expiresAt);
+    if (this.seen.size > 2000) this.seen = new Map([...this.seen].slice(-1000));
 
     const item = {
       id: crypto.randomUUID(),
@@ -39,7 +54,7 @@ class CodeStore extends EventEmitter {
       confidence: entry.confidence,
       preview: entry.preview || '',
       receivedAt,
-      expiresAt: receivedAt + TTL_MS,
+      expiresAt,
       used: false,
     };
     this.codes.set(item.id, item);
@@ -48,6 +63,7 @@ class CodeStore extends EventEmitter {
   }
 
   markUsed(id) {
+    this.prune();
     const c = this.codes.get(id);
     if (c) {
       c.used = true;
@@ -61,9 +77,9 @@ class CodeStore extends EventEmitter {
     return [...this.codes.values()].sort((a, b) => b.receivedAt - a.receivedAt);
   }
 
-  prune() {
-    const now = Date.now();
-    for (const [id, c] of this.codes) if (c.expiresAt < now) this.codes.delete(id);
+  prune(now = this.now()) {
+    for (const [id, c] of this.codes) if (c.expiresAt <= now) this.codes.delete(id);
+    for (const [k, exp] of this.seen) if (exp <= now) this.seen.delete(k);
   }
 }
 

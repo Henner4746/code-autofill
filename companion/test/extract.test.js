@@ -2,31 +2,57 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const { extractCode } = require('../src/extract');
 const { resolveOrigin } = require('../src/services');
+const { CodeStore } = require('../src/store');
+const { ingest } = require('../src/ingest');
 
-const CASES = [
-  ['G-482913 ist dein Google-Bestätigungscode.', '482913'],
-  ['Ihr Microsoft-Sicherheitscode lautet 8312', '8312'],
-  ['Verwende den Code 274615, um dein Microsoft-Konto zu bestätigen.', '274615'],
-  ['Your verification code is 739 204. Do not share it.', '739204'],
-  ['123456 is your Instagram code. Don\'t share it.', '123456'],
-  ['Dein WhatsApp-Code: 482-193\nTeile diesen Code nicht', '482193'],
-  ['Your Amazon OTP is 556677. Valid for 10 minutes.\n\n@amazon.de #556677', '556677'],
-  ['Sicherheitscode\n\nBitte verwenden Sie den folgenden Sicherheitscode für das Microsoft-Konto he*****@outlook.de.\n\nSicherheitscode: 4819263\n\nWenn Sie diesen Code nicht angefordert haben ...\n© 2026 Microsoft', '4819263'],
-  ['Dein Anmeldecode für Discord lautet: 905321. Bestellnummer 4455667788', '905321'],
-  ['Bestellung 302-1234567-1234567 wurde versandt. Betrag 49,99 €', null],
-  ['Hallo, wir sehen uns um 18:30 am Bahnhof, Gleis 12.', null],
-  ['Your Steam Guard code: 4FK9B', '4FK9B'],
-  ['Ihre mTAN für die Überweisung von 250,00 EUR an DE89 3704 0044 0532 0130 00 lautet 718293', '718293'],
-];
+// Shared with the Android app and the extension: same text, same result everywhere.
+const { cases: CASES } = require(path.join(__dirname, 'fixtures', 'extract-cases.json'));
+const quiet = { info() {}, warn() {}, error() {} };
 
-for (const [text, expected] of CASES) {
-  test(`extract: ${text.slice(0, 50)}`, () => {
-    const r = extractCode(text);
-    assert.equal(r ? r.code : null, expected);
+test('fixture: enough cases of every kind', () => {
+  const count = (tag) => CASES.filter((c) => c.tags.includes(tag)).length;
+  assert.ok(CASES.length >= 25, `only ${CASES.length} cases`);
+  for (const tag of ['de', 'en', 'webotp', 'finance', 'tan', 'false-positive']) assert.ok(count(tag) > 0, `no "${tag}" case`);
+  assert.equal(new Set(CASES.map((c) => c.id)).size, CASES.length, 'duplicate case id');
+});
+
+for (const c of CASES) {
+  test(`extract: ${c.id}`, () => {
+    const r = extractCode(c.text);
+    assert.equal(r ? r.code : null, c.expected);
+    if (c.originDomain) assert.equal(r.originDomain, c.originDomain);
+    else if (r) assert.equal(r.originDomain, undefined);
   });
 }
+
+// "tan" cases: even from a trusted, non-finance sender, the payment wording alone must block auto-submit.
+for (const c of CASES.filter((x) => x.tags.includes('tan'))) {
+  test(`never auto-submitted (payment wording): ${c.id}`, () => {
+    const item = ingest(new CodeStore(), { source: 'sms', from: 'Microsoft', text: c.text }, quiet);
+    assert.equal(item.code, c.expected);
+    assert.ok(item.domains.length > 0, 'sender should be trusted, otherwise the check proves nothing');
+    assert.equal(item.autoSubmit, false);
+  });
+}
+
+// "finance" cases: the sender is a bank or payment service, which is never auto-submitted.
+for (const c of CASES.filter((x) => x.tags.includes('finance'))) {
+  test(`never auto-submitted (finance sender): ${c.id}`, () => {
+    assert.ok(c.from, 'finance case needs a "from" sender');
+    const item = ingest(new CodeStore(), { source: 'sms', from: c.from, text: c.text }, quiet);
+    assert.equal(item.code, c.expected);
+    assert.ok(item.domains.length > 0, `sender "${c.from}" was not recognised`);
+    assert.equal(item.autoSubmit, false);
+  });
+}
+
+test('control: an ordinary code from a trusted sender is auto-submitted', () => {
+  const item = ingest(new CodeStore(), { source: 'sms', from: 'Microsoft', text: 'Ihr Microsoft-Sicherheitscode lautet 8312' }, quiet);
+  assert.equal(item.autoSubmit, true);
+});
 
 test('webotp origin', () => {
   const r = extractCode('Code 112233\n\n@login.example.co.uk #112233');
@@ -62,10 +88,7 @@ test('origin: Freemailer gibt keine Domain', () => {
 });
 
 test('ingest: Überweisung (Umlaut am Wortanfang) verhindert automatisches Absenden', () => {
-  const { CodeStore } = require('../src/store');
-  const { ingest } = require('../src/ingest');
-  const store = new CodeStore();
-  const item = ingest(store, { source: 'sms', from: 'Microsoft', text: 'Überweisung freigeben mit Code 482913' }, { info() {} });
+  const item = ingest(new CodeStore(), { source: 'sms', from: 'Microsoft', text: 'Überweisung freigeben mit Code 482913' }, quiet);
   assert.equal(item.code, '482913');
   assert.equal(item.autoSubmit, false);
 });
