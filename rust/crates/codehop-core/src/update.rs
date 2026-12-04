@@ -37,10 +37,14 @@ use sha2::{Digest, Sha256};
 /// The Ed25519 public keys whose signatures on `update.json` are accepted. A list, so a new key can be added in one
 /// release and the old one removed in a later one.
 ///
-/// Empty until the maintainer generates the release key (`codehop-release keygen`, see "Update signing key" in
-/// `docs/maintainers/releasing.md`): with no key, [`verify_manifest`] rejects every manifest with
-/// [`UpdateError::NoTrustedKey`], so no update is ever offered.
-pub const TRUSTED_KEYS: &[[u8; 32]] = &[];
+/// The key in use was generated on 2026-12-04 with `codehop-release keygen` (see "Update signing key" in
+/// `docs/maintainers/releasing.md`); its private half exists only as the `CODEHOP_UPDATE_SIGNING_KEY` secret of the
+/// repository's `release` environment and in the maintainer's offline backup.
+/// Base64: `d5cpUQADxqhn1BjatB6mw2657m4sgqtIRygyDS8W0cc=`
+pub const TRUSTED_KEYS: &[[u8; 32]] = &[[
+    0x77, 0x97, 0x29, 0x51, 0x00, 0x03, 0xc6, 0xa8, 0x67, 0xd4, 0x18, 0xda, 0xb4, 0x1e, 0xa6, 0xc3,
+    0x6e, 0xb9, 0xee, 0x6e, 0x2c, 0x82, 0xab, 0x48, 0x47, 0x28, 0x32, 0x0d, 0x2f, 0x16, 0xd1, 0xc7,
+]];
 
 /// The manifest format this code understands.
 pub const SCHEMA: u64 = 1;
