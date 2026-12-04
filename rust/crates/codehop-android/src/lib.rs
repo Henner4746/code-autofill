@@ -12,7 +12,7 @@
 //! answers the engine through the [`engine::EngineHost`] callback interface: access tokens, small persistent
 //! state, and the codes and status it is to show.
 //!
-//! See `docs/maintainers/rust.md` ("codehop-android") for the build and the binding generation.
+//! See `README.md` of this crate for the build, the binding generation and the versions a release is built with.
 
 pub mod book;
 pub mod codes;

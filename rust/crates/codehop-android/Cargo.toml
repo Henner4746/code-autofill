@@ -14,7 +14,7 @@ crate-type = ["cdylib", "rlib"]
 name = "codehop_android"
 
 [[bin]]
-# Regenerates the committed Kotlin bindings, see docs/maintainers/rust.md ("Android bindings")
+# Regenerates the committed Kotlin bindings, see README.md
 name = "uniffi-bindgen"
 path = "src/bin/uniffi-bindgen.rs"
 required-features = ["bindgen"]

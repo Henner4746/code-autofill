@@ -14,7 +14,7 @@ use codehop_android::engine::{
     Engine, EngineHost, MailStatus, PcStatus, Shared, Timing, TokenError,
 };
 use codehop_android::mailclients::Endpoints;
-use codehop_android::{Caution, Code, MailProvider, PcError, PcLink, Trust};
+use codehop_android::{Caution, Code, MailProvider, PcAddress, PcError, Trust};
 use codehop_core::schedule::PollConfig;
 use serde_json::{Value, json};
 
@@ -132,7 +132,7 @@ struct State {
     tokens: (String, String),
     cursors: HashMap<MailProvider, i64>,
     history_id: String,
-    pc: Option<PcLink>,
+    pc: Option<PcAddress>,
     screen_on: bool,
     should_run: bool,
     events: Vec<Event>,
@@ -252,7 +252,7 @@ impl EngineHost for Proxy {
         self.0.s.lock().unwrap().history_id = value.clone();
         self.0.push(Event::HistoryId(value));
     }
-    fn pc_link(&self) -> Option<PcLink> {
+    fn pc_address(&self) -> Option<PcAddress> {
         self.0.s.lock().unwrap().pc.clone()
     }
     fn pc_synced(&self, _now: i64) {
@@ -712,7 +712,7 @@ fn offline_means_no_requests() {
     let server = Server::start(|_| (200, json!({"value": []}).to_string()));
     let host = Host::new(|s| {
         s.accounts = vec![MailProvider::Microsoft];
-        s.pc = Some(PcLink {
+        s.pc = Some(PcAddress {
             url: "http://127.0.0.1:9".into(),
             token: "x".repeat(16),
         });
@@ -745,8 +745,8 @@ fn nothing_to_do_stops_the_service() {
 
 // ---------------------------------------------------------------------------------------------- PC
 
-fn link(server: &Server) -> PcLink {
-    PcLink {
+fn link(server: &Server) -> PcAddress {
+    PcAddress {
         url: server.base.clone(),
         token: "0123456789abcdef".into(),
     }

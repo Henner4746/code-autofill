@@ -1,4 +1,4 @@
-# Kotlin bindings for the Android app; see docs/maintainers/rust.md ("codehop-android")
+# Kotlin bindings for the Android app; see README.md
 [bindings.kotlin]
 package_name = "click.henrik.codeautofill.core"
 cdylib_name = "codehop_android"

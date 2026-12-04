@@ -27,7 +27,7 @@ use crate::codes::{CodeBook, UsedCode};
 use crate::http::{Http, HttpError};
 use crate::mailclients::{Endpoints, Gmail, Graph, MAX_NEW_MAILS};
 use crate::pc::Pc;
-use crate::{CODE_TTL_MS, Code, MailProvider, PcError, PcLink, lock, now_ms};
+use crate::{CODE_TTL_MS, Code, MailProvider, PcAddress, PcError, lock, now_ms};
 
 // ---------------------------------------------------------------------------------------------- Kotlin side
 
@@ -112,7 +112,7 @@ pub trait EngineHost: Send + Sync {
     fn gmail_history_id(&self) -> String;
     fn set_gmail_history_id(&self, value: String);
     /// Address and token of the paired PC, `None` when not paired.
-    fn pc_link(&self) -> Option<PcLink>;
+    fn pc_address(&self) -> Option<PcAddress>;
     /// The PC answered at `now`.
     fn pc_synced(&self, now: i64);
     /// The PC could not be reached.
@@ -454,7 +454,7 @@ impl Engine {
         let mut backoff = self.timing.backoff_start_ms;
         let mut connected = false;
         while self.running() {
-            let Some(link) = self.host.pc_link() else {
+            let Some(link) = self.host.pc_address() else {
                 self.host.pc_status(PcStatus::NotPaired);
                 // Pairing or saving a PC address wakes this wait
                 self.pause_pc(self.timing.idle_wait_ms);
@@ -468,7 +468,7 @@ impl Engine {
             }
             let pc = Pc {
                 http: &self.http,
-                link: &link,
+                address: &link,
             };
             let round = (|| -> Result<(), PcError> {
                 if !connected {

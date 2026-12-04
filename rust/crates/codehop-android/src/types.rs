@@ -248,7 +248,7 @@ pub fn check_pairing(url: String, token: String) -> PairingCheck {
 
 /// Address and token of the paired PC (the companion), from the app's settings.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct PcLink {
+pub struct PcAddress {
     pub url: String,
     pub token: String,
 }

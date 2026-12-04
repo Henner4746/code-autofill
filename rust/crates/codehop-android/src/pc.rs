@@ -8,7 +8,7 @@ use codehop_core::services::Services;
 
 use crate::book::forward_timeouts;
 use crate::http::{Http, HttpError, Timeouts, enc_path};
-use crate::{CODE_TTL_MS, Code, PcError, PcLink};
+use crate::{CODE_TTL_MS, Code, PcAddress, PcError};
 
 /// Timeouts of the connection check and of a used report.
 const SHORT: Timeouts = Timeouts::ms(8_000, 10_000);
@@ -111,19 +111,19 @@ pub struct Wait {
 
 pub struct Pc<'a> {
     pub http: &'a Http,
-    pub link: &'a PcLink,
+    pub address: &'a PcAddress,
 }
 
 impl Pc<'_> {
     fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.link.url)
+        format!("{}{path}", self.address.url)
     }
 
     /// Quick connection check (`GET /api/codes`, the current codes).
     pub fn recent(&self, now: i64) -> Result<Vec<Code>, PcError> {
         let text = self
             .http
-            .get(&self.url("/api/codes"), &self.link.token, &[], SHORT)?;
+            .get(&self.url("/api/codes"), &self.address.token, &[], SHORT)?;
         codes_of(&parse(&text)?, now)
     }
 
@@ -133,7 +133,7 @@ impl Pc<'_> {
     pub fn wait(&self, since: i64, after: i64, now: i64) -> Result<Wait, PcError> {
         let text = self.http.get(
             &self.url(&format!("/api/wait?since={since}&after={after}")),
-            &self.link.token,
+            &self.address.token,
             &[],
             LONG_POLL,
         )?;
@@ -174,7 +174,7 @@ impl Pc<'_> {
         let body = json!({ "from": from, "text": text, "receivedStamp": received_at });
         let answer = self
             .http
-            .post(&self.url("/api/sms"), &self.link.token, Some(&body), t)?;
+            .post(&self.url("/api/sms"), &self.address.token, Some(&body), t)?;
         parse(&answer).map(|_| ())
     }
 
@@ -182,7 +182,7 @@ impl Pc<'_> {
     /// Idempotent on the companion. False if the PC no longer knows the code (404 `code_not_found`).
     pub fn mark_used(&self, pc_id: &str) -> Result<bool, PcError> {
         let url = self.url(&format!("/api/codes/{}/used", enc_path(pc_id)));
-        match self.http.post(&url, &self.link.token, None, SHORT) {
+        match self.http.post(&url, &self.address.token, None, SHORT) {
             Ok(_) => Ok(true),
             Err(HttpError::Status { status: 404, .. }) => Ok(false),
             Err(e) => Err(e.into()),
@@ -195,7 +195,7 @@ impl Pc<'_> {
 /// phone. `remaining_ms` is what is left of the receiver's budget.
 #[uniffi::export]
 pub fn pc_forward_sms(
-    link: PcLink,
+    link: PcAddress,
     from: String,
     text: String,
     received_at: i64,
@@ -207,17 +207,17 @@ pub fn pc_forward_sms(
     let t = Timeouts::ms(connect as u64, read as u64);
     Pc {
         http: &Http::new(),
-        link: &link,
+        address: &link,
     }
     .post_sms(&from, &text, received_at, t)
 }
 
 /// Reports a code the user copied on the phone as used to the PC (see [`Pc::mark_used`]).
 #[uniffi::export]
-pub fn pc_mark_used(link: PcLink, pc_id: String) -> Result<bool, PcError> {
+pub fn pc_mark_used(link: PcAddress, pc_id: String) -> Result<bool, PcError> {
     Pc {
         http: &Http::new(),
-        link: &link,
+        address: &link,
     }
     .mark_used(&pc_id)
 }
@@ -332,7 +332,7 @@ mod tests {
 
     #[test]
     fn a_forward_without_budget_is_not_started() {
-        let link = PcLink {
+        let link = PcAddress {
             url: "http://127.0.0.1:9".into(),
             token: "t".repeat(16),
         };
