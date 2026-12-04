@@ -140,7 +140,8 @@
       redirect_uri: redirectUrl(),
       scope: GOOGLE_SCOPE,
       state,
-      nonce: randomString(16),
+      // No `nonce`: Google accepts it only together with an id_token and answers response_type=token plus
+      // nonce with "Error 400: invalid_request" (Parameter not allowed for this message type: nonce).
       include_granted_scopes: 'true',
     });
     if (consent) p.set('prompt', 'consent select_account');

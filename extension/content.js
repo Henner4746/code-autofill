@@ -96,8 +96,17 @@
     while ((n = walker.nextNode())) if (n.shadowRoot) yield* allInputs(n.shadowRoot);
   }
 
-  /** @returns {{kind:'single', el:HTMLInputElement} | {kind:'split', els:HTMLInputElement[]} | null} */
-  function findOtpTarget() {
+  /**
+   * @param {Element} [preferred] the field that has focus: if it is a code field itself (or one of a group of
+   *   code boxes), it wins over a higher-scoring field elsewhere on the page
+   * @returns {{kind:'single', el:HTMLInputElement} | {kind:'split', els:HTMLInputElement[]} | null}
+   */
+  function findOtpTarget(preferred) {
+    if (preferred instanceof HTMLInputElement) {
+      const group = findSplitGroup(preferred);
+      if (group) return { kind: 'split', els: group };
+      if (otpScore(preferred) >= 5) return { kind: 'single', el: preferred };
+    }
     let best = null;
     let bestScore = 0;
     const seenGroups = new Set();
@@ -187,9 +196,13 @@
     );
   }
 
+  let pendingSubmit = 0;
+
   function submitAfterFill(field) {
     const startUrl = location.href;
-    setTimeout(() => {
+    clearTimeout(pendingSubmit);
+    pendingSubmit = setTimeout(() => {
+      pendingSubmit = 0;
       // Viele Seiten schicken bei vollständigem Code selbst ab – dann nichts mehr tun
       if (location.href !== startUrl || !field.isConnected || !isVisible(field)) return;
       const btn = findSubmitButton(field);
@@ -224,22 +237,48 @@
         .chip.match{background:#1b3a5c}
         .chip.warn{background:#4a2a12}
         .chip.warn .meta{color:#ffcc80}
+        .chip[aria-pressed=true]{outline:2px solid #ffcc80}
         .code{font:600 16px/1.1 ui-monospace,"Cascadia Mono",Consolas,monospace;letter-spacing:.08em}
         .meta{font-size:11px;color:#bdbdbd}
-        .close{all:unset;cursor:pointer;color:#9e9e9e;padding:4px 8px;font-size:16px}
-        .close:hover{color:#fff}
+        .close{all:unset;cursor:pointer;color:#bdbdbd;padding:4px 8px;font-size:16px;border-radius:6px}
+        .close:hover,.close:focus-visible{color:#fff;outline:2px solid #8ab4f8}
         .toast{padding:8px 12px}
+        .act{all:unset;cursor:pointer;padding:6px 10px;border-radius:8px;background:#2f2f2f;color:#8ab4f8;white-space:nowrap}
+        .act:hover,.act:focus-visible{background:#3d3d3d;outline:2px solid #8ab4f8}
+        .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
       </style>
-      <div class="bar" part="bar"></div>`;
+      <div class="bar" part="bar" role="toolbar" aria-orientation="horizontal"></div>
+      <div class="sr" role="status" aria-live="polite" aria-atomic="true"></div>`;
     const el = root.querySelector('.bar');
+    el.setAttribute('aria-label', t('barLabel'));
+    const live = root.querySelector('.sr');
     (document.body || document.documentElement).appendChild(host);
     // Oberste Ebene (Popover-API), damit Dialoge der Seite die Leiste nicht verdecken
     try {
       host.setAttribute('popover', 'manual');
       host.style.cssText += 'margin:0;padding:0;border:0;background:transparent;inset:auto;overflow:visible;';
     } catch {}
-    bar = { host, root, el };
+    el.addEventListener('keydown', onBarKey);
+    bar = { host, root, el, live };
     return bar;
+  }
+
+  function barVisible() {
+    return !!bar && bar.host.style.display !== 'none' && bar.host.isConnected;
+  }
+
+  /** Focus is on one of the bar's buttons (the closed shadow root shows up as its host element) */
+  function focusInBar() {
+    return !!bar && document.activeElement === bar.host;
+  }
+
+  /** Polite announcement for screen readers; set after a tick so a freshly shown region is picked up */
+  function announce(text) {
+    if (!bar) return;
+    bar.live.textContent = '';
+    setTimeout(() => {
+      if (bar) bar.live.textContent = text;
+    }, 60);
   }
 
   function showHost() {
@@ -251,12 +290,21 @@
 
   function hideBar() {
     if (bar) {
+      const back = barFor || (currentTarget && anchorOf(currentTarget));
+      const refocus = focusInBar() && back && back.isConnected ? back : null;
       try {
         if (bar.host.hidePopover && bar.host.matches(':popover-open')) bar.host.hidePopover();
       } catch {}
       bar.host.style.display = 'none';
+      if (refocus) refocus.focus();
     }
     barFor = null;
+  }
+
+  /** Hide the bar for a minute (close button, Escape) */
+  function dismissBar() {
+    dismissedUntil = Date.now() + 60_000;
+    hideBar();
   }
 
   function positionBar(anchor) {
@@ -269,6 +317,42 @@
     bar.host.style.left = `${left}px`;
   }
 
+  /** Buttons of the toolbar in order, for arrow-key navigation (one tab stop: roving tabindex) */
+  function barButtons() {
+    return bar ? [...bar.el.querySelectorAll('button')] : [];
+  }
+
+  function focusBarButton(index) {
+    const list = barButtons();
+    if (!list.length) return;
+    const i = (index + list.length) % list.length;
+    list.forEach((b, n) => (b.tabIndex = n === i ? 0 : -1));
+    list[i].focus();
+  }
+
+  /** Keyboard inside the toolbar: arrows and Home/End move, Escape closes, Enter/Space press (native) */
+  function onBarKey(e) {
+    const list = barButtons();
+    const i = list.indexOf(bar.root.activeElement);
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      dismissBar();
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      focusBarButton(i + 1);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      focusBarButton(i - 1);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      focusBarButton(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      focusBarButton(list.length - 1);
+    }
+  }
+
   function label(c) {
     const src = c.source === 'sms' ? 'SMS' : c.source === 'gmail' ? 'Gmail' : c.source === 'outlook' ? 'Outlook' : c.source;
     const who = c.serviceName || (c.from || '').replace(/<.*>/, '').trim() || t('unknownSender');
@@ -279,11 +363,13 @@
     const anchor = target.kind === 'single' ? target.el : target.els[0];
     if (!list.length) return hideBar();
     ensureBar();
+    clearTimeout(toastTimer);
     bar.el.textContent = '';
+    const here = pageHost();
     for (const c of list.slice(0, 4)) {
-      const here = pageHost();
       const foreign = Origin.foreignHere(c, here);
       const chip = document.createElement('button');
+      chip.type = 'button';
       chip.className = 'chip' + (Origin.matchesHere(c, here) ? ' match' : '') + (foreign ? ' warn' : '');
       const code = document.createElement('span');
       code.className = 'code';
@@ -294,6 +380,11 @@
       meta.textContent = foreign ? t('barForeignMeta', [c.serviceName || t('codeFallback'), c.serviceName || c.domains[0]]) : label(c);
       chip.title = foreign ? t('barForeignTitle') : t('barFillIn');
       chip.append(code, meta);
+      if (foreign) {
+        // Masked digits are not read out as bullets; the two-step state is exposed as a toggle
+        chip.setAttribute('aria-label', `${t('barMaskedCode', String(c.code).slice(-2))}. ${meta.textContent}`);
+        chip.setAttribute('aria-pressed', 'false');
+      }
       chip.addEventListener('mousedown', (e) => e.preventDefault()); // Fokus im Feld lassen
       let armed = !foreign;
       chip.addEventListener('click', () => {
@@ -301,6 +392,9 @@
           armed = true;
           code.textContent = c.code;
           meta.textContent = t('barConfirm');
+          chip.setAttribute('aria-pressed', 'true');
+          chip.setAttribute('aria-label', `${c.code}. ${t('barConfirm')}`);
+          announce(t('barConfirmLive', c.serviceName || t('codeFallback')));
           return;
         }
         if (fillTarget(target, c.code)) {
@@ -311,31 +405,69 @@
       bar.el.appendChild(chip);
     }
     const close = document.createElement('button');
+    close.type = 'button';
     close.className = 'close';
     close.textContent = '×';
     close.title = t('barHide');
     close.setAttribute('aria-label', t('barHide'));
     close.addEventListener('mousedown', (e) => e.preventDefault());
-    close.addEventListener('click', () => {
-      dismissedUntil = Date.now() + 60_000;
-      hideBar();
-    });
+    close.addEventListener('click', dismissBar);
     bar.el.appendChild(close);
+    barButtons().forEach((b, n) => (b.tabIndex = n === 0 ? 0 : -1));
     showHost();
     barFor = anchor;
     positionBar(anchor);
   }
 
-  function toast(text) {
+  let toastTimer = 0;
+
+  /**
+   * Short confirmation under the field, also announced to screen readers.
+   * @param {string} text
+   * @param {{label:string, onClick:function}} [action] optional button next to the text
+   */
+  function toast(text, action) {
     ensureBar();
-    bar.el.innerHTML = '';
-    const t = document.createElement('div');
-    t.className = 'toast';
-    t.textContent = text;
-    bar.el.appendChild(t);
+    bar.el.textContent = '';
+    const msg = document.createElement('div');
+    msg.className = 'toast';
+    msg.textContent = text;
+    bar.el.appendChild(msg);
+    if (action) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'act';
+      btn.textContent = action.label;
+      btn.addEventListener('mousedown', (e) => e.preventDefault());
+      btn.addEventListener('click', action.onClick);
+      bar.el.appendChild(btn);
+    }
     showHost();
     if (barFor || currentTarget) positionBar(barFor || anchorOf(currentTarget));
-    setTimeout(hideBar, 3500);
+    announce(action ? `${text}. ${action.label}` : text);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideBar, action ? 8000 : 3500);
+  }
+
+  /** After an automatic submit: offer to stop doing that on this site (stored by the service worker) */
+  function offerNoAutoSubmit(text) {
+    const site = Origin.siteOf(pageHost());
+    if (!site) return toast(text);
+    toast(text, {
+      label: t('toastNoAutoSubmit'),
+      onClick: () => {
+        clearTimeout(pendingSubmit); // not sent yet: keep the code in the field, the user submits
+        chrome.runtime
+          .sendMessage({ type: 'no-auto-submit' })
+          .then((r) => {
+            if (r && r.ok) {
+              noAutoSubmitSites = [...new Set([r.site, ...noAutoSubmitSites])];
+              toast(t('toastNoAutoSubmitSaved', r.site));
+            }
+          })
+          .catch(() => {});
+      },
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -345,6 +477,7 @@
   const filledIds = new Set();
   let codes = [];
   let autoSubmit = true;
+  let noAutoSubmitSites = [];
   let currentTarget = null;
   let reported = false;
   let dismissedUntil = 0;
@@ -385,9 +518,10 @@
     if (!match) return false;
     if (!fillTarget(currentTarget, match.code)) return false;
     markUsed(match);
-    if (Origin.shouldAutoSubmit(match, here, { autoSubmit })) {
+    if (Origin.shouldAutoSubmit(match, here, { autoSubmit, noAutoSubmitSites })) {
       submitAfterFill(currentTarget.kind === 'single' ? anchor : currentTarget.els[currentTarget.els.length - 1]);
-      toast(t('toastFilledSubmitted', match.serviceName || match.from));
+      chrome.runtime.sendMessage({ type: 'auto-submitted' }).catch(() => {});
+      offerNoAutoSubmit(t('toastFilledSubmitted', match.serviceName || match.from));
     } else toast(t('toastFilled', match.serviceName || match.from));
     return true;
   }
@@ -404,6 +538,7 @@
     if (!resp) return;
     codes = resp.codes || [];
     autoSubmit = resp.autoSubmit !== false;
+    if (Array.isArray(resp.noAutoSubmitSites)) noAutoSubmitSites = resp.noAutoSubmitSites;
     if (resp.topHost) topHost = resp.topHost;
     if (!currentTarget) return;
     if (tryAuto()) return;
@@ -412,8 +547,8 @@
     else refreshBar();
   }
 
-  function scan() {
-    const t = findOtpTarget();
+  function scan(preferred) {
+    const t = findOtpTarget(preferred);
     if (!t) {
       currentTarget = null;
       return;
@@ -439,7 +574,7 @@
   document.addEventListener('focusin', (e) => {
     const el = e.composedPath ? e.composedPath()[0] : e.target;
     if (!(el instanceof HTMLInputElement)) return;
-    if (!currentTarget || (anchorOf(currentTarget) !== el && !(currentTarget.kind === 'split' && currentTarget.els.includes(el)))) scan();
+    if (!currentTarget || (anchorOf(currentTarget) !== el && !(currentTarget.kind === 'split' && currentTarget.els.includes(el)))) scan(el);
     if (currentTarget) {
       chrome.runtime.sendMessage({ type: 'get-codes' }).then((r) => onCodes(r, null)).catch(() => {});
       return;
@@ -458,14 +593,60 @@
 
   document.addEventListener('focusout', () => setTimeout(() => {
     const a = document.activeElement;
-    if (bar && a !== barFor && !(currentTarget && currentTarget.kind === 'split' && currentTarget.els.includes(a))) hideBar();
+    if (bar && a !== barFor && !focusInBar() && !(currentTarget && currentTarget.kind === 'split' && currentTarget.els.includes(a))) hideBar();
   }, 150), true);
+
+  function inTarget(el) {
+    return !!currentTarget && (anchorOf(currentTarget) === el || (currentTarget.kind === 'split' && currentTarget.els.includes(el)));
+  }
+
+  // Keyboard from the code field: Alt+ArrowDown moves into the suggestion bar, Escape closes it.
+  // Both only act while the bar belongs to this field, otherwise the page keeps the key.
+  document.addEventListener('keydown', (e) => {
+    const el = e.composedPath ? e.composedPath()[0] : e.target;
+    if (!(el instanceof HTMLInputElement)) return;
+    const ours = barVisible() && barFor && (el === barFor || inTarget(el));
+    if (e.key === 'Escape' && ours) {
+      e.preventDefault();
+      e.stopPropagation();
+      dismissBar();
+    } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'ArrowDown') {
+      // A dismissed or not yet shown bar opens again on request
+      if (!ours && inTarget(el) && usable().length) {
+        dismissedUntil = 0;
+        showBar(currentTarget, usable());
+      }
+      if (!barVisible() || !bar.el.querySelector('button')) return; // a code, or the toast's action
+      e.preventDefault();
+      e.stopPropagation();
+      focusBarButton(0);
+    }
+  }, true);
 
   addEventListener('scroll', () => barFor && bar && bar.host.style.display !== 'none' && positionBar(barFor), true);
   addEventListener('resize', () => barFor && bar && bar.host.style.display !== 'none' && positionBar(barFor));
 
-  chrome.runtime.onMessage.addListener((msg) => {
+  /**
+   * "Fill on this page" from the popup: fill the code field of this frame through the same path as a click
+   * in the suggestion bar. Only frames with a code field answer; the code must belong to the page.
+   */
+  function fillFromPopup(msg) {
+    if (!currentTarget || !anchorOf(currentTarget).isConnected) scan(document.activeElement);
+    if (!currentTarget || !msg.code) return null;
+    if (msg.topHost && !topHost) topHost = msg.topHost;
+    if (!Origin.matchesHere(msg.code, pageHost())) return { ok: false, reason: 'foreign' };
+    if (!fillTarget(currentTarget, String(msg.code.code))) return { ok: false, reason: 'fill' };
+    markUsed(msg.code);
+    hideBar();
+    return { ok: true };
+  }
+
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.type === 'codes') onCodes(msg, msg.newCodeId);
+    else if (msg.type === 'fill' && sender.id === chrome.runtime.id && !sender.tab) {
+      const r = fillFromPopup(msg);
+      if (r) sendResponse(r); // frames without a code field stay silent, so the one with the field answers
+    }
   });
 
   customElements = Scan.hasCustomElements(document.documentElement);

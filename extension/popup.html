@@ -4,36 +4,15 @@
   <meta charset="utf-8" />
   <meta name="color-scheme" content="light dark" />
   <title>Codehop</title>
-  <style>
-    :root {
-      color-scheme: light dark;
-      --bg: #ffffff; --ink: #1f1f1f; --muted: #5f6368; --accent: #0b57d0;
-      --item: #f1f3f4; --item-hover: #e3e6e8; --dot-off: #9e9e9e; --dot-on: #2e7d32;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #202124; --ink: #e8eaed; --muted: #bdc1c6; --accent: #8ab4f8;
-        --item: #2d2e31; --item-hover: #3c4043; --dot-off: #80868b; --dot-on: #81c995;
-      }
-    }
-    body { font: 14px/1.4 system-ui, "Segoe UI", sans-serif; width: 300px; margin: 0; padding: 12px; color: var(--ink); background: var(--bg); }
-    .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; background: var(--dot-off); }
-    .dot.on { background: var(--dot-on); }
-    .item { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; margin: 6px 0; border-radius: 10px; background: var(--item); cursor: pointer; }
-    .item:hover { background: var(--item-hover); }
-    .copy { font-size: 12px; color: var(--accent); }
-    .code { font: 600 17px ui-monospace, Consolas, monospace; letter-spacing: .06em; }
-    .meta { font-size: 11px; color: var(--muted); }
-    .used .code { color: var(--muted); text-decoration: line-through; }
-    .empty { color: var(--muted); padding: 16px 0; text-align: center; }
-    a { color: var(--accent); font-size: 12px; }
-  </style>
+  <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
-  <div class="head"><span><span id="dot" class="dot"></span><b>Codehop</b></span><a href="#" id="opts" data-i18n="popupSettings">Settings</a></div>
-  <div id="list"></div>
+  <div class="head"><span><span id="dot" class="dot" role="img"></span><b>Codehop</b></span><a href="#" id="opts" data-i18n="popupSettings">Settings</a></div>
+  <div id="offer" class="offer" hidden></div>
+  <ul id="list" class="list" data-i18n-aria-label="popupListLabel"></ul>
+  <div id="live" class="sr" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="lib/i18n.js"></script>
+  <script src="lib/origin.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

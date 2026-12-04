@@ -204,3 +204,91 @@ test('the auto-fill decision depends on the top page passed in, not on the frame
   assert.equal(O.shouldAutoFill(code(), 'https://evil.io/embed', at), false);
   assert.equal(O.shouldAutoFill(code(), '', at), false);
 });
+
+// ------------------------------------------------------------------ finance flag from the companion (1.2)
+
+test('finance: true from the companion blocks auto-fill and auto-submit, even with autoSubmit set', () => {
+  // The companion always sends autoSubmit=false with finance=true; the flag alone must block as well
+  const c = code({ finance: true, serviceId: 'contoso', domains: ['contoso.com'] });
+  assert.equal(O.shouldAutoFill(c, 'https://login.contoso.com/', at), false);
+  assert.equal(O.shouldAutoSubmit(c, 'https://login.contoso.com/', { ...at, autoSubmit: true }), false);
+  assert.equal(O.shouldAutoSubmit({ ...c, autoSubmit: false }, 'https://login.contoso.com/', at), false);
+  assert.equal(O.isFinance(c), true);
+});
+
+test('finance: false or missing does not block a trusted code on its own site', () => {
+  assert.equal(O.shouldAutoSubmit(code({ finance: false }), 'https://login.contoso.com/', at), true);
+  assert.equal(O.isFinance(code({ finance: false })), false);
+  assert.equal(O.isFinance(code()), false);
+  // Only exactly true counts as the companion's flag
+  assert.equal(O.isFinance(code({ finance: 'false' })), false);
+});
+
+test('isFinance: finance flag, finance service list, and the preview check for the extension\'s own codes', () => {
+  assert.equal(O.isFinance(code({ finance: true })), true);
+  assert.equal(O.isFinance(code({ serviceId: 'paypal' })), true);
+  assert.equal(O.isFinance(code({ preview: 'pushTAN: 482913' })), true);
+  assert.equal(O.isFinance(code({ preview: 'Your Contoso security code' })), false);
+  assert.equal(O.isFinance(null), false);
+});
+
+test('companion codes without preview: finance flag decides, no text needed', () => {
+  // Since 1.2 companion codes carry no message text at all
+  const fromCompanion = code({ id: '6f1c2a7e-3b0d-4d5e-9a51-2c8f7b4e1d90', finance: true, autoSubmit: false });
+  assert.equal('preview' in fromCompanion, false);
+  assert.equal(O.shouldAutoFill(fromCompanion, 'https://contoso.com/', at), false);
+});
+
+// ------------------------------------------------------------------ per-site "don't auto-submit"
+
+test('siteOf: registrable domain of the page, none for localhost and IP addresses', () => {
+  assert.equal(O.siteOf('https://login.contoso.com/x'), 'contoso.com');
+  assert.equal(O.siteOf('https://www.bbc.co.uk/'), 'bbc.co.uk');
+  assert.equal(O.siteOf('login.contoso.com'), 'contoso.com');
+  assert.equal(O.siteOf('http://localhost:3000/'), null);
+  assert.equal(O.siteOf('http://127.0.0.1/'), null);
+  assert.equal(O.siteOf(''), null);
+});
+
+test('a site on the "don\'t auto-submit" list: still filled in, never submitted', () => {
+  const s = { ...at, autoSubmit: true, noAutoSubmitSites: ['contoso.com'] };
+  assert.equal(O.shouldAutoFill(code(), 'https://login.contoso.com/', s), true);
+  assert.equal(O.shouldAutoSubmit(code(), 'https://login.contoso.com/', s), false);
+  assert.equal(O.shouldAutoSubmit(code(), 'https://contoso.com/', s), false);
+});
+
+test('the "don\'t auto-submit" list only covers the listed sites', () => {
+  const c = code({ domains: ['contoso.com', 'contoso-login.net'] });
+  const s = { ...at, noAutoSubmitSites: ['fabrikam.com'] };
+  assert.equal(O.shouldAutoSubmit(c, 'https://login.contoso.com/', s), true);
+  // Another site of the same service is not covered by the entry for contoso.com
+  assert.equal(O.shouldAutoSubmit(c, 'https://contoso-login.net/', { ...at, noAutoSubmitSites: ['contoso.com'] }), true);
+  // Lookalikes and suffix tricks do not match a listed site either way
+  assert.equal(O.siteListed('https://contoso.com.evil.io/', ['contoso.com']), false);
+  assert.equal(O.siteListed('https://evilcontoso.com/', ['contoso.com']), false);
+});
+
+test('the "don\'t auto-submit" list tolerates bad input', () => {
+  for (const sites of [undefined, null, 'contoso.com', [], [null, '', 42]]) {
+    assert.equal(O.shouldAutoSubmit(code(), 'https://login.contoso.com/', { ...at, noAutoSubmitSites: sites }), true, String(sites));
+  }
+  assert.equal(O.siteListed('https://LOGIN.Contoso.com/', ['Contoso.COM']), true);
+  assert.equal(O.siteListed('http://localhost/', ['localhost']), false);
+});
+
+test('the autoSubmit setting off still wins over an empty site list', () => {
+  assert.equal(O.shouldAutoSubmit(code(), 'https://contoso.com/', { ...at, autoSubmit: false, noAutoSubmitSites: [] }), false);
+});
+
+// ------------------------------------------------------------------ grouped digits for the popup
+
+test('groupCode: groups of three, eight digits as four and four, short codes whole', () => {
+  assert.deepEqual(O.groupCode('482913'), ['482', '913']);
+  assert.deepEqual(O.groupCode('12345678'), ['1234', '5678']);
+  assert.deepEqual(O.groupCode('1234567'), ['123', '456', '7']);
+  assert.deepEqual(O.groupCode('12345'), ['123', '45']);
+  assert.deepEqual(O.groupCode('1234'), ['1234']);
+  assert.deepEqual(O.groupCode('A1B2C3D4E'), ['A1B', '2C3', 'D4E']);
+  assert.deepEqual(O.groupCode(''), []);
+  assert.equal(O.groupCode('482913').join(''), '482913');
+});

@@ -95,6 +95,19 @@
     return '•'.repeat(Math.max(0, s.length - 2)) + s.slice(-2);
   }
 
+  /**
+   * Digits split into groups for reading: "482913" -> ["482", "913"], "12345678" -> ["1234", "5678"].
+   * Codes of up to 4 characters stay in one group; other lengths use groups of three from the left.
+   */
+  function groupCode(value) {
+    const s = String(value || '');
+    if (s.length <= 4) return s ? [s] : [];
+    const size = s.length % 3 !== 0 && s.length % 4 === 0 ? 4 : 3;
+    const out = [];
+    for (let i = 0; i < s.length; i += size) out.push(s.slice(i, i + size));
+    return out;
+  }
+
   /** What the suggestion bar shows for a code on this page */
   function displayCode(code, pageUrl) {
     return foreignHere(code, pageUrl) ? maskCode(code.code) : String(code.code);
@@ -104,9 +117,32 @@
   function blockedFromAuto(code) {
     if (!code || code.autoSubmit !== true) return true; // decided by the pipeline / companion from the mail or SMS
     if (code.spam === true || code.verified === false || code.used) return true;
+    return isFinance(code);
+  }
+
+  /** Is this a bank, payment or TAN code (never filled, submitted or copied without a click)? */
+  function isFinance(code) {
+    if (!code) return false;
+    // Since 1.2 the companion flags bank/payment services and TAN/payment wording itself
+    if (code.finance === true) return true;
     if (code.serviceId && FINANCE.has(String(code.serviceId).toLowerCase())) return true;
-    if (code.preview && PAYMENT_RE.test(String(code.preview))) return true;
-    return false;
+    // Codes the extension builds from mail itself still carry the subject line as `preview`
+    return !!(code.preview && PAYMENT_RE.test(String(code.preview)));
+  }
+
+  /**
+   * The site (registrable domain) a per-site setting is stored under, or null for pages without one
+   * (localhost, IP addresses). Used for the "don't auto-submit on this site" list.
+   */
+  function siteOf(pageUrl) {
+    return registrableDomain(hostOf(pageUrl));
+  }
+
+  /** Is the page on one of the sites listed (registrable domains, as stored by siteOf)? */
+  function siteListed(pageUrl, sites) {
+    const site = siteOf(pageUrl);
+    if (!site || !Array.isArray(sites)) return false;
+    return sites.some((s) => normalizeHost(s) === site);
   }
 
   /**
@@ -126,11 +162,14 @@
 
   /**
    * May this code be filled in AND the form be submitted on its own?
-   * Same rules as shouldAutoFill plus the user's "submit automatically" setting.
-   * @param {{autoSubmit?:boolean, now?:number, maxAgeMs?:number}} [settings]
+   * Same rules as shouldAutoFill plus the user's "submit automatically" setting and the list of sites
+   * the user excluded from automatic submit ("Don't auto-submit on this site").
+   * @param {{autoSubmit?:boolean, noAutoSubmitSites?:string[], now?:number, maxAgeMs?:number}} [settings]
    */
   function shouldAutoSubmit(code, pageUrl, settings = {}) {
-    return settings.autoSubmit !== false && shouldAutoFill(code, pageUrl, settings);
+    if (settings.autoSubmit === false) return false;
+    if (siteListed(pageUrl, settings.noAutoSubmitSites)) return false;
+    return shouldAutoFill(code, pageUrl, settings);
   }
 
   const api = {
@@ -140,9 +179,13 @@
     matchesHere,
     foreignHere,
     maskCode,
+    groupCode,
     displayCode,
     shouldAutoFill,
     shouldAutoSubmit,
+    isFinance,
+    siteOf,
+    siteListed,
     FINANCE,
     PAYMENT_RE,
     AUTO_MAX_AGE_MS,

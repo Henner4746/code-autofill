@@ -8,7 +8,8 @@
 
 importScripts('config.js', 'lib/i18n.js', 'lib/extract.js', 'lib/origin.js', 'lib/mailauth.js', 'lib/pipeline.js', 'lib/burst.js', 'lib/mail.js', 'auth.js');
 
-const DEFAULTS = { port: 47823, token: '', autoSubmit: true };
+const DEFAULTS = { port: 47823, token: '', autoSubmit: true, noAutoSubmitSites: [] };
+const NO_AUTO_SUBMIT_MAX = 200; // cap for the per-site "don't auto-submit" list in storage.local
 const BURST_MS = 180_000; // so lange nach dem Erscheinen eines Code-Felds abfragen
 const BURST_INTERVAL_MS = 3_000;
 const LOOKBACK_MS = 5 * 60_000; // Mails der letzten 5 Minuten beim Start mitnehmen
@@ -20,6 +21,10 @@ let codes = []; // neueste zuerst
 let connected = false;
 let retry = 0;
 const otpTabs = new Map(); // tabId -> Set(frameId) mit erkanntem Code-Feld
+// tabId -> { site, at } of the last automatic submit in that tab (memory only), so the popup can still
+// offer "Don't auto-submit on this site" after the page has moved on
+const autoSubmitted = new Map();
+const AUTO_SUBMITTED_OFFER_MS = 10 * 60_000;
 
 // Codes survive service-worker restarts: they are mirrored into chrome.storage.session, which lives in
 // RAM and is cleared when the browser closes. Its access level stays at the default TRUSTED_CONTEXTS,
@@ -43,7 +48,9 @@ const servicesPromise = fetch(chrome.runtime.getURL('lib/services.json'))
   });
 
 async function settings() {
-  return { ...DEFAULTS, ...(await chrome.storage.local.get(['port', 'token', 'autoSubmit'])) };
+  const s = { ...DEFAULTS, ...(await chrome.storage.local.get(['port', 'token', 'autoSubmit', 'noAutoSubmitSites'])) };
+  if (!Array.isArray(s.noAutoSubmitSites)) s.noAutoSubmitSites = [];
+  return s;
 }
 
 function persist() {
@@ -73,13 +80,57 @@ function upsert(code) {
   persist();
 }
 
+/** Mark a code used here: greyed out in the popup, no longer offered on pages, notification gone */
 function markUsed(id) {
   const c = codes.find((x) => x.id === id);
-  if (c && !c.used) {
+  const changed = !!(c && !c.used);
+  if (changed) {
     c.used = true;
     persist();
   }
   clearNotification(id);
+  return changed;
+}
+
+/**
+ * Tell the companion that a code it sent was used (filled in or copied here), so the phone and other
+ * clients grey it out too: POST /api/codes/:id/used with the extension token. Only while the companion
+ * is connected, and only for codes that came from it (the extension's own mail codes are unknown there).
+ * If the request fails, the same report goes over the WebSocket as a fallback.
+ */
+async function reportUsed(id) {
+  const c = codes.find((x) => x.id === id);
+  if (!c || !c.fromCompanion || !connected || !ws || ws.readyState !== WebSocket.OPEN) return false;
+  const s = await settings();
+  if (!s.token) return false;
+  try {
+    const r = await fetch(`http://127.0.0.1:${s.port}/api/codes/${encodeURIComponent(id)}/used`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${s.token}` },
+      cache: 'no-store',
+    });
+    if (r.ok || r.status === 404) return r.ok; // 404 code_not_found: already expired there, nothing to sync
+  } catch (e) {
+    console.warn('[used]', e && e.message);
+  }
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'used', id }));
+  return false;
+}
+
+/** Codes pushed by the companion are tagged, so a later fill or copy is reported back to it */
+function fromCompanion(code) {
+  return code && typeof code === 'object' ? { ...code, fromCompanion: true } : code;
+}
+
+/** "Don't auto-submit on this site": store the page's registrable domain (a setting, not a code) */
+async function addNoAutoSubmitSite(pageUrl) {
+  const site = self.CAOrigin.siteOf(pageUrl);
+  if (!site) return null;
+  const { noAutoSubmitSites } = await settings();
+  if (!noAutoSubmitSites.includes(site)) {
+    await chrome.storage.local.set({ noAutoSubmitSites: [site, ...noAutoSubmitSites].slice(0, NO_AUTO_SUBMIT_MAX) });
+  }
+  return site;
 }
 
 // ------------------------------------------------------------------ optional: Code-Dienst auf dem PC
@@ -108,15 +159,20 @@ async function connect() {
       return;
     }
     if (msg.type === 'hello') {
-      for (const c of msg.codes || []) upsert(c);
+      for (const c of msg.codes || []) {
+        upsert(fromCompanion(c));
+        if (c && c.used) clearNotification(c.id);
+      }
       broadcastCodes();
     } else if (msg.type === 'code') {
-      upsert(msg.code);
-      noteArrival(msg.code);
-      broadcastCodes(msg.code);
-      notify(msg.code);
-    } else if (msg.type === 'used') {
-      markUsed(msg.id);
+      const code = fromCompanion(msg.code);
+      upsert(code);
+      noteArrival(code);
+      broadcastCodes(code);
+      notify(code);
+    } else if (msg.type === 'used' && typeof msg.id === 'string') {
+      // Another client (phone, second browser) used the code: grey it out and drop its notification
+      if (markUsed(msg.id)) broadcastCodes();
     }
   };
   ws.onclose = () => {
@@ -345,7 +401,11 @@ async function broadcastCodes(newCode) {
     const topHost = hostOf(tab.url);
     for (const frameId of frames) {
       chrome.tabs
-        .sendMessage(tabId, { type: 'codes', codes, topHost, newCodeId: newCode ? newCode.id : null, autoSubmit: s.autoSubmit }, { frameId })
+        .sendMessage(
+          tabId,
+          { type: 'codes', codes, topHost, newCodeId: newCode ? newCode.id : null, autoSubmit: s.autoSubmit, noAutoSubmitSites: s.noAutoSubmitSites },
+          { frameId },
+        )
         .catch(() => frames.delete(frameId));
     }
   }
@@ -355,7 +415,17 @@ function nudge(hostname) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'nudge', hostname }));
 }
 
-chrome.tabs.onRemoved.addListener((tabId) => otpTabs.delete(tabId));
+chrome.tabs.onRemoved.addListener((tabId) => {
+  otpTabs.delete(tabId);
+  autoSubmitted.delete(tabId);
+});
+
+/** Site of a recent automatic submit in this tab that is not excluded yet, for the popup's offer */
+function autoSubmittedSite(tabId, excluded) {
+  const entry = autoSubmitted.get(tabId);
+  if (!entry || Date.now() - entry.at > AUTO_SUBMITTED_OFFER_MS || excluded.includes(entry.site)) return null;
+  return entry.site;
+}
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
@@ -372,20 +442,35 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       startMailBurst();
       prune();
       const s = await settings();
-      sendResponse({ codes, autoSubmit: s.autoSubmit, connected, topHost: hostOf(sender.tab && sender.tab.url) });
+      sendResponse({ codes, autoSubmit: s.autoSubmit, noAutoSubmitSites: s.noAutoSubmitSites, connected, topHost: hostOf(sender.tab && sender.tab.url) });
     } else if (msg.type === 'get-codes') {
       if (tabId != null && otpTabs.has(tabId)) startMailBurst();
       prune();
       const s = await settings();
-      sendResponse({ codes, autoSubmit: s.autoSubmit, connected, topHost: hostOf(sender.tab && sender.tab.url) });
+      sendResponse({ codes, autoSubmit: s.autoSubmit, noAutoSubmitSites: s.noAutoSubmitSites, connected, topHost: hostOf(sender.tab && sender.tab.url) });
     } else if (msg.type === 'used') {
-      markUsed(msg.id);
-      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'used', id: msg.id }));
+      // Filled in on a page (content.js) or copied / filled from the popup
+      const changed = markUsed(msg.id);
       sendResponse({ ok: true });
+      // From the popup: let the pages drop the code from their suggestion bars as well
+      if (changed && tabId == null) broadcastCodes();
+      await reportUsed(msg.id);
+    } else if (msg.type === 'auto-submitted') {
+      const site = tabId != null ? self.CAOrigin.siteOf(sender.tab.url) : null;
+      if (site) autoSubmitted.set(tabId, { site, at: Date.now() });
+      sendResponse({ ok: !!site });
+    } else if (msg.type === 'no-auto-submit') {
+      // From the page's toast: the site comes from the tab's top-level URL as Chrome reports it, never
+      // from the page. From the popup (no sender tab): the site of the last automatic submit in that tab.
+      let site = null;
+      if (tabId != null) site = await addNoAutoSubmitSite(sender.tab.url);
+      else if (Number.isInteger(msg.tabId) && autoSubmitted.has(msg.tabId)) site = await addNoAutoSubmitSite(autoSubmitted.get(msg.tabId).site);
+      sendResponse({ ok: !!site, site });
     } else if (msg.type === 'status') {
       const s = await settings();
       const auth = await self.CAAuth.status();
-      sendResponse({ connected, codes, port: s.port, hasToken: !!s.token, auth });
+      const offer = Number.isInteger(msg.tabId) ? autoSubmittedSite(msg.tabId, s.noAutoSubmitSites) : null;
+      sendResponse({ connected, codes, port: s.port, hasToken: !!s.token, auth, autoSubmittedSite: offer });
     } else if (msg.type === 'auth-status') {
       sendResponse(await self.CAAuth.status());
     } else if (msg.type === 'auth-signin') {

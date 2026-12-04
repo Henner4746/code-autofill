@@ -16,7 +16,43 @@
   "popupClickToCopy": { "message": "Click to copy", "description": "Tooltip of a code in the popup." },
   "popupCopy": { "message": "Copy", "description": "Action label next to a code in the popup." },
   "popupCopied": { "message": "Copied", "description": "Shown after a code was copied to the clipboard." },
+  "popupListLabel": { "message": "Recent codes", "description": "Accessible name of the code list in the popup." },
+  "popupSourceOn": { "message": "A code source is connected", "description": "Accessible label of the green status dot in the popup." },
+  "popupSourceOff": { "message": "No code source connected", "description": "Accessible label of the grey status dot in the popup." },
+  "popupUsed": { "message": "used", "description": "Added to the details of a code that was already filled in or copied." },
+  "popupExpiresIn": {
+    "message": "expires in $MINUTES$ min",
+    "description": "Countdown under a code in the popup.",
+    "placeholders": { "minutes": { "content": "$1", "example": "7" } }
+  },
+  "popupExpiresSoon": { "message": "expires in under a minute", "description": "Countdown in the last minute of a code." },
+  "popupExpired": { "message": "expired", "description": "Shown when a code has expired while the popup is open." },
+  "popupForeignMeta": {
+    "message": "Code for $SERVICE$, not for this page",
+    "description": "Details of a masked code that belongs to another service than the active tab.",
+    "placeholders": { "service": { "content": "$1", "example": "Contoso" } }
+  },
+  "popupReveal": { "message": "Show", "description": "Action label of a masked code; the first click reveals it." },
+  "popupRevealTitle": { "message": "This code belongs to another service than this page. Click once to show it, again to copy it.", "description": "Tooltip of a masked code in the popup." },
+  "popupRevealed": {
+    "message": "$SERVICE$ code shown. Activate again to copy it.",
+    "description": "Screen-reader announcement after a masked code was revealed.",
+    "placeholders": { "service": { "content": "$1", "example": "Contoso" } }
+  },
+  "popupCopyFailed": { "message": "Could not copy the code", "description": "Shown when the clipboard refused the copy." },
+  "popupFill": { "message": "Fill on this page", "description": "Button under a code that matches the active tab." },
+  "popupFillNotHere": { "message": "Not for this page", "description": "Disabled fill button: the code belongs to another site." },
+  "popupFillUnknown": { "message": "Unknown site: copy it instead", "description": "Disabled fill button: the code has no known site." },
+  "popupFilled": { "message": "Filled in", "description": "Shown after the code was filled in on the page." },
+  "popupNoField": { "message": "No code field found on this page", "description": "Shown when the page has no code field to fill." },
+  "popupAutoSubmitted": {
+    "message": "Codehop submitted a code on $SITE$ automatically.",
+    "description": "Popup note after an automatic submit in the active tab.",
+    "placeholders": { "site": { "content": "$1", "example": "contoso.com" } }
+  },
+  "popupActionFailed": { "message": "That did not work. Please try again.", "description": "Generic failure message in the popup." },
 
+  "barLabel": { "message": "Codehop: one-time codes", "description": "Accessible name of the suggestion bar (a toolbar) under a code field." },
   "barFillIn": { "message": "Fill in code", "description": "Tooltip of a code chip in the suggestion bar." },
   "barForeignMeta": {
     "message": "Caution: $SERVICE$ code, this page is not $SITE$",
@@ -28,6 +64,16 @@
   },
   "barForeignTitle": { "message": "Caution: this code belongs to a different service. Click twice to fill it in.", "description": "Tooltip of a code chip that belongs to another service." },
   "barConfirm": { "message": "Really fill it in here? Click again", "description": "Shown after the first click on a code of another service." },
+  "barMaskedCode": {
+    "message": "Hidden code ending in $DIGITS$",
+    "description": "Screen-reader name of a masked code; the last two digits are given.",
+    "placeholders": { "digits": { "content": "$1", "example": "13" } }
+  },
+  "barConfirmLive": {
+    "message": "$SERVICE$ code shown. Activate again to fill it in on this page.",
+    "description": "Screen-reader announcement after the first click on a code of another service.",
+    "placeholders": { "service": { "content": "$1", "example": "Contoso" } }
+  },
   "barHide": { "message": "Hide", "description": "Tooltip and accessible name of the close button of the suggestion bar." },
   "toastFilled": {
     "message": "Code from $SENDER$ filled in",
@@ -39,6 +85,12 @@
     "description": "Short notice after a code was filled in and the form was submitted automatically.",
     "placeholders": { "sender": { "content": "$1", "example": "Contoso" } }
   },
+  "toastNoAutoSubmit": { "message": "Don't auto-submit on this site", "description": "Button in the confirmation after an automatic submit; also in the popup." },
+  "toastNoAutoSubmitSaved": {
+    "message": "Codehop will no longer submit codes on $SITE$ automatically.",
+    "description": "Confirmation after a site was added to the list.",
+    "placeholders": { "site": { "content": "$1", "example": "contoso.com" } }
+  },
 
   "optionsTitle": { "message": "Codehop – Settings", "description": "Title of the options page." },
   "optionsIntro": { "message": "One-time codes from your mailboxes are filled in automatically on the matching website.", "description": "Introduction on the options page." },
@@ -49,13 +101,28 @@
   "signOut": { "message": "Sign out", "description": "Button that disconnects a mailbox." },
   "optionsBehavior": { "message": "Behavior", "description": "Heading of the behavior section." },
   "optionsAutoSubmit": { "message": "Fill in and submit automatically on the matching page", "description": "Checkbox label for automatic submission." },
+  "optionsNoAutoSubmit": { "message": "Sites without automatic submit", "description": "Heading of the per-site list on the options page." },
+  "optionsNoAutoSubmitHint": { "message": "On these sites a matching code is still filled in, but you press the button yourself. Sites are added with \"Don't auto-submit on this site\" after an automatic submit.", "description": "Help text for the per-site list." },
+  "optionsNoAutoSubmitNone": { "message": "No sites yet.", "description": "Shown when the per-site list is empty." },
+  "optionsRemove": { "message": "Remove", "description": "Button that removes a site from the list." },
+  "optionsRemoveSite": {
+    "message": "Remove $SITE$",
+    "description": "Accessible label of the remove button of one site.",
+    "placeholders": { "site": { "content": "$1", "example": "contoso.com" } }
+  },
   "optionsAdvanced": { "message": "Advanced", "description": "Heading of the advanced section." },
   "optionsCompanion": { "message": "Code service on the PC (optional, for SMS codes from the phone)", "description": "Expandable section about the PC companion." },
   "optionsCompanionHint": { "message": "Only needed if SMS codes from your Android phone should also arrive here in Chrome. Get the token with `npm run setup -- tokens` in the `companion` folder.", "description": "Help text for the PC companion. Keep the backtick spans unchanged." },
   "optionsToken": { "message": "Extension token", "description": "Label of the companion token field." },
   "optionsPort": { "message": "Port", "description": "Label of the companion port field." },
   "optionsClientIds": { "message": "Custom OAuth client IDs", "description": "Expandable section for custom OAuth client IDs." },
-  "optionsClientIdsHint": { "message": "Leave empty to use the built-in IDs. Custom IDs are meant for a personal Google project, for example. Redirect URL for the registration:", "description": "Help text for custom OAuth client IDs." },
+  "optionsClientIdsHint": { "message": "Leave empty to use the built-in IDs. Custom IDs are meant for a personal Google project, for example.", "description": "Help text for custom OAuth client IDs." },
+  "optionsRedirect": { "message": "Redirect URI to register", "description": "Label of the read-only field with chrome.identity.getRedirectURL()." },
+  "optionsCopy": { "message": "Copy", "description": "Button that copies the redirect URI." },
+  "optionsCopied": { "message": "Copied.", "description": "Shown after the redirect URI was copied." },
+  "optionsCopyManually": { "message": "Copying was blocked. The address is selected: press Ctrl+C.", "description": "Shown when the clipboard is not available." },
+  "optionsBraveHint": { "message": "Brave: sign-in opens the same Google and Microsoft windows as in Chrome and uses the redirect URI above. If Google sign-in fails anyway, turn on `Allow Google login for extensions` under `brave://settings/extensions` and try again. If Google still refuses, create your own Google OAuth client of type Web application, add the redirect URI above as an authorized redirect URI, and enter its client ID below.", "description": "Hint shown only in Brave (navigator.brave). Backticks become code formatting." },
+  "optionsEdgeHint": { "message": "Microsoft Edge: sign-in works as in Chrome, with the same redirect URI. The Microsoft sign-in window may offer the Microsoft account you use in Windows; pick the account whose Outlook.com mailbox Codehop should read.", "description": "Hint shown only in Microsoft Edge." },
   "optionsGoogleClient": { "message": "Google (web client)", "description": "Label of the custom Google client ID field." },
   "optionsMicrosoftClient": { "message": "Microsoft (application ID)", "description": "Label of the custom Microsoft client ID field." },
   "optionsSave": { "message": "Save", "description": "Button that saves the settings." },
