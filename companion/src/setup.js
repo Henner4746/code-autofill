@@ -4,11 +4,11 @@
 //               npm run setup -- gmail | outlook | phone | tokens
 
 const readline = require('node:readline');
-const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const config = require('./config');
 const { writeSecrets } = require('./secrets');
 const { t } = require('./i18n');
+const { candidateAddresses, pairingLink } = require('./pairing');
 
 // Visible names only. Data dir, keychain entry and the pairing link codeautofill:// stay unchanged.
 const APP_NAME = 'Codehop';
@@ -37,17 +37,6 @@ function ask(q, { hidden = false } = {}) {
 async function yes(q, def = true) {
   const a = (await ask(`${q} ${t(def ? 'prompt.yesNoDefaultYes' : 'prompt.yesNoDefaultNo')} `)).toLowerCase();
   return a ? a.startsWith('j') || a.startsWith('y') : def;
-}
-
-function lanIps() {
-  const out = [];
-  for (const [name, list] of Object.entries(os.networkInterfaces())) {
-    for (const i of list || []) {
-      if (i.family === 'IPv4' && !i.internal && !/vethernet|virtualbox|vmware|wsl|hyper-v/i.test(name)) out.push({ name, ip: i.address });
-    }
-  }
-  // Tailscale (100.x) und Heimnetz zuerst
-  return out.sort((a, b) => Number(/^192\.168\./.test(b.ip)) - Number(/^192\.168\./.test(a.ip)));
 }
 
 function tokens(cfg) {
@@ -124,19 +113,26 @@ function adbDevices() {
 
 async function phone(cfg) {
   console.log(`\n${t('setup.phone.title')}`);
-  const ips = lanIps();
+  // Only addresses the app's pairing allowlist accepts (private LAN, Tailscale 100.64/10), see pairing.js.
+  const ips = candidateAddresses();
+  if (!ips.length) return console.log(t('setup.phone.noAddress'));
   ips.forEach((x, i) => console.log(`  ${i + 1}. ${x.ip}  (${x.name})`));
-  let ip = ips[0] && ips[0].ip;
+  let ip = ips[0].ip;
   if (ips.length > 1) {
     const n = Number(await ask(t('setup.phone.whichAddress'))) || 1;
     ip = ips[n - 1] ? ips[n - 1].ip : ip;
   }
+  let pairing;
+  try {
+    pairing = pairingLink({ host: ip, port: cfg.port, token: cfg.tokens.phone });
+  } catch {
+    return console.log(t('setup.phone.badPairing', { url: `http://${ip}:${cfg.port}` }));
+  }
+  const { url, link } = pairing;
   if (cfg.host === '127.0.0.1') {
     cfg.host = '0.0.0.0';
     config.save(cfg);
   }
-  const url = `http://${ip}:${cfg.port}`;
-  const link = `codeautofill://pair?url=${encodeURIComponent(url)}&token=${encodeURIComponent(cfg.tokens.phone)}`;
   console.log(`\n${t('setup.phone.serverAddress', { url })}`);
   console.log(t('setup.phone.token', { token: cfg.tokens.phone }));
 

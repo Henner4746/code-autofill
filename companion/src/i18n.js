@@ -87,6 +87,8 @@ const STRINGS = {
 
     'setup.phone.title': '=== Android phone ===',
     'setup.phone.whichAddress': 'Which address can the phone reach? [1]: ',
+    'setup.phone.noAddress': 'No home network or Tailscale address found on this PC. The app only pairs with private LAN addresses (192.168.x, 10.x, 172.16-31.x) or Tailscale (100.64-127.x). Connect the PC to your home network or Tailscale, then run: npm run setup -- phone',
+    'setup.phone.badPairing': 'Error: the app would refuse a pairing link for {url}. Check "port" (1-65535) and "tokens.phone" (at least 16 characters, no spaces) in the configuration file.',
     'setup.phone.serverAddress': 'Server address for the app: {url}',
     'setup.phone.token': 'Phone token: {token}',
     'setup.phone.usbFound': 'Phone found over USB ({device}). Pair the app automatically now?',
@@ -244,6 +246,8 @@ const STRINGS = {
 
     'setup.phone.title': '=== Android-Handy ===',
     'setup.phone.whichAddress': 'Welche Adresse erreicht das Handy? [1]: ',
+    'setup.phone.noAddress': 'Keine Heimnetz- oder Tailscale-Adresse auf diesem PC gefunden. Die App koppelt nur mit privaten LAN-Adressen (192.168.x, 10.x, 172.16-31.x) oder Tailscale (100.64-127.x). Verbinde den PC mit dem Heimnetz oder Tailscale und starte dann: npm run setup -- phone',
+    'setup.phone.badPairing': 'Fehler: Die App würde einen Kopplungslink für {url} ablehnen. Prüfe "port" (1-65535) und "tokens.phone" (mindestens 16 Zeichen, keine Leerzeichen) in der Konfigurationsdatei.',
     'setup.phone.serverAddress': 'Server-Adresse für die App: {url}',
     'setup.phone.token': 'Handy-Token: {token}',
     'setup.phone.usbFound': 'Handy per USB gefunden ({device}). App jetzt automatisch koppeln?',
