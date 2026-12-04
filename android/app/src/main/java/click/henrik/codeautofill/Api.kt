@@ -38,7 +38,7 @@ class Api(private val ctx: Context) {
             val body = JSONObject().put("from", from).put("text", text).put("receivedStamp", receivedAt)
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             val o = JSONObject(c.body())
-            return o.optJSONObject("code")?.let { Code.fromJson(it) }
+            return o.optJSONObject("code")?.let { Code.fromJson(it, Services.load(ctx)) }
         } finally {
             c.disconnect()
         }
@@ -49,7 +49,7 @@ class Api(private val ctx: Context) {
         val c = open("/api/codes", 10_000)
         try {
             val arr = JSONObject(c.body()).optJSONArray("codes")
-            return (0 until (arr?.length() ?: 0)).map { Code.fromJson(arr!!.getJSONObject(it)) }
+            return (0 until (arr?.length() ?: 0)).map { Code.fromJson(arr!!.getJSONObject(it), Services.load(ctx)) }
         } finally {
             c.disconnect()
         }
@@ -61,7 +61,7 @@ class Api(private val ctx: Context) {
         try {
             val o = JSONObject(c.body())
             val arr = o.optJSONArray("codes")
-            val list = (0 until (arr?.length() ?: 0)).map { Code.fromJson(arr!!.getJSONObject(it)) }
+            val list = (0 until (arr?.length() ?: 0)).map { Code.fromJson(arr!!.getJSONObject(it), Services.load(ctx)) }
             return list to o.optLong("now", System.currentTimeMillis())
         } finally {
             c.disconnect()

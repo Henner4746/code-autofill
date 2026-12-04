@@ -15,6 +15,8 @@ data class MailMessage(
     val text: String,
     val receivedAt: Long,
     val spam: Boolean,
+    /** All Authentication-Results headers, topmost first (only the topmost one was written by the user's provider). */
+    val authResults: List<String>,
 )
 
 class HttpError(val status: Int, msg: String) : Exception(msg)
@@ -99,6 +101,7 @@ object GmailClient {
             text = plain.ifEmpty { htmlToText(html) }.ifEmpty { o.optString("snippet") },
             receivedAt = o.optString("internalDate").toLongOrNull() ?: System.currentTimeMillis(),
             spam = spam,
+            authResults = MailAuth.authResultsFrom(headers),
         )
     }
 }
@@ -112,7 +115,7 @@ object GraphClient {
         val out = mutableListOf<MailMessage>()
         for (folder in listOf("inbox", "junkemail")) {
             val url = "$BASE/$folder/messages?\$filter=${enc("receivedDateTime ge $since")}" +
-                "&\$orderby=${enc("receivedDateTime desc")}&\$top=10&\$select=id,subject,from,receivedDateTime,body"
+                "&\$orderby=${enc("receivedDateTime desc")}&\$top=10&\$select=id,subject,from,receivedDateTime,body,internetMessageHeaders"
             val o = get(url, token, mapOf("Prefer" to "outlook.body-content-type=\"text\""))
             val arr = o.optJSONArray("value") ?: continue
             for (i in 0 until arr.length()) out += parse(arr.getJSONObject(i), folder == "junkemail")
@@ -133,6 +136,8 @@ object GraphClient {
             receivedAt = runCatching { java.time.Instant.parse(m.optString("receivedDateTime")).toEpochMilli() }
                 .getOrDefault(System.currentTimeMillis()),
             spam = spam,
+            // Returned only because of $select; missing for some mails Microsoft delivers internally
+            authResults = MailAuth.authResultsFrom(m.optJSONArray("internetMessageHeaders")),
         )
     }
 }

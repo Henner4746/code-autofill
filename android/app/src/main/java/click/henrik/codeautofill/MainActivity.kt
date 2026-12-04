@@ -337,7 +337,8 @@ class MainActivity : Activity() {
                     typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
                 })
                 addView(TextView(this@MainActivity).apply {
-                    text = getString(R.string.code_meta, c.label, fmt.format(Date(c.receivedAt)))
+                    val meta = getString(R.string.code_meta, c.label, fmt.format(Date(c.receivedAt)))
+                    text = Notifier.cautionText(this@MainActivity, Policy.caution(c))?.let { "$it · $meta" } ?: meta
                     textSize = 13f
                     alpha = 0.7f
                 })

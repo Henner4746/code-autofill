@@ -10,12 +10,19 @@ import android.content.Intent
 object Notifier {
     const val CH_CODES = "codes"
     const val CH_SYNC = "sync"
+
+    /** Silent channel (no sound, no heads-up) for spam, unverified and bank/TAN codes. */
+    const val CH_CODES_QUIET = "codes_quiet"
     const val SYNC_ID = NotificationIds.SYNC
 
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_CODES, ctx.getString(R.string.ch_codes_name), NotificationManager.IMPORTANCE_HIGH).apply {
             description = ctx.getString(R.string.ch_codes_desc)
+            setShowBadge(false)
+        })
+        nm.createNotificationChannel(NotificationChannel(CH_CODES_QUIET, ctx.getString(R.string.ch_codes_quiet_name), NotificationManager.IMPORTANCE_LOW).apply {
+            description = ctx.getString(R.string.ch_codes_quiet_desc)
             setShowBadge(false)
         })
         nm.createNotificationChannel(NotificationChannel(CH_SYNC, ctx.getString(R.string.ch_sync_name), NotificationManager.IMPORTANCE_MIN).apply {
@@ -69,15 +76,21 @@ object Notifier {
         )
         val timeout = c.expiresAt - System.currentTimeMillis()
         // Lock screen: only "Code from <service>", never the digits or the sender's number.
-        val publicVersion = Notification.Builder(ctx, CH_CODES)
+        val publicVersion = Notification.Builder(ctx, if (Policy.headsUp(c)) CH_CODES else CH_CODES_QUIET)
             .setSmallIcon(R.drawable.ic_stat_code)
             .setContentTitle(ctx.getString(R.string.notif_public_title, Format.publicName(c.service, c.source)))
             .setCategory(Notification.CATEGORY_MESSAGE)
             .build()
-        val n = Notification.Builder(ctx, CH_CODES)
+        // Spam, unverified and bank/TAN codes: silent channel, a warning in front, never on the clipboard by itself
+        val caution = cautionText(ctx, Policy.caution(c))
+        val onClipboard = Prefs(ctx).clipboard && Policy.autoCopy(c)
+        val n = Notification.Builder(ctx, if (Policy.headsUp(c)) CH_CODES else CH_CODES_QUIET)
             .setSmallIcon(R.drawable.ic_stat_code)
             .setContentTitle("${Format.groupCode(c.code)}  ·  ${c.service ?: "Code"}")
-            .setContentText(c.label + if (Prefs(ctx).clipboard) ctx.getString(R.string.notif_in_clipboard) else "")
+            .setContentText(
+                listOfNotNull(caution, c.label).joinToString(" · ") +
+                    if (onClipboard) ctx.getString(R.string.notif_in_clipboard) else "",
+            )
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
@@ -90,5 +103,13 @@ object Notifier {
             )
             .build()
         ctx.getSystemService(NotificationManager::class.java).notify(nid, n)
+    }
+
+    /** Short warning shown with a code ("Spam", "Unverified sender", "Bank or payment code"), or null. */
+    fun cautionText(ctx: Context, caution: Caution?): String? = when (caution) {
+        Caution.SPAM -> ctx.getString(R.string.caution_spam)
+        Caution.UNVERIFIED -> ctx.getString(R.string.caution_unverified)
+        Caution.FINANCE -> ctx.getString(R.string.caution_finance)
+        null -> null
     }
 }

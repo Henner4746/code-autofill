@@ -95,14 +95,23 @@ class SyncService : Service() {
             Provider.MICROSOFT -> GraphClient.newMessages(token, since).filter { !seen.contains("${p.id}:${it.id}") }
         }
         var found = false
+        val services = Services.load(this)
         for (m in messages) {
             remember("${p.id}:${m.id}")
             if (now - m.receivedAt > 10 * 60_000) continue
-            val r = Extract.find(m.subject + "\n" + m.text) ?: continue
+            val text = m.subject + "\n" + m.text
+            val r = Extract.find(text) ?: continue
             val source = if (p == Provider.GOOGLE) "gmail" else "outlook"
+            // Same sender check as the companion: spam folder, DMARC/DKIM of the topmost Authentication-Results header
+            val v = Policy.classifyMail(services, source, m.from, text, m.authResults, m.spam, r.originDomain)
+            // The service name is shown only for a verified sender; otherwise the display name the sender chose
+            val name = v.service?.name?.takeIf { v.trust == Trust.TRUSTED } ?: m.fromName.ifEmpty { null }
             CodeRepo.add(
                 this,
-                Code("$source-${m.id}", r.code, source, m.fromName.ifEmpty { null }, m.from, m.receivedAt, m.receivedAt + 10 * 60_000),
+                Code(
+                    "$source-${m.id}", r.code, source, name, m.from, m.receivedAt, m.receivedAt + 10 * 60_000,
+                    trust = v.trust, finance = v.finance,
+                ),
             )
             found = true
         }

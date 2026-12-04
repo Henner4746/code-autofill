@@ -10,7 +10,7 @@
     <string name="code_meta">%1$s · %2$s · tap to copy</string>
     <string name="copied">Code %1$s copied</string>
 
-    <string name="clipboard_switch">Put new codes on the clipboard (Gboard then shows them above the keyboard)</string>
+    <string name="clipboard_switch">Put new codes on the clipboard (Gboard then shows them above the keyboard). Bank, payment, spam and unverified codes are never copied automatically.</string>
     <string name="connection_hint">On your PC: npm run setup -- phone (pairs automatically over USB) – or enter the details here:</string>
     <string name="token_hint">Phone token</string>
     <string name="save_connect">Save &amp; connect</string>
@@ -46,6 +46,11 @@
     <string name="notif_copy">Copy %1$s</string>
     <string name="notif_public_title">Code from %1$s</string>
     <string name="notif_in_clipboard"> · on clipboard</string>
+    <string name="ch_codes_quiet_name">Codes to check</string>
+    <string name="ch_codes_quiet_desc">Codes from spam, unverified senders, banks and payment services. Shown silently and never copied automatically.</string>
+    <string name="caution_spam">Spam</string>
+    <string name="caution_unverified">Unverified sender</string>
+    <string name="caution_finance">Bank or payment code</string>
 
     <string name="sync_connecting">Connecting to your PC …</string>
     <string name="sync_unpaired">Not paired – open the app</string>

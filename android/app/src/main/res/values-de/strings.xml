@@ -9,7 +9,7 @@
     <string name="code_meta">%1$s · %2$s · antippen zum Kopieren</string>
     <string name="copied">Code %1$s kopiert</string>
 
-    <string name="clipboard_switch">Neue Codes in die Zwischenablage legen (Gboard zeigt sie dann über der Tastatur)</string>
+    <string name="clipboard_switch">Neue Codes in die Zwischenablage legen (Gboard zeigt sie dann über der Tastatur). Bank-, Zahlungs-, Spam- und unbestätigte Codes werden nie automatisch kopiert.</string>
     <string name="connection_hint">Am PC: npm run setup -- phone (koppelt automatisch per USB) – oder hier eintragen:</string>
     <string name="token_hint">Handy-Token</string>
     <string name="save_connect">Speichern &amp; verbinden</string>
@@ -45,6 +45,11 @@
     <string name="notif_copy">%1$s kopieren</string>
     <string name="notif_public_title">Code von %1$s</string>
     <string name="notif_in_clipboard"> · in Zwischenablage</string>
+    <string name="ch_codes_quiet_name">Zu prüfende Codes</string>
+    <string name="ch_codes_quiet_desc">Codes aus Spam, von nicht bestätigten Absendern, Banken und Zahlungsdiensten. Werden lautlos angezeigt und nie automatisch kopiert.</string>
+    <string name="caution_spam">Spam</string>
+    <string name="caution_unverified">Absender nicht bestätigt</string>
+    <string name="caution_finance">Bank- oder Zahlungscode</string>
 
     <string name="sync_connecting">Verbinde mit dem PC …</string>
     <string name="sync_unpaired">Nicht gekoppelt – App öffnen</string>

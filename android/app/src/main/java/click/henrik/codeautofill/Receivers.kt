@@ -24,7 +24,15 @@ class SmsReceiver : BroadcastReceiver() {
             val text = msgs.joinToString("") { it.displayMessageBody ?: it.messageBody ?: "" }
             val ts = msgs.first().timestampMillis.takeIf { it > 0 } ?: System.currentTimeMillis()
             val found = Extract.find(text) ?: continue
-            CodeRepo.add(ctx, Code(UUID.randomUUID().toString(), found.code, "sms", null, from, ts, ts + CODE_TTL_MS))
+            // Bank, payment and TAN codes are shown but never copied or suggested without a tap
+            val v = Policy.classifySms(Services.load(ctx), from, text, found.originDomain)
+            CodeRepo.add(
+                ctx,
+                Code(
+                    UUID.randomUUID().toString(), found.code, "sms", v.service?.name, from, ts, ts + CODE_TTL_MS,
+                    trust = v.trust, finance = v.finance,
+                ),
+            )
             toForward += Triple(from, text, ts)
         }
         if (toForward.isEmpty() || !Prefs(ctx).configured) return

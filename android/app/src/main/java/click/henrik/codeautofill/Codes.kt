@@ -19,6 +19,10 @@ data class Code(
     val from: String,
     val receivedAt: Long,
     val expiresAt: Long,
+    /** Sender trust (see [Policy]); only TRUSTED, non-finance codes are copied or suggested without a tap. */
+    val trust: Trust,
+    /** From a bank or payment service, or worded as a TAN / payment approval. */
+    val finance: Boolean,
 ) {
     val label: String
         get() {
@@ -27,15 +31,29 @@ data class Code(
         }
 
     companion object {
-        fun fromJson(o: JSONObject) = Code(
-            id = o.getString("id"),
-            code = o.getString("code"),
-            source = o.optString("source", "sms"),
-            service = o.optString("serviceName").takeIf { it.isNotEmpty() && it != "null" },
-            from = o.optString("from", ""),
-            receivedAt = o.optLong("receivedAt", System.currentTimeMillis()),
-            expiresAt = o.optLong("expiresAt", System.currentTimeMillis() + 10 * 60_000),
-        )
+        /** Code sent by the paired PC (companion API); trust follows the companion's own decision. */
+        fun fromJson(o: JSONObject, services: Services): Code {
+            fun str(key: String) = o.optString(key).takeIf { it.isNotEmpty() && it != "null" }
+            val v = Policy.classifyCompanion(
+                services,
+                autoSubmit = o.optBoolean("autoSubmit", false),
+                spam = o.optBoolean("spam", false),
+                verified = if (o.has("verified") && !o.isNull("verified")) o.optBoolean("verified") else null,
+                serviceId = str("serviceId"),
+                preview = str("preview"),
+            )
+            return Code(
+                id = o.getString("id"),
+                code = o.getString("code"),
+                source = o.optString("source", "sms"),
+                service = str("serviceName"),
+                from = o.optString("from", ""),
+                receivedAt = o.optLong("receivedAt", System.currentTimeMillis()),
+                expiresAt = o.optLong("expiresAt", System.currentTimeMillis() + 10 * 60_000),
+                trust = v.trust,
+                finance = v.finance,
+            )
+        }
     }
 }
 
@@ -51,10 +69,16 @@ object CodeRepo {
         return codes.values.sortedByDescending { it.receivedAt }
     }
 
-    /** Fresh = jünger als 3 Minuten – nur solche Codes landen in der Tastaturleiste. */
-    fun fresh(): List<Code> = recent().filter { System.currentTimeMillis() - it.receivedAt < 3 * 60_000 }
+    /**
+     * Codes for the keyboard strip: younger than 3 minutes, and only trusted, non-finance ones
+     * (spam, unverified and bank/TAN codes are never suggested without a tap).
+     */
+    fun fresh(): List<Code> = recent().filter { System.currentTimeMillis() - it.receivedAt < 3 * 60_000 && Policy.inlineAutofill(it) }
 
-    /** Neuer Code: in die Zwischenablage (Gboard zeigt ihn dann in der Leiste über der Tastatur) + Benachrichtigung. */
+    /**
+     * New code: notification, and for trusted, non-finance codes also the clipboard (Gboard then shows it in the
+     * strip above the keyboard). Spam, unverified and bank/TAN codes are never copied without a tap.
+     */
     fun add(ctx: Context, c: Code) {
         synchronized(this) {
             if (codes.containsKey(c.id)) return
@@ -65,7 +89,7 @@ object CodeRepo {
         }
         val app = ctx.applicationContext
         main.post {
-            if (Prefs(app).clipboard) copy(app, c.code, c.expiresAt, silent = true)
+            if (Prefs(app).clipboard && Policy.autoCopy(c)) copy(app, c.code, c.expiresAt, silent = true)
             Notifier.showCode(app, c)
             listeners.toList().forEach { it() }
         }

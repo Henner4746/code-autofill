@@ -48,6 +48,9 @@ object Extract {
         Pattern(Regex("(?<!\\d[.,:/-]|[\\d+#€$])(\\d{4,8})(?!\\d|[.,:/-]\\d|\\s?(?:€|eur|usd|\\$|%|uhr\\b|h\\b|min\\b))", RegexOption.IGNORE_CASE), "digits"),
         Pattern(Regex("\\b(?=[A-Z0-9]*\\d)(?=[A-Z0-9]*[A-Z])([A-Z0-9]{5,10})\\b"), "alnum"),
     )
+    private val PHONE_PREFIX = Regex("[+]\\s?\\d*\\s*$")
+    private val PHONE_GROUPS = Regex("[+]\\d[\\d\\s()./-]*$")
+
     private val PRIO = mapOf("prefixed" to 4, "split" to 3, "digits" to 2, "alnum" to 1)
 
     private class Cand(val code: String, val kind: String, val index: Int, val end: Int, val raw: String) {
@@ -126,7 +129,9 @@ object Extract {
         }
         val before = text.substring(maxOf(0, c.index - 30), c.index)
         if (NEGATIVE_CONTEXT.containsMatchIn(before)) s -= 5
-        if (Regex("[+]\\s?\\d*\\s*$").containsMatchIn(before)) s -= 5
+        // Phone number like "+49 …"; international numbers with several groups ("+49 30 1234567",
+        // "+1 (415) 555-0132") count as phone numbers too
+        if (PHONE_PREFIX.containsMatchIn(before) || PHONE_GROUPS.containsMatchIn(before)) s -= 5
         return s
     }
 
