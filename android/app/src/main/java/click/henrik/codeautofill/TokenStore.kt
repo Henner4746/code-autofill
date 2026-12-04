@@ -49,7 +49,8 @@ class TokenStore(ctx: Context) {
 
     @Synchronized
     fun load(name: String): String? =
-        // The .tmp copy only exists after a crash during the in-place fallback of [replaceFile]; it is then complete
+        // A .tmp file is left only by a crash during a save ([replaceFile] writes it completely before touching .bin).
+        // .bin is read first; the .tmp copy matters only when .bin is unreadable, i.e. the in-place fallback was cut off.
         decrypt(File(dir, "$name.bin")) ?: decrypt(File(dir, "$name.tmp"))
 
     private fun decrypt(f: File): String? {
