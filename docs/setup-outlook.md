@@ -1,7 +1,7 @@
 # Set up Outlook.com / Hotmail
 
 > [!TIP]
-> **Kurzfassung (DE):** Am einfachsten in der Android-App oder in der Chrome-Erweiterung **„Mit Microsoft anmelden“** wählen. Dann ist weder eine eigene App-Registrierung noch der Companion nötig; gelesen wird nur lesend (`Mail.Read`). Das funktioniert ab Version 1.2.0. Alternativ den Companion nutzen: Microsoft lässt persönliche Postfächer (outlook.com, hotmail, live) nur per OAuth lesen – IMAP mit Passwort geht nicht mehr. Deshalb einmalig eine eigene, kostenlose App registrieren: In [entra.microsoft.com](https://entra.microsoft.com) unter *App-Registrierungen > Neue Registrierung* „**Nur persönliche Microsoft-Konten**“ und die Umleitungs-URI „Öffentlicher Client/nativ“ `http://localhost` wählen. Unter *Authentifizierung* „Öffentliche Clientflows zulassen“ auf **Ja** stellen. Unter *API-Berechtigungen* Microsoft Graph, delegiert, `Mail.Read` und `offline_access` hinzufügen. Die Anwendungs-ID kopieren, `npm run setup -- outlook` ausführen und mit dem angezeigten Gerätecode anmelden. Landest du im Verzeichnis „Microsoft Services“, zuerst ein kostenloses Azure-Konto anlegen.
+> **Kurzfassung (DE):** Am einfachsten in der Android-App oder in der Chrome-Erweiterung **„Mit Microsoft anmelden“** wählen. Dann ist weder eine eigene App-Registrierung noch der Companion nötig; gelesen wird nur lesend (`Mail.Read`). Das funktioniert ab Version 1.2.0. Alternativ den Companion nutzen: Microsoft lässt persönliche Postfächer (outlook.com, hotmail, live) nur per OAuth lesen – IMAP mit Passwort geht nicht mehr. Deshalb einmalig eine eigene, kostenlose App registrieren: In [entra.microsoft.com](https://entra.microsoft.com) unter *App-Registrierungen > Neue Registrierung* „**Nur persönliche Microsoft-Konten**“ und die Umleitungs-URI „Öffentlicher Client/nativ“ `http://localhost` wählen. Unter *Authentifizierung* „Öffentliche Clientflows zulassen“ auf **Ja** stellen. Unter *API-Berechtigungen* Microsoft Graph, delegiert, `Mail.Read` und `offline_access` hinzufügen. Die Anwendungs-ID kopieren, `codehop-companion setup outlook` ausführen und im Browserfenster anmelden, das sich öffnet. Landest du im Verzeichnis „Microsoft Services“, zuerst ein kostenloses Azure-Konto anlegen.
 
 There are two ways to connect a personal Microsoft mailbox (outlook.com, hotmail.com, live.com, msn.com). Use one of them, not both for the same account.
 
@@ -43,12 +43,12 @@ For the companion, Codehop doesn't ship a shared ID. You register your own — i
 | | |
 |---|---|
 | **API** | Microsoft Graph `v1.0`, folders **Inbox** and **Junk Email** |
-| **Sign-in** | MSAL device-code flow against `login.microsoftonline.com/consumers` (personal accounts only) |
+| **Sign-in** | Authorization code with PKCE in the browser, redirected to the companion on this PC (`http://localhost:<random port>`), against `login.microsoftonline.com/consumers` (personal accounts only); afterwards refresh tokens |
 | **Permissions** | `Mail.Read` (delegated), `offline_access` (refresh token) |
 | **Polling** | every **20 s**; for **120 s** after a *nudge* (a code field opened in Chrome), every **3 s** |
 | **Headers** | `Authentication-Results` is fetched only for mails that contain a code, for the DMARC/DKIM check |
 | **Throttling** | on HTTP 429/503 the companion honors `Retry-After` |
-| **Token storage** | `%USERPROFILE%\.code-autofill\msal-cache.bin`, encrypted with Windows DPAPI |
+| **Token storage** | `%USERPROFILE%\.code-autofill\msal-cache.bin`, encrypted with Windows DPAPI (refresh token and account); access tokens are kept in memory only |
 
 Codes found in **Junk Email** are only suggested, never auto-submitted.
 
@@ -75,12 +75,14 @@ Codes found in **Junk Email** are only suggested, never auto-submitted.
 
 3. Click **Register**.
 
+The redirect URI must be exactly `http://localhost`: `http`, no port, no path, no trailing slash. During sign-in the companion listens on `127.0.0.1` on a free port chosen at random and sends `http://localhost:<port>` as the redirect URI. Microsoft ignores the port when it matches a `localhost` redirect URI ([Redirect URI restrictions, localhost exceptions](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url#localhost-exceptions)), so the one entry covers every port. If the registration already exists, add the URI under **Authentication > Add a platform > Mobile and desktop applications** (custom redirect URI `http://localhost`). Register it under this platform only, not under *Web* or *Single-page application*, and do not add further `localhost` entries that differ only in the port.
+
 > [!WARNING]
 > "Personal Microsoft accounts only" is essential. The companion signs in via the `/consumers` endpoint; any other account type fails with `AADSTS9002331` or similar. Changing the account type later is fiddly — re-registering is faster.
 
 ### 3. Allow public client flows
 
-The device-code login has no client secret, so the app must be marked as a public client:
+The companion has no client secret, so the app must be marked as a public client:
 
 1. In your app, open **Authentication**.
 2. Under **Advanced settings**, set **Allow public client flows** to **Yes**.
@@ -103,22 +105,22 @@ On the app's **Overview** page, copy **Application (client) ID** — a GUID like
 ### 6. Run the setup and sign in
 
 ```powershell
-cd companion
-npm run setup -- outlook
+codehop-companion setup outlook
 ```
 
-1. At `Application ID:`, paste the client ID.
-2. The companion prints a device-code message:
+Run the commands in the folder that holds `codehop-companion.exe`. In PowerShell, write `.\codehop-companion.exe setup outlook` unless that folder is on your `PATH`.
 
-   ```text
-   To sign in, use a web browser to open the page https://microsoft.com/devicelogin
-   and enter the code XXXXXXXXX to authenticate.
-   ```
-
-3. Open the page, enter the code, sign in with your Outlook account, and accept the permission prompt.
+1. The setup prints the steps above as a reminder. At `Application ID:`, paste the client ID.
+2. The companion prints `Now sign in in the browser window that opens (if none opens, open this address):`, followed by the sign-in address, and opens it in your default browser.
+3. Sign in with your Outlook account and accept the permission prompt. The browser then shows `Signed in. You can close this window and return to Codehop.`
 4. The setup confirms with `OK: Signed in as you@outlook.com. The sign-in stays stored encrypted.`
 
-Then start the companion with `npm start`. The log shows `[outlook]` status lines; the state `ready` means it is polling normally, `fast (code field open)` means fast polling while a code field is open in Chrome. Run `npm run doctor` for a read-only check of the whole setup.
+The sign-in has to be completed within 5 minutes; otherwise run the setup again.
+
+Then start the companion with `codehop-companion`. The log shows `[outlook]` status lines; the state `ready` means it is polling normally, `fast (code field open)` means fast polling while a code field is open in Chrome. Run `codehop-companion doctor` for a read-only check of the whole setup.
+
+> [!NOTE]
+> **Upgrading from the Node.js companion (1.x).** The 1.x companion signed in with a device code. `codehop-companion` reads the existing sign-in from `msal-cache.bin` and keeps refreshing it, so no new sign-in is needed. A registration made for the device code flow may have no `http://localhost` redirect URI under *Mobile and desktop applications*; add it as described in step 2 before you run `codehop-companion setup outlook` again.
 
 The companion's prompts and log lines are in English by default and in German when the system locale is German; set `CODEHOP_LANG=en` or `CODEHOP_LANG=de` to choose. This guide quotes the English text.
 
@@ -129,10 +131,12 @@ The table below applies to the companion. For direct sign-in, see the troublesho
 | Message | Meaning | Fix |
 |---|---|---|
 | **`AADSTS9002331`** | The registration's account type doesn't match the `/consumers` endpoint. | Register the app with **Personal Microsoft accounts only** (step 2). |
-| **`AADSTS7000218`** — *request body must contain `client_assertion` or `client_secret`* | Public client flows are off. | Set **Allow public client flows = Yes** and save (step 3). |
+| **`AADSTS50011`** — *the redirect URI specified in the request does not match* | `http://localhost` is not registered. | Add `http://localhost` under *Mobile and desktop applications* (step 2). |
+| **`AADSTS7000218`** — *request body must contain `client_assertion` or `client_secret`* | Public client flows are off, or `http://localhost` is registered under the *Web* platform. | Set **Allow public client flows = Yes** and save (step 3); register `http://localhost` under *Mobile and desktop applications* (step 2). |
+| `the sign-in was not completed in time` | The browser sign-in was not finished within 5 minutes. | Run `codehop-companion setup outlook` again. |
 | `That does not look like an application ID` | The pasted value isn't a GUID. | Copy the **Application (client) ID** from *Overview*. |
-| `Not signed in - run "npm run setup"` | No account in the token cache. | Run `npm run setup -- outlook`. |
-| `Sign-in expired - run "npm run setup -- outlook"` | Refresh token expired or revoked (e.g. after a password change or revoking consent). | Sign in again with `npm run setup -- outlook`. |
+| `Not signed in - run "codehop-companion setup"` | No account in the token cache. | Run `codehop-companion setup outlook`. |
+| `Sign-in expired - run "codehop-companion setup outlook"` | Refresh token expired or revoked (e.g. after a password change or revoking consent). | Sign in again with `codehop-companion setup outlook`. |
 | `Microsoft is throttling (429), waiting 30s` | Graph is throttling. | Nothing; the companion waits and resumes. |
 | `Graph 401` / `Graph 403` | Token lacks `Mail.Read`. | Check step 4, then sign in again. |
 | You can't find **App registrations** or get *access denied* | You are in the *Microsoft Services* directory. | See step 1. |

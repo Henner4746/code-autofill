@@ -1,5 +1,5 @@
 {
-  "_comment": "Companion URLs a pairing link (codeautofill://pair?url=...&token=...) may or may not carry. The Android app (Pairing.isAllowedHost) and the companion (src/pairing.js isPairingUrl) must agree on every case. allow = loopback, private LAN, Tailscale or mDNS; deny = everything else.",
+  "_comment": "Companion URLs a pairing link (codeautofill://pair?url=...&token=...) may or may not carry. codehop_core::pairing::is_pairing_url decides them for the companion and the Android app. allow = loopback, private LAN, Tailscale or mDNS; deny = everything else.",
   "allow": [
     { "url": "http://localhost:47823", "note": "loopback name" },
     { "url": "http://LOCALHOST:47823/", "note": "case and trailing slash are ignored" },

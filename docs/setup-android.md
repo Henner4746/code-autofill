@@ -1,7 +1,7 @@
 # Set up the Android app
 
 > [!TIP]
-> **Kurzfassung (DE):** APK installieren. SMS- und Benachrichtigungs-Berechtigung erteilen (bei Sideload auf Android 13+/15+ vorher in den App-Infos über das Drei-Punkte-Menü **„Eingeschränkte Einstellungen zulassen“**). Unter **Konten** mit Google oder Microsoft anmelden; die App liest dann Gmail und Outlook.com selbst, nur lesend. Google warnt bis zur abgeschlossenen App-Überprüfung, dass die App nicht überprüft ist (**Erweitert** > **Weiter zu …**). Lehnt Google die Anmeldung ab: eigene Google-Client-ID unter **Erweitert** eintragen oder Gmail über den Companion auf dem PC lesen. Akku auf **„Nicht eingeschränkt“** stellen. In Google Messages die **RCS-Chats ausschalten**. Optional den Autofill-Dienst aktivieren und die Schnelleinstellungs-Kachel **Codehop** hinzufügen. Mit **Testcode senden** in der Einrichtungsliste lässt sich alles ausprobieren. Der PC ist optional: Nur wer SMS-Codes auch in Chrome am PC haben will, koppelt die App mit dem Companion (`npm run setup -- phone`, Firewall-Regel für Port 47823, unterwegs Tailscale).
+> **Kurzfassung (DE):** APK installieren. SMS- und Benachrichtigungs-Berechtigung erteilen (bei Sideload auf Android 13+/15+ vorher in den App-Infos über das Drei-Punkte-Menü **„Eingeschränkte Einstellungen zulassen“**). Unter **Konten** mit Google oder Microsoft anmelden; die App liest dann Gmail und Outlook.com selbst, nur lesend. Google warnt bis zur abgeschlossenen App-Überprüfung, dass die App nicht überprüft ist (**Erweitert** > **Weiter zu …**). Lehnt Google die Anmeldung ab: eigene Google-Client-ID unter **Erweitert** eintragen oder Gmail über den Companion auf dem PC lesen. Akku auf **„Nicht eingeschränkt“** stellen. In Google Messages die **RCS-Chats ausschalten**. Optional den Autofill-Dienst aktivieren und die Schnelleinstellungs-Kachel **Codehop** hinzufügen. Mit **Testcode senden** in der Einrichtungsliste lässt sich alles ausprobieren. Der PC ist optional: Nur wer SMS-Codes auch in Chrome am PC haben will, koppelt die App mit dem Companion (`codehop-companion setup phone`, Firewall-Regel für Port 47823, unterwegs Tailscale).
 
 **Time:** about 5 minutes, plus 10 minutes if you add the PC companion · **You need:** Android 11 or newer, a Google account or a personal Microsoft account. The companion on a Windows PC is optional.
 
@@ -31,7 +31,7 @@ Mail is read directly from Google or Microsoft; SMS go only to your own PC, and 
 
 ## 1. Install the APK
 
-Download the APK from the project's [Releases](https://github.com/Henner4746/code-autofill/releases/latest) page, or build it from `android/`, and open it on the phone. Allow your browser or file manager to **install unknown apps** when Android asks.
+Download the APK from the project's [Releases](https://github.com/Henner4746/code-autofill/releases/latest) page, or build it from `android/` (the build also compiles the app's Rust library and needs Rust and `cargo-ndk`; see the [codehop-android README](https://github.com/Henner4746/code-autofill/blob/main/rust/crates/codehop-android/README.md)), and open it on the phone. Allow your browser or file manager to **install unknown apps** when Android asks.
 
 To receive updates automatically, add the repository URL `https://github.com/Henner4746/code-autofill` in [Obtainium](https://github.com/ImranR98/Obtainium).
 
@@ -121,16 +121,17 @@ Expand **Setup** on the main screen and tap **Send** next to **Send test code**.
 
 ## Add your PC: pair with the companion
 
-This part is optional. Pair the app with the [companion](https://github.com/Henner4746/code-autofill/tree/main/companion) on your Windows PC if you want SMS codes from the phone to be filled in Chrome on the PC, or if you use the companion's own Gmail and Outlook sources instead of direct sign-in. The pairing settings are under **Advanced** in the app.
+This part is optional. Pair the app with the companion (`codehop-companion.exe`, from the [latest release](https://github.com/Henner4746/code-autofill/releases/latest)) on your Windows PC if you want SMS codes from the phone to be filled in Chrome on the PC, or if you use the companion's own Gmail and Outlook sources instead of direct sign-in. The pairing settings are under **Advanced** in the app.
 
 ### 1. Run the pairing setup
 
 On the PC:
 
 ```powershell
-cd companion
-npm run setup -- phone
+codehop-companion setup phone
 ```
+
+Run the command in the folder that holds `codehop-companion.exe`. In PowerShell, write `.\codehop-companion.exe setup phone` unless that folder is on your `PATH`.
 
 The setup lists only the addresses the app accepts: your PC's private LAN addresses (home network first) and Tailscale addresses (they start with `100.`). Pick the one the phone can reach. It prints:
 
@@ -177,7 +178,7 @@ Windows blocks inbound connections by default. In an **elevated PowerShell** (Ru
 New-NetFirewallRule -DisplayName "Codehop companion" -Direction Inbound -Protocol TCP -LocalPort 47823 -Profile Private -Action Allow
 ```
 
-If you created the rule under its old name `Code Autofill`, `npm run autostart` renames it to `Codehop companion` (and the scheduled task to `Codehop`); you do not need a second rule.
+If you created the rule under its old name `Code Autofill`, `codehop-companion autostart install` in an elevated PowerShell renames it to `Codehop companion` (and the scheduled task to `Codehop`); you do not need a second rule.
 
 The rule only applies to **private** networks. Make sure your home Wi-Fi is set to *Private* (**Settings > Network & internet > Wi-Fi > your network > Network profile type**).
 
@@ -188,7 +189,7 @@ Test from the phone's browser: `http://<PC-IP>:47823/health` should return `{"ok
 [Tailscale](https://tailscale.com) puts the PC and the phone on a private, encrypted network that works anywhere.
 
 1. Install Tailscale on the PC and the phone; sign in to the same tailnet.
-2. Run `npm run setup -- phone` again and pick the `100.x.y.z` address (or use the PC's MagicDNS name in the app).
+2. Run `codehop-companion setup phone` again and pick the `100.x.y.z` address (or use the PC's MagicDNS name in the app).
 3. If the Tailscale adapter is classified as a *Public* network, the rule above won't cover it. Add one limited to the Tailscale address range:
 
    ```powershell
@@ -219,9 +220,9 @@ The app therefore deliberately **targets API 36**, so ordinary code SMS keep arr
 | Nothing seems to happen | Expand **Setup** and tap **Send test code**: the dummy code `000 000` should appear as a notification and in the keyboard strip. |
 | Mail codes don't arrive on the phone | Signed in under **Accounts**? Battery *Unrestricted*? With the companion: is its Gmail/Outlook source running (see the PC log)? |
 | SMS codes don't arrive | SMS permission granted? Battery *Unrestricted*? RCS off? Android 17 hold (above)? |
-| App can't connect to the PC | `http://<PC-IP>:47823/health` in the phone browser. No answer: check the firewall rule, the network profile and the IP address, or run `npm run doctor` on the PC. The app shows *Wrong token*: re-enter the phone token. |
+| App can't connect to the PC | `http://<PC-IP>:47823/health` in the phone browser. No answer: check the firewall rule, the network profile and the IP address, or run `codehop-companion doctor` on the PC. The app shows *Wrong token*: re-enter the phone token. |
 | Worked at home, not outside | Use Tailscale (see [above](#3-off-your-home-network-tailscale)). |
-| Pairing link is refused | The address is not on your own network. Use the LAN or Tailscale address that `npm run setup -- phone` prints. |
+| Pairing link is refused | The address is not on your own network. Use the LAN or Tailscale address that `codehop-companion setup phone` prints. |
 | Pairing link does nothing | Is the app installed and opened at least once? Quote the link as shown above. |
 
 ---

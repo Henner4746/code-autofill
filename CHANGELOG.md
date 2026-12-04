@@ -5,6 +5,120 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - Unreleased
+
+All logic of the Android app (versionCode 4), the Chrome extension and the
+companion now lives in one Rust implementation. Kotlin and JavaScript remain
+only where the platform requires them. Architecture:
+[docs/maintainers/rust.md](docs/maintainers/rust.md).
+
+### Added
+
+- **One Rust implementation of the rules** (`rust/crates/codehop-core`):
+  code extraction, the sender check, the service list, origin binding, the
+  trust policy, mail normalisation for Gmail, Microsoft Graph and RFC 822,
+  the polling schedule, the code store and the pairing rules. Before 2.0 the
+  same rules existed three times (companion JavaScript, extension JavaScript,
+  Android Kotlin). `codehop-core` gave the same results as all three on every
+  shared fixture and on 100,000 generated inputs before they were removed.
+- **Companion as a single executable**, `codehop-companion.exe` (about 3 MB),
+  without Node.js. It reads the existing configuration
+  (`%USERPROFILE%\.code-autofill\config.json`), the DPAPI-encrypted Gmail app
+  password and the Outlook sign-in of the 1.x companion, so no new setup or
+  sign-in is needed. Same HTTP and WebSocket API on port 47823, same English
+  and German messages. Gmail over IMAP IDLE uses a small built-in IMAP client;
+  TLS is rustls throughout.
+- Companion: `codehop-companion autostart install` registers the Task
+  Scheduler task "Codehop", which runs `codehop-companion.exe run --log`
+  hidden at every Windows sign-in and restarts it after a crash. It replaces
+  a "Codehop" task that still starts the Node.js companion and the older
+  "Code Autofill" task. With `run --log` the companion writes
+  `companion.log` in its data folder and moves it to `companion.log.1` above
+  5 MB. `autostart remove` removes the task; `--what-if` shows what either
+  would change.
+- Extension: **decisions through WebAssembly**. The service worker loads
+  `extension/wasm/`, built from `rust/crates/codehop-wasm`, and asks
+  `codehop-core` for every decision. The module is committed, so the
+  extension still loads unpacked without a Rust toolchain; its build is
+  reproducible on Windows and checked in CI and in the release.
+- Android: the app's decisions, the Gmail and Microsoft Graph clients, the
+  PC client and the polling loops run in `rust/crates/codehop-android`
+  (`libcodehop_android.so` for arm64-v8a, armeabi-v7a and x86_64), called
+  through UniFFI bindings and JNA. Kotlin keeps the user interface,
+  notifications, the autofill service, the Quick Settings tile, the SMS
+  receiver, the foreground service, AppAuth sign-in and the Keystore token
+  store.
+- **Full Public Suffix List**, private section included, in all three
+  components. The extension and the Android app used a two-level excerpt
+  before; the companion, the extension and the app now find the same
+  registrable domain for every host.
+
+### Changed
+
+- Extension: **page views are decided in the service worker** (security).
+  The content script no longer carries origin rules. Every code the worker
+  hands to a page carries a `view` (match, foreign, masked display,
+  auto-fill, auto-submit, deadline) decided for the tab's top-level address
+  as Chrome reports it, so neither the page nor an embedded frame can
+  influence it. **Fill on this page** sends only the code id, and the frame
+  receives the code only if it belongs to the tab's page. The manifest's
+  extension pages CSP adds `'wasm-unsafe-eval'`, which MV3 needs to
+  instantiate WebAssembly; permissions and the extension ID are unchanged.
+- Companion: **command names**. `npm start` is now `codehop-companion`,
+  `npm run setup [-- gmail|outlook|phone|tokens]` is
+  `codehop-companion setup [gmail|outlook|phone|tokens]`, `npm run doctor` is
+  `codehop-companion doctor`, `npm run autostart` is
+  `codehop-companion autostart install` and `npm run autostart -- -Remove` is
+  `codehop-companion autostart remove`. `codehop-companion --version` prints
+  the version, and `doctor` reports it instead of the Node.js version.
+- Companion: the Outlook sign-in during setup is a browser sign-in
+  (authorization code with PKCE and a loopback redirect) instead of a device
+  code. A new sign-in needs the redirect URI `http://localhost` under
+  "Mobile and desktop applications" in your own Entra app registration; see
+  [docs/setup-outlook.md](docs/setup-outlook.md). An existing sign-in keeps
+  working.
+- Companion: `services.local.json` is read from the folder of
+  `codehop-companion.exe`, else from the data folder
+  (`%USERPROFILE%\.code-autofill`).
+- The service list and the shared test cases moved to `shared/services.json`
+  and `shared/fixtures/`; `codehop-core` embeds the list at build time.
+- Releases: the companion is published as `codehop-companion.exe`
+  (x86_64-pc-windows-msvc) instead of a ZIP, covered by `SHA256SUMS.txt` and
+  the build provenance attestation. Building the Android app needs Rust
+  1.95.0 with the Android targets, cargo-ndk 4.1.2 and NDK 28.2.13676358;
+  see the [codehop-android README](rust/crates/codehop-android/README.md).
+- **Sizes.** The extension ZIP grows from about 77 KB to about 247 KB (the
+  WebAssembly module). The release APK grows from about 0.9 MB to about
+  4.5 MB, as it carries the native library for three ABIs.
+- **Android background cost**, measured with
+  `android/tools/measure-startup.ps1` on an API 37 emulator, before and
+  after: with the screen on, wake-ups fell from 11.4 to 5 a minute and CPU
+  time from 4.4 to 2.1 ms a minute; with the screen off, wake-ups fell from
+  4.2 to 3.3 a minute while CPU time rose from 0.7 to 1.5 ms a minute. Cold
+  start: 503.5 to 490 ms (median of 10). Memory after start rose from 22.9
+  to 26.0 MB (PSS).
+
+### Fixed
+
+- Companion, Gmail over IMAP: porting the 1.x tests showed four kinds of
+  mail that the new reader first read differently; they are read as in 1.x:
+  Shift_JIS and other multi-byte charsets are decoded, inline forwarded mails
+  (`message/rfc822`) are read with their header lines,
+  `format=flowed` text is unwrapped as RFC 3676 describes, and an inline
+  HTML part next to the text part in `multipart/mixed` is converted and
+  added.
+
+### Removed
+
+- The Node.js companion (`companion/`), its npm dependencies, benchmark and
+  PowerShell autostart scripts. `codehop-companion.exe` replaces it.
+- Extension: `lib/extract.js`, `lib/mailauth.js`, `lib/services.json`,
+  `lib/pipeline.js`, `lib/burst.js` and `lib/origin.js`, now in
+  `codehop-core`.
+- Android: the Kotlin `Extract`, `MailAuth`, `Policy`, `Services`,
+  `Pairing`, `PollSchedule`, `Bookkeeping`, `Api` and `MailClients`, now in
+  `codehop-core` and `codehop-android`.
+
 ## [1.2.0] - Unreleased
 
 The first release as **Codehop**, for the Android app (versionCode 3), the

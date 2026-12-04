@@ -11,35 +11,110 @@ Questions about setup or usage belong in
 
 ## Repository layout
 
-| Path                  | Contents                                                                     |
-| --------------------- | ---------------------------------------------------------------------------- |
-| `android/`            | Kotlin app: SMS codes, Gmail and Outlook after sign-in, keyboard suggestions |
-| `extension/`          | Chrome MV3 extension: sign-in, code field detection, fill and submit          |
-| `companion/`          | Optional Node.js service: SMS from the phone, Gmail IMAP, Outlook, local API  |
-| `docs/`               | Architecture, setup and troubleshooting guides; also the GitHub Pages site    |
-| `scripts/`            | Repository checks, for example `check-versions.js`                           |
-| `tools/lint/`         | ESLint setup for all JavaScript; its only dependencies live here             |
-| `store/`, `fastlane/` | Store listings and submission notes for the Android app                      |
+| Path                            | Contents                                                                                  |
+| ------------------------------- | ----------------------------------------------------------------------------------------- |
+| `android/`                      | Android app: Kotlin user interface and system services around the native library         |
+| `extension/`                    | Chrome MV3 extension: sign-in, code field detection, fill and submit                      |
+| `extension/wasm/`               | The extension's WebAssembly module built from `codehop-wasm` (generated, committed)       |
+| `rust/crates/codehop-core/`     | All decisions: extraction, sender check, services, origin rules, policy, mail parsing     |
+| `rust/crates/codehop-companion/` | Optional PC companion `codehop-companion.exe`: SMS from the phone, Gmail IMAP, Outlook, local API |
+| `rust/crates/codehop-wasm/`     | WebAssembly bindings of `codehop-core` for the extension                                  |
+| `rust/crates/codehop-android/`  | Native library of the Android app (UniFFI): mail and PC clients, polling loops            |
+| `shared/`                       | `services.json` and the shared test cases in `fixtures/`                                  |
+| `docs/`                         | Architecture, setup and troubleshooting guides; also the GitHub Pages site                |
+| `scripts/`                      | Repository checks: `check-versions.js`, `check-privacy.js`                                |
+| `tools/lint/`                   | ESLint setup for all JavaScript; its only dependencies live here                         |
+| `store/`, `fastlane/`           | Store listings and submission notes for the Android app                                   |
+| `assets/`                       | Logo, screenshots, the architecture diagram and their sources                             |
+
+The Rust architecture, and what stays in Kotlin and JavaScript, is described in
+[docs/maintainers/rust.md](docs/maintainers/rust.md).
 
 ## Development setup
 
-**Requirements:** Node.js 22 or newer, Chrome 116 or newer. Windows 11 is the
-primary platform (secrets are encrypted with DPAPI); extraction and service
-matching are platform-independent and run on Linux and macOS too.
-For the Android app: JDK 17 and the Android SDK (minSdk 30).
+**Requirements:**
+
+- [rustup](https://rustup.rs) with Rust 1.85 or newer (the workspace's
+  minimum). Releases, and the CI jobs that build the extension's WebAssembly
+  module and the Android library, use Rust 1.95.0.
+- Node.js 22 or newer for the extension tests, the repository checks and
+  ESLint. The companion itself needs no Node.js.
+- Chrome 116 or newer.
+- For the Android app: JDK 17, the Android SDK (minSdk 30), the Android NDK
+  28.2.13676358 and cargo-ndk 4.1.2 (see below).
+
+Windows 11 is the primary platform: the companion stores its secrets with
+Windows DPAPI and is built for Windows only. `codehop-core` has no
+platform-specific code, and `cargo test --workspace` also runs on Linux (CI
+runs it on Ubuntu and Windows).
+
+### Companion
 
 ```bash
 git clone https://github.com/Henner4746/code-autofill.git
-cd code-autofill/companion
-npm ci
-npm run setup        # interactive; or: npm run setup -- gmail|outlook|phone|tokens
-npm start
+cd code-autofill/rust
+cargo run -p codehop-companion -- setup     # interactive; or: setup tokens|gmail|outlook|phone
+cargo run -p codehop-companion              # runs the companion in the foreground
+cargo run -p codehop-companion -- doctor    # read-only self-check
 ```
 
-Load the extension: open `chrome://extensions`, enable *Developer mode*,
-click *Load unpacked* and select the `extension/` folder. Sign in under
-*Accounts*, or paste the extension token printed by `npm run setup -- tokens`
-under *Advanced* to use the companion (German UI: *Konten*, *Erweitert*).
+A release build is what the release workflow ships:
+`cargo build --release -p codehop-companion` writes
+`rust/target/release/codehop-companion.exe`.
+
+Your local configuration lives in `%USERPROFILE%\.code-autofill\config.json`
+(or in the folder named by `CODE_AUTOFILL_HOME`). It is outside the
+repository on purpose. Do not move it in. To try changes without touching
+your own setup, point `CODE_AUTOFILL_HOME` at a scratch folder and set
+another `port` there.
+
+### Chrome extension
+
+Open `chrome://extensions`, enable *Developer mode*, click *Load unpacked*
+and select the `extension/` folder. Sign in under *Accounts*, or paste the
+extension token printed by `codehop-companion setup tokens` under *Advanced*
+to use the companion (German UI: *Konten*, *Erweitert*).
+
+The extension's decisions come from `codehop-core` through WebAssembly. The
+module in `extension/wasm/` is committed, so loading the extension and
+running its tests needs no Rust toolchain. After a change to
+`rust/crates/codehop-core`, `rust/crates/codehop-wasm`, their entries in
+`rust/Cargo.lock` or `shared/services.json`, rebuild it and commit the result:
+
+```bash
+rustup toolchain install 1.95.0 --target wasm32-unknown-unknown
+cargo install --locked wasm-bindgen-cli --version 0.2.130
+node extension/scripts/build-wasm.js
+```
+
+The build is reproducible, but only on the same build host: Cargo mixes the
+host triple into the metadata of proc-macro crates, which changes the order of
+functions in the module. The committed module is built on
+`x86_64-pc-windows-msvc`, so build it on 64-bit Windows. CI and the release
+workflow run `node extension/scripts/build-wasm.js --check` on Windows and fail
+when the committed files differ from a fresh build.
+`node extension/scripts/sync-shared.js --check` checks without Rust that
+`extension/wasm/BUILD.json` matches the current sources.
+
+### Android app
+
+Gradle builds the native library with `cargo ndk` for `arm64-v8a`,
+`armeabi-v7a` and `x86_64` and packs it into the APK:
+
+```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo install cargo-ndk --version 4.1.2 --locked
+cd android
+./gradlew assembleDebug
+```
+
+The NDK version is pinned in `android/app/build.gradle.kts` (`ndkVersion`).
+`-Pcodehop.skipRust=true` builds without the library (the APK then does not
+run). The Kotlin bindings in
+`android/app/src/main/java/click/henrik/codeautofill/core/` are generated and
+committed; after a change of the exported Rust API, regenerate them with
+`./gradlew generateRustBindings`. Details:
+[rust/crates/codehop-android/README.md](rust/crates/codehop-android/README.md).
 
 The project's public client IDs live in `android/.../Config.kt` and
 `extension/config.js`. The Google Android client is bound to the release
@@ -47,48 +122,49 @@ signing key, so a debug build needs your own Google client ID, entered under
 *Advanced* in the app (see [docs/own-oauth-client.md](docs/own-oauth-client.md)). Never commit a client
 secret; the app and the extension use public clients only.
 
-Your local configuration lives in `%USERPROFILE%\.code-autofill\config.json`.
-It is outside the repository on purpose. Do not move it in.
-
 ## Running tests
 
+Rust (all crates), from `rust/`:
+
 ```bash
-cd companion
-npm test                                   # all tests (node --test)
-node --test --test-name-pattern="Steam"    # a subset
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace
+cargo test -p codehop-core --test fixtures   # one test file
 ```
 
-Every change to `extract.js`, `services.js`, `services.json`, `mailauth.js` or
-`ingest.js` needs a test. For extraction bugs, add the offending message
-(anonymized) to `shared/fixtures/extract-cases.json` together with
-the expected code, or `null` if no code should be found.
-
-For the extension, run its tests and check that the files it shares with the
-companion are in sync. `extension/lib/extract.js`, `extension/lib/mailauth.js`
-and `extension/lib/services.json` are generated from the companion; never edit
-them by hand, regenerate them with `node extension/scripts/sync-shared.js`.
-
-The shared test cases in `shared/fixtures/` are run by more than one
-component: `extract-cases.json` by the companion and the Android unit tests,
-`mailauth-cases.json` by the companion, the extension and the Android unit
-tests, and `pairing-hosts.json` by the companion (its cases mirror the
-Android app's `Pairing.kt`). A new case must pass everywhere it is run.
+The extension, from `extension/` (runs against the committed WebAssembly
+module):
 
 ```bash
-cd extension
 node --test
-node scripts/sync-shared.js --check
 ```
 
-For the Android app (JDK 17, Android SDK):
+The Android app (JDK 17, Android SDK, plus the Rust tools above):
 
 ```powershell
 cd android
-.\gradlew.bat lintDebug testDebugUnitTest assembleDebug
+.\gradlew.bat testDebugUnitTest
+.\gradlew.bat lintDebug testDebugUnitTest assembleDebug   # what CI runs
 ```
 
-The Android app, the extension and the companion share one version number.
-After a version change, check that all places agree:
+Every change to the decisions in `codehop-core` (extraction, sender check,
+services, origin rules, policy) needs a test. For extraction bugs, add the
+offending message (anonymized) to `shared/fixtures/extract-cases.json`. Each
+case has an `id` (unique), the message `text`, the `expected` code (or `null`
+when no code may be found), `originDomain` for WebOTP messages, and `tags`
+(`de`, `en`, `webotp`, `finance`, `tan`, `false-positive`; see the file's
+`about` field). `rust/crates/codehop-core/tests/fixtures.rs` runs every case,
+and a test in `rust/crates/codehop-core/src/policy.rs` checks that cases
+tagged `tan` are never auto-submitted.
+
+The other shared test cases in `shared/fixtures/` work the same way:
+`mailauth-cases.json` is run by `codehop-core` and by the extension's tests
+against the WebAssembly module, `pairing-hosts.json` by `codehop-core`. A new
+case must pass everywhere it is run.
+
+The Android app, the extension and the Rust workspace (the companion) share
+one version number. After a version change, check that all places agree:
 
 ```bash
 node scripts/check-versions.js
@@ -109,8 +185,9 @@ node scripts/check-privacy.js --write
 node scripts/check-privacy.js
 ```
 
-ESLint checks the JavaScript in `companion/`, `extension/` and `scripts/` with
-correctness rules only (no formatting rules). It lives in `tools/lint`, so the
+ESLint checks the JavaScript in `extension/`, `scripts/` and the Rust crates'
+Node tools with correctness rules only (no formatting rules). The generated
+`extension/wasm/` glue is left out. It lives in `tools/lint`, so the
 components gain no dependency. Run it from the repository root:
 
 ```bash
@@ -121,15 +198,30 @@ npx --prefix tools/lint eslint -c tools/lint/eslint.config.js .
 Rules that still report findings in the current code are set to `warn` in
 `tools/lint/eslint.config.js`; new code should not add warnings.
 
-CI runs the companion tests on Windows and Ubuntu (Node 22 and 24, one leg with
-coverage), the extension tests, ESLint, the version, shared-file and privacy-text
-consistency checks, and Android lint, unit tests and a debug build. CodeQL runs
-on pull requests and on main, OpenSSF Scorecard on main.
+### Continuous integration
+
+- **CI** runs the consistency checks (versions, `shared/services.json` and
+  the fixtures, `sync-shared.js --check`, the privacy text), ESLint, the
+  extension job on Windows (manifest and syntax checks, `node --test`, then
+  `build-wasm.js --check` twice: the committed module must equal a fresh
+  build, and a second build must give the same bytes) and the Android job
+  (Rust 1.95.0 with cargo-ndk 4.1.2 and the pinned NDK; format, Clippy and
+  tests of `codehop-android`, then lint, unit tests and a debug APK, and a
+  check that the committed Kotlin bindings are current). The Android job
+  skips its steps on pull requests that touch neither the app, its native
+  library nor the shared files.
+- **Rust** runs on Ubuntu and Windows with the current stable toolchain:
+  `cargo fmt`, Clippy with `-D warnings`, `cargo test --workspace`, a
+  `wasm32-unknown-unknown` build of `codehop-core`, and on Windows a release
+  build of `codehop-companion.exe`, uploaded as an artifact.
+- **CodeQL** analyses the workflows, JavaScript, Kotlin and Rust on pull
+  requests, on main and weekly; **OpenSSF Scorecard** runs on main.
 
 ## Adding a service
 
-Services live in `shared/services.json`. A service tells the companion
-which SMS senders and mail domains belong to it, and on which websites its
+Services live in `shared/services.json`. `codehop-core` embeds the file at
+build time, so the companion, the extension and the Android app use the same
+list. A service tells them which SMS senders and mail domains belong to it, and on which websites its
 codes may be filled automatically. The full matching rules and the current
 table are in [docs/services.md](docs/services.md).
 
@@ -159,32 +251,48 @@ Rules for a good entry:
 - **Be precise with `domains`.** Each one widens where a code is trusted. List
   only domains the service really uses for sign-in. Use `example.com`, not
   `login.example.com`.
-- **Avoid generic sender IDs.** If two services share a sender name, the
-  companion ignores that name for both. Prefer the exact ID that shows up on
+- **Avoid generic sender IDs.** If two services share a sender name, it is
+  ignored for both. Prefer the exact ID that shows up on
   the phone.
 - **Banks, brokers, crypto and payment providers** are never auto-submitted.
-  Add the `id` to the `FINANCE` set in `rust/crates/codehop-core/src/services.rs` or set `"noAuto": true`.
-- **Add a test** in `companion/test/extract.test.js` that resolves a sample
-  message from the new service to its domain.
+  Add the `id` to the `FINANCE` list in `rust/crates/codehop-core/src/services.rs` or set `"noAuto": true`.
+- **Add a test** in the `tests` module of
+  `rust/crates/codehop-core/src/services.rs` that resolves a sample message
+  from the new service to its domain.
 
 If you do not know the sender ID or mail domain, open a
 [new service request](https://github.com/Henner4746/code-autofill/issues/new?template=new_service.yml)
 instead.
 
-Personal or private services that should not be upstreamed go into
-`companion/services.local.json` (same format, git-ignored, loaded first).
+Personal or private services that should not be upstreamed go into a
+`services.local.json` for the companion (same format, an array of entries,
+git-ignored, entries placed before the built-in ones). The companion reads the
+first that exists of: `services.local.json` next to `codehop-companion.exe`,
+then `%USERPROFILE%\.code-autofill\services.local.json` (or the folder named
+by `CODE_AUTOFILL_HOME`). See [docs/services.md](docs/services.md).
 
 ## Coding conventions
 
-**JavaScript**
+**Rust**
+
+- `cargo fmt` formatting and no Clippy warnings (`-D warnings`).
+- No `unsafe` outside the narrow FFI and DPAPI layers; the workspace denies
+  `unsafe_code` by default.
+- `codehop-core` stays pure: no network, no file access, no clock reads (time
+  is passed in), so it compiles unchanged for Windows, Android and WebAssembly.
+- TLS through `rustls` only; no OpenSSL.
+- No behaviour change without a fixture or test that shows it.
+- No new dependencies without a good reason. Each one runs with access to
+  your mail.
+
+**JavaScript** (extension and repository scripts)
 
 - CommonJS (`require` / `module.exports`) and `'use strict';` in every file.
 - Node built-ins with the `node:` prefix (`require('node:fs')`).
-- No new runtime dependencies without a good reason. Each one runs with
-  access to your mail.
 - Cross-platform paths: `path.join()`, `os.homedir()`.
 - Never use `child_process` with `shell: true` on untrusted input.
-- The extension has no build step and no dependencies. Keep it that way.
+- The extension has no JavaScript build step and no npm dependencies; its only
+  generated part is `extension/wasm/`. Keep it that way.
 
 **Security-sensitive invariants.** Do not weaken these without discussion in
 an issue first:

@@ -53,9 +53,11 @@ Das Projekt besteht aus drei Komponenten. Jede funktioniert für sich; der Compa
 
 | Komponente | Pfad | Aufgabe |
 |---|---|---|
-| Android-App | [`android/`](android) | Kotlin-App. Erkennt Codes in eingehenden SMS, liest nach der Anmeldung Gmail und Outlook.com, bietet Codes in der Vorschlagsleiste der Tastatur, über die Zwischenablage und einen optionalen Autofill-Dienst an. Kann SMS an den Companion weiterleiten. |
-| Chrome-Erweiterung | [`extension/`](extension) | Erweiterung mit Manifest V3. Erkennt Code-Felder, liest nach der Anmeldung Gmail und Outlook.com, fügt Codes ein, schickt Formulare ab und zeigt die Vorschlagsleiste. Kann zusätzlich Codes vom Companion empfangen. |
-| Companion (optional) | [`companion/`](companion) | Node.js-Dienst auf einem Windows-PC. Empfängt SMS vom Handy und bringt diese Codes in Chrome. Kann außerdem Gmail über IMAP und Outlook.com über Microsoft Graph mit eigenen Zugangsdaten lesen. |
+| Android-App | [`android/`](android), [`rust/crates/codehop-android/`](rust/crates/codehop-android) | Bedienoberfläche und Systemdienste in Kotlin, die Logik in einer Rust-Bibliothek. Erkennt Codes in eingehenden SMS, liest nach der Anmeldung Gmail und Outlook.com, bietet Codes in der Vorschlagsleiste der Tastatur, über die Zwischenablage und einen optionalen Autofill-Dienst an. Kann SMS an den Companion weiterleiten. |
+| Chrome-Erweiterung | [`extension/`](extension) | Erweiterung mit Manifest V3, deren Entscheidungen aus dem Rust-Code kommen, als WebAssembly übersetzt ([`extension/wasm/`](extension/wasm), gebaut aus [`rust/crates/codehop-wasm/`](rust/crates/codehop-wasm)). Erkennt Code-Felder, liest nach der Anmeldung Gmail und Outlook.com, fügt Codes ein, schickt Formulare ab und zeigt die Vorschlagsleiste. Kann zusätzlich Codes vom Companion empfangen. |
+| Companion (optional) | [`rust/crates/codehop-companion/`](rust/crates/codehop-companion) | Ein einzelnes Windows-Programm, `codehop-companion.exe`, ohne weitere Laufzeitumgebung. Empfängt SMS vom Handy und bringt diese Codes in Chrome. Kann außerdem Gmail über IMAP und Outlook.com über Microsoft Graph mit eigenen Zugangsdaten lesen. |
+
+Alle drei nutzen eine einzige Rust-Umsetzung der Regeln, [`rust/crates/codehop-core/`](rust/crates/codehop-core): Code-Erkennung, Absenderprüfung, Dienste-Tabelle, Bindung an die Herkunft und Vertrauensregeln. Die Architektur beschreibt [docs/maintainers/rust.md](docs/maintainers/rust.md) (Englisch).
 
 > [!IMPORTANT]
 > **Googles Überprüfung steht noch aus.** Ab Version 1.2.0 nutzt die Anmeldung mit Google und Microsoft die eigenen öffentlichen OAuth-Clients des Projekts. Lesezugriff auf Gmail ist ein eingeschränkter Bereich (restricted scope), und Google hat die App noch nicht überprüft. Bis dahin warnt Google, dass die App nicht überprüft ist, und begrenzt, wie viele Konten sich anmelden können. Lehnt Google die Anmeldung ab, kann man unter **Erweitert** in App oder Erweiterung eine eigene Google-Client-ID eintragen, wie in [Use your own OAuth client IDs](docs/own-oauth-client.md) beschrieben (Englisch, mit deutscher Kurzfassung), oder Gmail über den [Companion](#pc-dazunehmen-sms-codes-in-chrome-dazu-gmail-per-imap-und-outlook-über-den-companion) lesen, der nicht von der Registrierung des Maintainers abhängt.
@@ -138,7 +140,7 @@ Jedes Werkzeug hat Stärken, die die Tabelle nicht zeigt: Die Funktionen von App
 | Android-App | Android 11 (API-Level 30) oder neuer |
 | Chrome-Erweiterung | Google Chrome 116 oder neuer. Brave und Microsoft Edge funktionieren genauso; siehe [docs/setup-chrome.md](docs/setup-chrome.md#brave-and-microsoft-edge) (Englisch). |
 | Mailkonten | Ein Google-Konto (Gmail) oder ein persönliches Microsoft-Konto (Outlook.com, Hotmail, Live). Die direkte Anmeldung braucht weder App-Passwort noch eigene App-Registrierung. |
-| Companion (optional) | Windows 10 oder 11 und [Node.js](https://nodejs.org) 22 oder neuer. Seine eigenen Mail-Quellen brauchen ein Gmail-App-Passwort oder eine kostenlose App-Registrierung in Microsoft Entra; siehe [Gmail](docs/setup-gmail.md) und [Outlook](docs/setup-outlook.md). |
+| Companion (optional) | Windows 10 oder 11. Das Release ist ein einzelnes 64-Bit-Programm (`codehop-companion.exe`) und braucht keine weitere Laufzeitumgebung; zum Bauen aus dem Quellcode braucht man [Rust](https://rustup.rs) 1.85 oder neuer. Seine eigenen Mail-Quellen brauchen ein Gmail-App-Passwort oder eine kostenlose App-Registrierung in Microsoft Entra; siehe [Gmail](docs/setup-gmail.md) und [Outlook](docs/setup-outlook.md). |
 
 Jede Komponente lässt sich allein nutzen: die App ohne PC, die Erweiterung ohne Handy, oder alle drei zusammen.
 
@@ -148,7 +150,7 @@ Android 17 hält SMS mit Einmalcodes bis zu drei Stunden vor SMS-lesenden Apps z
 
 ## Installation
 
-Builds der Android-App und der Erweiterung liegen dem [neuesten Release](https://github.com/Henner4746/code-autofill/releases/latest) bei. Ab 1.2.0 baut GitHub Actions jedes Release aus dem getaggten Quellcode: APK, `codehop-chrome-extension-<version>.zip` und `codehop-companion-<version>.zip` kommen mit `SHA256SUMS.txt` und Herkunftsnachweisen (Build Provenance Attestations). Wie man sie prüft: [docs/maintainers/releasing.md](docs/maintainers/releasing.md#5-verify-checksums-and-attestations) (Englisch).
+Builds der Android-App, der Erweiterung und des Companions liegen dem [neuesten Release](https://github.com/Henner4746/code-autofill/releases/latest) bei. GitHub Actions baut jedes Release aus dem getaggten Quellcode: `codehop-<version>.apk`, `codehop-chrome-extension-<version>.zip` und `codehop-companion.exe` kommen mit `SHA256SUMS.txt` und Herkunftsnachweisen (Build Provenance Attestations). Ab 2.0.0 erscheint der Companion als diese einzelne ausführbare Datei. Wie man sie prüft: [docs/maintainers/releasing.md](docs/maintainers/releasing.md#5-verify-checksums-and-attestations) (Englisch).
 
 > [!NOTE]
 > Die Android-App, die Erweiterung und der Companion sind auf Englisch und Deutsch verfügbar. Die App richtet sich nach der Gerätesprache, die Erweiterung nach der Sprache des Browsers und der Companion nach dem Gebietsschema des Systems (festlegen mit `CODEHOP_LANG=en` oder `de`).
@@ -183,21 +185,24 @@ Details: [docs/setup-chrome.md](docs/setup-chrome.md) (Englisch).
 
 **Companion (optional).** Der Companion wird gebraucht, um SMS-Codes vom Handy in Chrome zu bekommen. Er kann außerdem Gmail über IMAP mit einem App-Passwort und Outlook.com mit einer eigenen App-Registrierung in Microsoft Entra lesen, unabhängig von den OAuth-Registrierungen des Maintainers.
 
+`codehop-companion.exe` aus dem [neuesten Release](https://github.com/Henner4746/code-autofill/releases/latest) herunterladen und in einen Ordner legen, in dem es bleiben kann: Die Autostart-Aufgabe startet das Programm von diesem Pfad. Dann in PowerShell in diesem Ordner:
+
 ```powershell
-git clone https://github.com/Henner4746/code-autofill.git
-cd code-autofill\companion
-npm install
-npm run setup        # zeigt die Tokens, bietet dann Gmail, Outlook und Handy an; jeder Teil lässt sich überspringen
-npm start            # im Vordergrund starten
+.\codehop-companion.exe setup     # zeigt die Tokens, bietet dann Gmail, Outlook und Handy an; jeder Teil lässt sich überspringen
+.\codehop-companion.exe           # im Vordergrund starten (wie "run"); Strg+C beendet ihn
 ```
 
-Zum Prüfen der Einrichtung `npm run doctor` ausführen: ein Selbsttest, der nur liest und nichts ändert. Er prüft Node.js, Konfiguration, Tokens, gespeicherte Geheimnisse, die Erreichbarkeit von Gmail und Outlook, den Port, die Autostart-Aufgabe und die Firewall-Regel und zeigt je eine Zeile OK, WARN oder FAIL mit einem Lösungshinweis für jedes Problem.
+Die Befehle unten sind als `codehop-companion <Befehl>` geschrieben; sie werden genauso ausgeführt, oder man nimmt den Ordner in `PATH` auf. Um das Programm stattdessen aus dem Quellcode zu bauen: `git clone https://github.com/Henner4746/code-autofill.git`, dann `cd code-autofill\rust` und `cargo build --release -p codehop-companion`; das Programm liegt danach unter `rust\target\release\codehop-companion.exe`.
 
-Damit der Companion bei jeder Windows-Anmeldung unsichtbar startet und nach einem Absturz neu startet, `npm run autostart` ausführen. Entfernt wird die Aufgabe mit `npm run autostart -- -Remove`. Einzelne Teile lassen sich später mit `npm run setup -- gmail`, `-- outlook`, `-- phone` oder `-- tokens` einrichten.
+Zum Prüfen der Einrichtung `codehop-companion doctor` ausführen: ein Selbsttest, der nur liest und nichts ändert. Er prüft die Version des Companions, Konfiguration, Tokens, gespeicherte Geheimnisse, die Erreichbarkeit von Gmail und Outlook, den Port, die Autostart-Aufgabe und die Firewall-Regel und zeigt je eine Zeile OK, WARN oder FAIL mit einem Lösungshinweis für jedes Problem. `codehop-companion --version` zeigt die Version.
 
-Erweiterung verbinden: In den Optionen unter **Erweitert** den Abschnitt zum Code-Dienst auf dem PC aufklappen, den Erweiterungs-Token aus `npm run setup -- tokens` eintragen und den Standardport `47823` beibehalten.
+Damit der Companion bei jeder Windows-Anmeldung unsichtbar startet und nach einem Absturz neu startet, `codehop-companion autostart install` ausführen. Das richtet die Aufgabe „Codehop“ in der Aufgabenplanung ein, die `codehop-companion.exe run --log` startet und `companion.log` in den Konfigurationsordner schreibt (standardmäßig `%USERPROFILE%\.code-autofill`). Entfernt wird die Aufgabe mit `codehop-companion autostart remove`; mit `--what-if` zeigt jeder der beiden Befehle nur, was er ändern würde. Nach dem Verschieben des Programms `autostart install` erneut ausführen. Einzelne Teile lassen sich später mit `codehop-companion setup gmail`, `setup outlook`, `setup phone` oder `setup tokens` einrichten.
 
-Handy koppeln: `npm run setup -- phone` ausführen. Ist das Handy per USB mit `adb` verbunden, koppelt der Assistent es automatisch. Andernfalls zeigt er Server-Adresse und Handy-Token zum Eintragen unter **Erweitert** in der App an. Damit das Handy den PC erreicht, den Port für private Netzwerke freigeben (PowerShell als Administrator):
+Umstieg vom Node.js-Companion aus 1.x: Konfiguration, Gmail-App-Passwort und Outlook-Anmeldung in `%USERPROFILE%\.code-autofill` werden unverändert übernommen. Die `npm run`-Skripte sind jetzt Unterbefehle des Programms, und `codehop-companion autostart install` ersetzt eine Autostart-Aufgabe, die noch den Node.js-Companion startet.
+
+Erweiterung verbinden: In den Optionen unter **Erweitert** den Abschnitt zum Code-Dienst auf dem PC aufklappen, den Erweiterungs-Token aus `codehop-companion setup tokens` eintragen und den Standardport `47823` beibehalten.
+
+Handy koppeln: `codehop-companion setup phone` ausführen. Ist das Handy per USB mit `adb` verbunden, koppelt der Assistent es automatisch. Andernfalls zeigt er Server-Adresse und Handy-Token zum Eintragen unter **Erweitert** in der App an. Damit das Handy den PC erreicht, den Port für private Netzwerke freigeben (PowerShell als Administrator):
 
 ```powershell
 New-NetFirewallRule -DisplayName "Codehop companion" -Direction Inbound -Protocol TCP -LocalPort 47823 -Profile Private -Action Allow
@@ -233,7 +238,7 @@ Ein Autofill für Einmalcodes darf nicht zum Werkzeug für deren Phishing werden
 - **Nur lesender Mailzugriff.** Die direkte Anmeldung fordert bei Google nur `gmail.readonly` und bei Microsoft nur `Mail.Read` an. Nichts wird als gelesen markiert, verschoben oder gelöscht.
 - **Keine Speicherung von Codes.** Codes existieren nur im Arbeitsspeicher und verfallen nach 10 Minuten. Protokolle zeigen höchstens die ersten zwei Zeichen eines Codes, gefolgt von einer festen Maske, und nie einen Betreff oder Nachrichtentext.
 - **Privat auf dem Handy.** Benachrichtigungen verbergen die Ziffern auf dem Sperrbildschirm. Kopierte Codes sind als vertraulich markiert und werden bei Ablauf aus der Zwischenablage gelöscht. Die Kachel in den Schnelleinstellungen zeigt Dienst und Alter eines Codes, nie seine Ziffern.
-- **Überall dieselben Regeln.** Android-App, Erweiterung und Companion nutzen dieselbe Absenderprüfung und dieselben Regeln für Spam, Finanzdienste und TANs, geprüft mit gemeinsamen Testfällen.
+- **Überall dieselben Regeln.** Android-App, Erweiterung und Companion nutzen eine einzige Rust-Umsetzung (`codehop-core`) der Absenderprüfung und der Regeln für Spam, Finanzdienste und TANs, geprüft mit gemeinsamen Testfällen.
 - **Kopplung nur im eigenen Netz.** Ein Kopplungslink zeigt sein Ziel und braucht eine Bestätigung; akzeptiert werden nur Loopback-, private LAN- und Tailscale-Adressen mit einem Token von mindestens 16 Zeichen. Der SMS-Endpunkt des Companion verlangt den Handy-Token, nimmt höchstens 4 KB pro Nachricht und 30 Nachrichten pro Minute an und verwirft den SMS-Text direkt nach der Erkennung.
 - **Verschlüsselte Zugangsdaten.** Auf dem Handy sind Anmelde-Tokens mit AES-256-GCM und einem Schlüssel aus dem Android-Keystore verschlüsselt. Im Companion sind das Gmail-App-Passwort und die Microsoft-Tokens mit Windows DPAPI für das aktuelle Windows-Benutzerkonto verschlüsselt.
 - **Getrennte Companion-Tokens.** Der Erweiterungs-Token wird nur über Loopback und nur von einer `chrome-extension://`-Herkunft akzeptiert. Geräte im Netzwerk brauchen einen eigenen Handy-Token, der nur für die Handy-Endpunkte gilt. Tokens werden in konstanter Zeit verglichen.
@@ -251,7 +256,7 @@ Die vollständige Erklärung mit allen Berechtigungen und der Angabe für den Ch
 
 Die eingebaute Dienste-Tabelle umfasst 78 Dienste, darunter Microsoft, Google, Apple, Amazon, GitHub, Discord, Steam, PayPal, Cloudflare und viele deutsche Anbieter. Jeder Eintrag ordnet SMS-Absendernamen und Mail-Domains allen Domains zu, auf denen der Code gilt.
 
-Codes von Absendern außerhalb der Tabelle funktionieren ebenfalls: Bei geprüften Mails gilt die Domain des Absenders als Login-Domain, alle anderen Codes erscheinen als Vorschlag. Mit dem Companion lassen sich weitere Dienste in `companion/services.local.json` festlegen.
+Codes von Absendern außerhalb der Tabelle funktionieren ebenfalls: Bei geprüften Mails gilt die Domain des Absenders als Login-Domain, alle anderen Codes erscheinen als Vorschlag. Mit dem Companion lassen sich weitere Dienste in einer `services.local.json` neben `codehop-companion.exe` oder in `%USERPROFILE%\.code-autofill` festlegen.
 
 Die vollständige Liste steht in [docs/services.md](docs/services.md).
 
@@ -321,12 +326,16 @@ Die Änderungen jeder Version stehen in [CHANGELOG.md](CHANGELOG.md) (Englisch).
 Beiträge sind willkommen, insbesondere neue Einträge für die Dienste-Tabelle und Testfälle für die Code-Erkennung. Vor einem Pull Request bitte [CONTRIBUTING.md](CONTRIBUTING.md) und den [Verhaltenskodex](CODE_OF_CONDUCT.md) lesen und die Tests und den Linter ausführen:
 
 ```powershell
-cd companion
-npm test
+cd rust
+cargo test --workspace
+cd ..\extension
+node --test
 cd ..
 npm ci --prefix tools/lint
 npx --prefix tools/lint eslint -c tools/lint/eslint.config.js .
 ```
+
+Die Android-Tests, den WebAssembly-Build der Erweiterung und die Versionen der Werkzeuge beschreibt [CONTRIBUTING.md](CONTRIBUTING.md) (Englisch).
 
 Keine echten Codes, Telefonnummern, Mailadressen oder Tokens in Issues, Tests oder Screenshots verwenden.
 

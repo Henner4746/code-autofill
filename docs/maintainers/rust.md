@@ -21,7 +21,7 @@ rust/
   Cargo.toml                    workspace
   crates/
     codehop-core/               all decisions, no I/O, no async
-    codehop-companion/          PC companion (binary), replaces companion/ (Node.js)
+    codehop-companion/          PC companion (binary), replaced the Node.js companion of 1.x
     codehop-wasm/               WebAssembly bindings for the extension
     codehop-android/            native library for the Android app (UniFFI)
 ```
@@ -29,13 +29,20 @@ rust/
 The service list and the shared fixtures live in `shared/services.json` and
 `shared/fixtures/`.
 
+Details per crate: the [codehop-core API](#codehop-core-api) below,
+[`rust/crates/codehop-android/README.md`](../../rust/crates/codehop-android/README.md)
+(what lives in Rust and what in Kotlin, build prerequisites, reproducible builds,
+the committed Kotlin bindings) and the doc comments of each crate. The extension
+side of `codehop-wasm` is described in its build script,
+[`extension/scripts/build-wasm.js`](../../extension/scripts/build-wasm.js).
+
 ### codehop-core
 
 Pure functions and plain data, `#![forbid(unsafe_code)]`, no network, no
 clock reads (time is passed in), so it compiles unchanged to native, Android
 and `wasm32-unknown-unknown`.
 
-| Module | Replaces |
+| Module | Replaced (1.x) |
 |---|---|
 | `extract` | `companion/src/extract.js`, `extension/lib/extract.js`, `Extract.kt` |
 | `mailauth` | `companion/src/mailauth.js`, `extension/lib/mailauth.js`, `MailAuth.kt` |
@@ -47,27 +54,81 @@ and `wasm32-unknown-unknown`.
 | `store` | `companion/src/store.js` (10-minute lifetime, dedupe, used state) |
 | `pairing` | pairing-link parsing and host rules (`Pairing.kt`, `companion/src/pairing.js`) |
 
-The shared fixtures are the contract: `codehop-core` must give exactly the
-results the JavaScript and Kotlin implementations give on every case before
-any of them is replaced.
+The shared fixtures are the contract: `codehop-core` gave exactly the results
+of the JavaScript and Kotlin implementations on every case before they were
+removed, and `examples/differential.rs` compared them on generated inputs (see
+[Data and tests](#data-and-tests)).
 
 ### codehop-companion
 
-One executable, `codehop-companion.exe`, with the same subcommands as the
-Node.js companion (`run`, `setup`, `doctor`, `autostart`), the same
-configuration file (`~/.code-autofill/config.json`), the same HTTP and
-WebSocket API on port 47823 (see [api.md](../api.md)) and the same English
-and German messages. Gmail over IMAP IDLE, Outlook over Microsoft Graph,
-secrets protected with Windows DPAPI. The Node.js companion stays in the
-repository until the Rust one passes its test suite, then it is removed.
+One executable, `codehop-companion.exe` (Windows, `x86_64-pc-windows-msvc`),
+with the subcommands `run` (the default; `run --log` writes `companion.log`
+in the data directory), `setup [tokens|gmail|outlook|phone]`, `doctor`,
+`autostart install|remove [--what-if]` and `--version`. It reads the same
+configuration file as the Node.js companion of 1.x
+(`%USERPROFILE%\.code-autofill\config.json`, or `CODE_AUTOFILL_HOME`), the
+same DPAPI files (`secrets.bin`, `msal-cache.bin` in msal-node's cache shape),
+serves the same HTTP and WebSocket API on port 47823 (see
+[api.md](../api.md)) and prints the same English and German messages, with
+commands naming the executable. Gmail over IMAP IDLE with its own small IMAP
+client, Outlook over Microsoft Graph with a browser sign-in (authorization
+code with PKCE, loopback redirect `http://localhost:<port>`). `codehop-core`
+is built with its `full-encoding` feature here only, so multi-byte charsets
+in Gmail mail are decoded without growing the WebAssembly module or the
+Android library.
 
 ### codehop-wasm
 
-`wasm-bindgen` exports used by the extension's service worker and pages:
-extraction, sender verification, origin decisions and mail normalisation.
-The JavaScript that remains is the MV3 shell (service worker events,
-`chrome.*` calls, sign-in through `chrome.identity`) and the content script's
-DOM scanning and filling, which needs the page's DOM.
+`wasm-bindgen` exports (pinned at `=0.2.130`) of `codehop-core` for the
+extension: extraction, the sender check, Gmail and Graph parsing,
+`buildCode` with the built-in service list, the origin rules, the mail burst,
+code lifetime, the notification mask and `pageView`. Values cross the
+boundary as JSON text, so no serialisation code is added on either side. The
+JavaScript that remains is the MV3 shell (service worker events, `chrome.*`
+calls, sign-in through `chrome.identity`, the requests in `lib/mail.js`) and
+the content script's DOM scanning and filling, which needs the page's DOM.
+
+**Worker-side page views.** Only the service worker and the extension pages
+(popup, options) load the module. The content script runs in every frame of
+every page, where loading it would cost time and memory on pages without a
+code field, so it carries no origin rules at all. Instead, every code the
+worker hands to a page carries a `view` computed by `pageView` for the tab's
+URL as Chrome reports it (`sender.tab.url`): `match`, `foreign`, `display`,
+`masked`, `groups`, `autoFill`, `autoSubmit` and `deadline`, plus the page's
+`site` (its registrable domain). Nothing a page or a frame says about itself
+enters the decision: an embedded frame from another site is judged by the
+tab's top-level address, and a page cannot claim another origin. **Fill on this
+page** in the popup sends only the code id; the frame then asks the worker
+(`code-for-page`), which hands the code out only for the tab's page. The popup
+shows the views the worker computes for the active tab.
+
+**Build.** `node extension/scripts/build-wasm.js` builds the crate for
+`wasm32-unknown-unknown` with Rust 1.95.0 and runs `wasm-bindgen-cli` of the
+pinned version with `--target no-modules` (classic scripts, as the service
+worker loads them with `importScripts`). The output, `extension/wasm/`
+(`codehop_wasm_bg.wasm`, `codehop_wasm.js`, `BUILD.json`), is committed, so
+the extension loads unpacked without a Rust toolchain. `BUILD.json` records
+the toolchain, a hash of the inputs (codehop-core, codehop-wasm, their
+`Cargo.lock` entries, the release profile, `shared/services.json`) and the
+hashes of both files; `node extension/scripts/sync-shared.js --check` uses it
+to tell without Rust whether the module is stale, and
+`node extension/scripts/build-wasm.js --check` rebuilds into a temporary
+folder and fails if the committed files differ. The manifest's
+`extension_pages` CSP carries `'wasm-unsafe-eval'`, which MV3 needs to
+instantiate WebAssembly.
+
+**Reproducible on Windows only.** Panic locations carry source paths, so the
+build remaps every source folder to a fixed name (`/rustc/<commit>/`,
+`/cargo/<crate>/`, `/codehop/...`); the same bytes come out from any checkout
+folder and target directory. The build host still changes the bytes: Cargo
+mixes the host triple into the metadata of proc-macro crates (`serde_derive`,
+wasm-bindgen's macro), every crate that uses them inherits it in its symbol
+hashes, and those decide the order in which LLVM sees the functions. The
+committed module is therefore built on `x86_64-pc-windows-msvc`, and the CI
+Extension job and the release check it on `windows-latest`. The files
+`codehop-core` embeds (`shared/services.json`, `data/psl-trie.txt`) are kept
+LF on every checkout through `.gitattributes`, so `core.autocrlf` does not
+change them.
 
 ### codehop-android
 

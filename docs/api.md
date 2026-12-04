@@ -22,7 +22,7 @@ Prefer the header — query strings tend to end up in logs. Tokens are compared 
 | `tokens.extension` | Chrome extension | **Loopback only** (`127.0.0.1`, `::1`) | If an `Origin` header is present, it must start with `chrome-extension://`. Can't post SMS. |
 | `tokens.phone` | Android app, SMS forwarders | Anywhere the port is reachable | Can't read `/api/status`. |
 
-Both tokens live in `%USERPROFILE%\.code-autofill\config.json`. Print them with `npm run setup -- tokens` (extension) and `npm run setup -- phone` (phone).
+Both tokens live in `%USERPROFILE%\.code-autofill\config.json`. Print them with `codehop-companion setup tokens` (extension) and `codehop-companion setup phone` (phone).
 
 ## Endpoints
 
@@ -133,7 +133,7 @@ The body may be **JSON** or **`application/x-www-form-urlencoded`**. Field names
 |---|---|
 | Sender | `from`, `sender`, `phoneNumber`, `address`, `number`, `originatingAddress` |
 | Text **(required)** | `text`, `message`, `body`, `msg`, `content` |
-| Received time | `receivedAt`, `timestamp`, `sentStamp`, `receivedStamp`, `date` — epoch **ms** or **seconds** (values < 10¹² are treated as seconds), or any `Date.parse`-able string. Default: now. |
+| Received time | `receivedAt`, `timestamp`, `sentStamp`, `receivedStamp`, `date` — epoch **ms** or **seconds** (values < 10¹² are treated as seconds), or a date string in ISO 8601 / RFC 3339 or RFC 2822 form. Default: now. |
 | De-duplication ID | `id` (optional) — the same `id` is ingested only once. Without it, duplicates are detected by sender + code. |
 
 ```bash
@@ -232,7 +232,7 @@ Long-poll for new codes — the Android app uses this instead of a WebSocket.
 | `since` | Older cursor, used when `after` is missing. Epoch ms. Only codes with `receivedAt > since` and `used == false` are returned, and only `used` events for codes marked used after `since`. Default `0`. |
 
 - If matching codes or events already exist, the response is immediate.
-- Otherwise the request is held open for up to **45 seconds** and answered as soon as the next new code arrives or the next code is marked used (or with empty lists on timeout). Changes from the same event-loop turn, such as a new code and a `used` event, come in one answer.
+- Otherwise the request is held open for up to **45 seconds** and answered as soon as the next new code arrives or the next code is marked used (or with empty lists on timeout). Changes of the same moment, such as a new code and a `used` event, come in one answer.
 - Send the returned `now` as the next `after`. `since` compares the code's own time (`receivedAt` is the time the mail or SMS was received), and a mail can reach the companion seconds later than that; a client that polled in between would not get it with `since`. With `after` nothing is lost; something added in the same millisecond as `now` can come a second time, so keep codes and events by `id`.
 - Clients that must also talk to older companions send both: `?since=…&after=…`.
 
@@ -330,7 +330,7 @@ Same authentication as HTTP (header or `?token=`; browsers can only use the quer
 
 The server sends a WebSocket-level ping every **20 s** and terminates connections that didn't answer the previous one. The extension additionally sends an application `ping` every 20 s, which keeps Chrome's MV3 service worker alive (Chrome 116+).
 
-## Minimal client example (Node.js ≥ 22)
+## Minimal client example (Node.js 22 or later)
 
 ```js
 // Prints every new code. Run on the PC with the extension token,
@@ -344,4 +344,4 @@ ws.onmessage = (ev) => {
 ```
 
 > [!IMPORTANT]
-> Node's built-in `WebSocket` (Node 22+) sends no `Origin` header, so the extension token works from loopback. Any program running as your Windows user can do the same — the companion trusts the local machine.
+> This example is a separate script and needs Node.js; the companion itself does not. Node's built-in `WebSocket` (Node 22+) sends no `Origin` header, so the extension token works from loopback. Any program running as your Windows user can do the same — the companion trusts the local machine.

@@ -15,7 +15,7 @@ body:
       label: Component
       multiple: true
       options:
-        - Companion (Node.js service)
+        - Companion (Windows program)
         - Chrome extension
         - Android app
         - Setup / autostart
@@ -69,21 +69,22 @@ body:
     id: logs
     attributes:
       label: Companion log output
-      description: Relevant lines from the companion console. Remove tokens and email addresses.
+      description: Relevant lines from the companion console, or from `%USERPROFILE%\.code-autofill\companion.log` when it runs through the autostart task, and the output of `codehop-companion doctor`. Remove tokens and email addresses.
       render: text
   - type: input
     id: version
     attributes:
       label: Version
-      placeholder: "1.0.0"
+      description: Version of the component, for example the app's or the extension's version, or the output of `codehop-companion --version`.
+      placeholder: "2.0.0"
     validations:
       required: true
   - type: input
     id: environment
     attributes:
       label: Environment
-      description: OS, Node.js, Chrome and Android versions as applicable.
-      placeholder: Windows 11 24H2, Node 22.12, Chrome 131, Android 15
+      description: OS, companion, Chrome and Android versions as applicable. The companion version is printed by `codehop-companion --version` and on the first line of `codehop-companion doctor`.
+      placeholder: Windows 11 24H2, companion 2.0.0, Chrome 131, Android 15
     validations:
       required: true
   - type: checkboxes

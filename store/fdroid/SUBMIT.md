@@ -1,6 +1,7 @@
 # Codehop bei F-Droid und IzzyOnDroid einreichen
 
-Stand: 2026-12-03, aktualisiert 2026-12-04 für Version 1.2.0 (versionCode 3) und den neuen Namen **Codehop** (früher Code Autofill).
+Stand: 2026-12-03, aktualisiert 2026-12-04 für Version 1.2.0 (versionCode 3) und den neuen Namen **Codehop** (früher Code Autofill),
+zuletzt für Version 2.0.0 (versionCode 4) mit der nativen Rust-Bibliothek (Abschnitt 0, Punkt 8).
 Paket-ID, Dateiname der YAML-Datei und Signaturschlüssel bleiben unverändert (`click.henrik.codeautofill`).
 Diese Anleitung beschreibt die Schritte, die der Maintainer selbst ausführt.
 Konten anlegen, Formulare abschicken und Merge Requests öffnen erledigt nur der Maintainer.
@@ -10,7 +11,7 @@ Dateien in diesem Ordner:
 
 | Datei | Zweck |
 |---|---|
-| `click.henrik.codeautofill.yml` | Build-Metadaten für das Repo `fdroiddata`. Kommt dort nach `metadata/click.henrik.codeautofill.yml`. **Entwurf:** Die Kommentarzeilen am Anfang vor dem Kopieren entfernen. Enthält Builds für 1.0.0 und 1.2.0; der Tag `v1.2.0` entsteht erst mit dem Release. Der Stand für 1.0.0 wurde mit `fdroid readmeta`, `fdroid lint` und `fdroid rewritemeta` (fdroidserver 2.4.6) geprüft: keine Fehler, keine Änderungen. Für 1.2.0 diese Prüfung wiederholen (Schritt A1). |
+| `click.henrik.codeautofill.yml` | Build-Metadaten für das Repo `fdroiddata`. Kommt dort nach `metadata/click.henrik.codeautofill.yml`. **Entwurf:** Die Kommentarzeilen am Anfang vor dem Kopieren entfernen. Enthält Builds für 1.0.0 und 1.2.0; der Tag `v1.2.0` entsteht erst mit dem Release. `CurrentVersion` steht schon auf 2.0.0 (versionCode 4), ein Eintrag für 2.0.0 unter `Builds` fehlt noch: Er braucht die Rust-Schritte aus Abschnitt 0, Punkt 8, und wird erst eingetragen, wenn er mit `fdroid build` geprüft ist. Der Stand für 1.0.0 wurde mit `fdroid readmeta`, `fdroid lint` und `fdroid rewritemeta` (fdroidserver 2.4.6) geprüft: keine Fehler, keine Änderungen. Für 1.2.0 diese Prüfung wiederholen (Schritt A1). |
 | `SUBMIT.md` | Diese Anleitung |
 
 ---
@@ -88,6 +89,42 @@ Dateien in diesem Ordner:
      dein signiertes APK, dann passt es. Fällt Reproducible Builds weg, braucht es für F-Droid einen zweiten Android-Client mit dem F-Droid-Schlüssel.
    - Google hat die App für `gmail.readonly` (eingeschränkter Bereich) noch nicht überprüft. Bis dahin zeigt Google eine Warnung und begrenzt die Zahl der Konten.
 
+8. **Neu ab 2.0.0: native Bibliothek aus Rust.**
+   Die Logik der App (Code-Erkennung, Absenderprüfung, Mail- und PC-Clients, Abfrageschleifen) steckt ab 2.0.0 in
+   `libcodehop_android.so`, gebaut aus `rust/crates/codehop-android` und `rust/crates/codehop-core`.
+   Gradle baut sie selbst (Task `cargoNdkBuild`, Aufruf von `cargo ndk` aus dem `PATH`) für `arm64-v8a`, `armeabi-v7a` und `x86_64`.
+   Der Build-Server braucht deshalb zusätzlich:
+   - Rust **1.95.0** (rustup) mit den Zielen `aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android`,
+   - cargo-ndk **4.1.2** (`cargo install cargo-ndk --version 4.1.2 --locked`),
+   - das NDK **28.2.13676358** (in `android/app/build.gradle.kts` als `ndkVersion` festgelegt; in der YAML-Datei das Feld `ndk:`).
+   Gebaut wird mit `--locked` aus `rust/Cargo.lock`. Rust-Crates lädt `cargo` von crates.io.
+   Entwurf für den Build-Eintrag, **noch nicht mit fdroidserver geprüft** (Version des rustup-srclibs aus `fdroiddata/srclibs/rustup.yml` nehmen;
+   prüfen, ob `cargo` im `PATH` des Gradle-Aufrufs liegt, sonst den Pfad wie in anderen fdroiddata-Rezepten mit Rust setzen):
+   ```yaml
+     - versionName: 2.0.0
+       versionCode: 4
+       commit: v2.0.0
+       subdir: android/app
+       srclibs:
+         - rustup@<Version>
+       prebuild:
+         - $$rustup$$/rustup-init.sh -y --default-toolchain 1.95.0 --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+         - $HOME/.cargo/bin/cargo install cargo-ndk --version 4.1.2 --locked
+       gradle:
+         - yes
+       ndk: 28.2.13676358
+   ```
+   Reproduzierbar ist die Bibliothek nur mit diesen Versionen, demselben `Cargo.lock` und derselben Betriebssystemfamilie
+   (Linux für das Release und für F-Droid). Eingebettete Quellpfade werden auf feste Präfixe gekürzt
+   (Details: `rust/crates/codehop-android/README.md`).
+   Die Kotlin-Bindings (UniFFI) sind committet; zur Laufzeit nutzen sie JNA 5.19.1 (`net.java.dev.jna:jna`, LGPL-2.1 oder Apache-2.0).
+   **Unsicher:** Das JNA-AAR von Maven Central enthält vorgebaute `libjnidispatch.so`. Ob der F-Droid-Scanner das akzeptiert
+   oder einen Bau aus dem Quelltext verlangt, zeigt erst die CI im MR.
+   Außerdem liegt im Repo jetzt eine vorgebaute Datei außerhalb der App: `extension/wasm/codehop_wasm_bg.wasm` (WebAssembly der Chrome-Erweiterung,
+   reproduzierbar aus `rust/crates/codehop-wasm`). Meldet der Scanner sie, im Build-Eintrag `scandelete: [extension/wasm]` ergänzen;
+   die App braucht den Ordner nicht.
+   Das Release-APK wird mit drei ABIs größer: etwa 4,5 MB statt etwa 0,9 MB (1.2.0).
+
 ---
 
 ## A. F-Droid (offizielles Repo, über `fdroiddata`)
@@ -103,15 +140,15 @@ Dateien in diesem Ordner:
   AGP 9.4.1 mit Gradle 9.6.0 sollte also bauen.
   Unsicherheit: Ein echter Test-Build auf dem Build-Server steht noch aus. Der CI-Lauf im MR zeigt es.
 - **Scanner:** `gradle-wrapper.jar`, `gradlew` und `gradlew.bat` werden vor dem Build automatisch entfernt. Das ist erlaubt.
-  Sonst liegen keine Binärdateien im Repo (keine jar, aar, so, apk).
-  `companion/` und `extension/` sind reiner Quelltext.
-- **AntiFeatures: keine.** Begründung (falls Reviewer fragen):
+  Sonst liegen keine jar-, aar-, so- oder apk-Dateien im Repo. Ausnahme ist das WebAssembly-Modul der Erweiterung in `extension/wasm/`
+  (siehe Abschnitt 0, Punkt 8). `rust/` ist reiner Quelltext.
+- **AntiFeatures:** Die YAML-Datei trägt `NonFreeNet` ein (Abschnitt 0, Punkt 7). Die folgende Begründung stammt aus der Zeit vor 1.2.0, als die App nur mit dem Companion sprach:
   - Die App verbindet sich nur mit dem selbst gehosteten, quelloffenen Companion (MIT, gleiches Repo) im eigenen LAN oder Tailnet.
     Es gibt keinen Dienst des Entwicklers und keine Drittanbieter-Server. Deshalb weder `TetheredNet` noch `NonFreeNet`.
   - Gmail und Outlook sind optionale Quellen des Companions, nicht der App. Die SMS-Funktion geht ganz ohne sie.
     Ein Reviewer könnte trotzdem `NonFreeNet` vorschlagen, weil die Mail-Funktion auf Microsoft Graph bzw. Gmail zugreift.
     Das wäre nur ein Hinweis-Label und kein Ausschluss. Wenn es verlangt wird, zustimmen.
-  - Kein Tracking, keine Werbung, keine unfreien Abhängigkeiten (nur `androidx.autofill`), keine unfreien Assets.
+  - Kein Tracking, keine Werbung, keine unfreien Abhängigkeiten (`androidx.autofill`, `androidx.browser`, AppAuth, JNA), keine unfreien Assets.
 - **Kategorien:** `Password & 2FA`, `Phone & SMS` (aus `config/categories.yml` in fdroiddata).
 - **Updates:** `UpdateCheckMode: Tags ^v[0-9.]+$` plus `AutoUpdateMode: Version`.
   Neue Tags wie `v1.0.1` werden automatisch gebaut, wenn `versionCode` und `versionName` in `android/app/build.gradle.kts` erhöht wurden.
@@ -132,7 +169,8 @@ Dateien in diesem Ordner:
    git checkout v1.0.0
    gradlew.bat assembleRelease
    ```
-   Am besten baust du unter Linux (WSL) mit JDK 21, so wie F-Droid.
+   Am besten baust du unter Linux (WSL) mit JDK 21, so wie F-Droid. Ab 2.0.0 gehört dazu Rust 1.95.0 mit cargo-ndk 4.1.2 und dem NDK 28.2.13676358
+   (Abschnitt 0, Punkt 8); die native Bibliothek ist nur unter Linux mit dem Release-Build identisch.
    Laut F-Droid-Doku machen Zeilenenden-Unterschiede zwischen Windows und Linux Builds manchmal nicht reproduzierbar.
 4. Das APK als `code-autofill-1.0.0.apk` an das GitHub-Release `v1.0.0` hängen (erledigt; ob es aus einem sauberen Checkout gebaut wurde, zeigt erst Schritt A1).
 
@@ -140,7 +178,8 @@ Dateien in diesem Ordner:
 
 Du brauchst Docker Desktop (oder WSL mit Docker).
 Ohne diesen Test riskierst du, dass F-Droid eine Version baut, aber nicht veröffentlicht.
-Die Befehle unten verwenden 1.2.0 (versionCode 3). Für eine andere Version Tag, Asset-Name und versionCode anpassen.
+Die Befehle unten verwenden 2.0.0 (versionCode 4). Für eine andere Version Tag, Asset-Name und versionCode anpassen.
+Der Build-Eintrag für 2.0.0 muss dafür in der YAML-Datei stehen (Entwurf in Abschnitt 0, Punkt 8).
 
 ```bash
 # in WSL / Linux-Shell
@@ -168,12 +207,13 @@ Danach vergleichen:
 
 ```bash
 pip install apksigcopier   # falls nicht vorhanden
-curl -LO https://github.com/Henner4746/code-autofill/releases/download/v1.2.0/codehop-1.2.0.apk
-apksigcopier compare codehop-1.2.0.apk --unsigned ~/fdroiddata/unsigned/click.henrik.codeautofill_3.apk && echo REPRODUCIBLE
+curl -LO https://github.com/Henner4746/code-autofill/releases/download/v2.0.0/codehop-2.0.0.apk
+apksigcopier compare codehop-2.0.0.apk --unsigned ~/fdroiddata/unsigned/click.henrik.codeautofill_4.apk && echo REPRODUCIBLE
 ```
 
 - **Wenn `REPRODUCIBLE` erscheint:** Datei so lassen.
-- **Wenn nicht:** Ursache suchen. Häufig sind es JDK-Version, Windows-Zeilenenden oder ein Build aus einem anderen Commit.
+- **Wenn nicht:** Ursache suchen. Häufig sind es JDK-Version, Windows-Zeilenenden oder ein Build aus einem anderen Commit;
+  ab 2.0.0 auch eine andere Rust-, cargo-ndk- oder NDK-Version (der Unterschied liegt dann in `lib/*/libcodehop_android.so`).
   F-Droid nennt außerdem `apksigner` ab build-tools 35 als Problemquelle. Unsicher ist, ob das auch für die Signatur durch AGP 9.4 gilt; der Vergleich oben zeigt es.
   Wenn du es nicht hinbekommst, entferne die Zeilen `Binaries:` und `AllowedAPKSigningKeys:`.
   Dann signiert F-Droid mit eigenem Schlüssel. **Nachteil:** Laut MR-Vorlage lässt sich das später nicht mehr umstellen.
@@ -198,7 +238,7 @@ apksigcopier compare codehop-1.2.0.apk --unsigned ~/fdroiddata/unsigned/click.he
 
 ```bash
 sed -i '/^#/d' metadata/click.henrik.codeautofill.yml   # Entwurfs-Kommentare entfernen
-for TAG in v1.0.0 v1.2.0; do
+for TAG in v1.0.0 v1.2.0 v2.0.0; do
   HASH=$(git ls-remote https://github.com/Henner4746/code-autofill.git "refs/tags/$TAG^{}" | cut -f1)
   [ -z "$HASH" ] && HASH=$(git ls-remote https://github.com/Henner4746/code-autofill.git "refs/tags/$TAG" | cut -f1)
   echo "$TAG $HASH"     # muss 40 Hex-Zeichen sein
@@ -227,7 +267,8 @@ Als Vorlage **Default** nehmen, den Inhalt der Vorlage behalten und die Platzhal
 Codehop (formerly Code Autofill) puts one-time codes (2FA/OTP) from SMS, Gmail and Outlook into the keyboard suggestion strip.
 It recognizes codes in incoming SMS on the phone.
 Optionally, the user signs in with Google or Microsoft (OAuth 2.0 + PKCE via AppAuth in the browser); the app then reads Gmail (gmail.readonly) or Outlook.com (Microsoft Graph, Mail.Read) directly and read-only.
-Optionally, it pairs with a self-hosted, open-source companion on the user's own PC (MIT, same repository, `companion/`) to get SMS codes into Chrome on the PC.
+Optionally, it pairs with a self-hosted, open-source companion on the user's own Windows PC (MIT, same repository, `rust/crates/codehop-companion`) to get SMS codes into Chrome on the PC.
+Since 2.0.0 the app's logic is a native Rust library (`rust/crates/codehop-android`, built from source by Gradle with cargo-ndk) called through UniFFI bindings and JNA.
 Fresh codes go to the clipboard, so Gboard shows them as a suggestion chip.
 It also shows a notification with a Copy action.
 An optional Android Autofill service offers codes as inline keyboard suggestions.
@@ -237,7 +278,7 @@ Network peers: Google and Microsoft APIs (only after the user signs in), and the
 Cleartext HTTP is allowed only for the companion on the user's LAN/tailnet.
 The public OAuth client IDs are in the source. Google's verification for gmail.readonly is pending, so Google shows an unverified-app warning; users can also enter their own client ID under Advanced.
 
-Dependencies: androidx.autofill, androidx.browser, AppAuth (Apache-2.0). No Google Play Services, no Firebase, no trackers.
+Dependencies: androidx.autofill, androidx.browser, AppAuth (Apache-2.0), JNA (LGPL-2.1 or Apache-2.0); Rust crates from crates.io, pinned in rust/Cargo.lock. No Google Play Services, no Firebase, no trackers.
 Screenshots: see fastlane/metadata/android/en-US/images/phoneScreenshots in the upstream repo.
 ```
 
@@ -289,12 +330,12 @@ Die Zeile `Closes rfp#<RFP issue number>` löschen, weil es kein RFP-Issue gibt.
   - FOSS-Lizenz, Quellcode öffentlich. MIT passt.
   - Fastlane-Metadaten im Repo mit Kurzbeschreibung, Beschreibung, **Icon** und **Screenshots**. Icon und Screenshots sind im Repo (Abschnitt 0, Punkt 3).
   - APK **mit einem Release-Schlüssel des Entwicklers signiert**, ohne `debuggable` oder `testOnly`.
-  - APK höchstens 30 MB. Das Release-APK hat etwa 0,1 MB.
-  - Keine Tracker oder Werbung. Der LibraryScanner wird nur `androidx` finden.
+  - APK höchstens 30 MB. Das Release-APK hat ab 2.0.0 etwa 4,5 MB (native Bibliothek für drei ABIs).
+  - Keine Tracker oder Werbung. Der LibraryScanner sollte nur `androidx`, AppAuth und JNA finden.
   - `usesCleartextTraffic` möglichst vermeiden. Falls nötig, wird eine Network Security Config empfohlen.
     Die App nutzt eine (`network_security_config.xml`), erlaubt darin aber Klartext global.
     Rechne mit einer Rückfrage und erkläre den Grund (Companion im eigenen LAN).
-  - Tags müssen zu versionName oder versionCode passen (`v1.2.0` und `1.2.0`, passt).
+  - Tags müssen zu versionName oder versionCode passen (`v2.0.0` und `2.0.0`, passt).
   - **KI-Regel:** siehe Abschnitt 0, Punkt 2. Das ist der wahrscheinlichste Ablehnungsgrund.
 - Im Repo bleiben bis zu 3 Versionen. Updates kommen automatisch, sobald ein neues Release mit APK erscheint und der Schlüssel gleich bleibt.
 
@@ -325,7 +366,7 @@ Puts 2FA/OTP codes from SMS, Gmail and Outlook into the keyboard suggestion stri
 ```
 Codehop (formerly Code Autofill) recognizes one-time codes in incoming SMS on the phone.
 After the user signs in with Google or Microsoft (OAuth 2.0 + PKCE via AppAuth), it also reads Gmail and Outlook.com directly, read-only (gmail.readonly, Mail.Read).
-Optionally, it pairs with a self-hosted, open-source companion on the user's own Windows PC (MIT, same repository, folder companion/), which fills SMS codes in Chrome and can deliver mail codes back to the phone.
+Optionally, it pairs with a self-hosted, open-source companion on the user's own Windows PC (MIT, same repository, rust/crates/codehop-companion), which fills SMS codes in Chrome and can deliver mail codes back to the phone.
 
 On the phone, a fresh code is copied to the clipboard so Gboard shows it as a suggestion chip.
 A notification with a "Copy" action is shown.
@@ -333,7 +374,7 @@ An optional Android Autofill service offers codes as inline keyboard suggestions
 
 Privacy: no developer-run server. Network peers are Google and Microsoft (only after sign-in) and the user's own companion, paired with a random token.
 Sign-in tokens are encrypted with an Android Keystore key. Codes are kept in memory only and expire after 10 minutes.
-Dependencies: androidx.autofill, androidx.browser, AppAuth. No Google Play Services, no Firebase, no analytics.
+Dependencies: androidx.autofill, androidx.browser, AppAuth, JNA. The app's logic is a native Rust library built from the same repository. No Google Play Services, no Firebase, no analytics.
 The public OAuth client IDs are included. Google's verification for gmail.readonly is pending; users can also enter their own client ID under Advanced or use the companion.
 
 Permissions: RECEIVE_SMS (read code SMS), INTERNET/ACCESS_NETWORK_STATE (mail APIs, own PC), POST_NOTIFICATIONS, FOREGROUND_SERVICE_SPECIAL_USE (keep mail checks and the optional PC connection running), RECEIVE_BOOT_COMPLETED, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, optional AutofillService.
@@ -346,9 +387,13 @@ Signed APKs are attached to GitHub releases (tag vX.Y.Z), signed with the develo
 ```
 git clone https://github.com/Henner4746/code-autofill.git
 cd code-autofill/android
-git checkout v1.2.0
+git checkout v2.0.0
+rustup default 1.95.0
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo install cargo-ndk --version 4.1.2 --locked
 ./gradlew assembleRelease
-# JDK 17+ (tested target: JDK 21), Android SDK 36. Output: app/build/outputs/apk/release/ (unsigned unless ~/.code-autofill/signing/keystore.properties exists)
+# JDK 17+ (tested target: JDK 21), Android SDK 36, NDK 28.2.13676358, Rust 1.95.0 and cargo-ndk 4.1.2 (rust/crates/codehop-android/README.md).
+# Output: app/build/outputs/apk/release/ (unsigned unless ~/.code-autofill/signing/keystore.properties exists)
 ```
 
 **AI Assistance Level / AI Tool(s) / What did the tools help with:**

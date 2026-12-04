@@ -14,30 +14,43 @@ saves a **draft** release, and a maintainer publishes it after review.
 |---|---|
 | `codehop-<version>.apk` | Android release build, signed with the release key. Only when all four signing secrets are set. |
 | `codehop-<version>-unsigned.apk` | Android release build without a signature. Instead of the signed APK when no signing secret is set. |
-| `codehop-chrome-extension-<version>.zip` | The `extension/` folder without `test/` and `scripts/`, with `manifest.json` at the root of the ZIP. |
-| `codehop-companion-<version>.zip` | The `companion/` folder without `node_modules`, unpacking into `codehop-companion-<version>/`. |
+| `codehop-chrome-extension-<version>.zip` | The `extension/` folder (including the committed WebAssembly module in `wasm/`) without `test/`, `scripts/` and `.gitattributes`, with `manifest.json` at the root of the ZIP. |
+| `codehop-companion.exe` | The companion, built from `rust/crates/codehop-companion` for `x86_64-pc-windows-msvc` with Rust 1.95.0 and the workspace's release profile. The file name carries no version, so the scheduled task of `codehop-companion autostart install` keeps working when a new release replaces the file. |
 | `SHA256SUMS.txt` | SHA-256 checksums of the three files above. |
 
 Each of the three files also gets a signed
 [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds),
-stored in the repository's attestations. The ZIPs are built from tracked files
-only, with sorted entries and the commit time as file time, so the same commit
-always gives the same ZIP bytes.
+stored in the repository's attestations. The extension ZIP is built from
+tracked files only, with sorted entries and the commit time as file time, so
+the same commit always gives the same ZIP bytes. All three files are built
+with the same Rust version, 1.95.0.
 
 The jobs, in order:
 
 1. **verify** checks that the tag has the form `vMAJOR.MINOR.PATCH` (optionally
    with a `-PRERELEASE` suffix), runs `node scripts/check-versions.js --expect <tag>`
-   and checks that the extension's copies of the companion's shared files are in
-   sync. Any mismatch stops the release here.
-2. **android** builds `testDebugUnitTest assembleRelease` with JDK 21 and no
-   Gradle cache, signs the APK if the secrets are set, and checks that the
-   signing certificate is the one pinned in
+   and `node extension/scripts/sync-shared.js --check` (the committed
+   WebAssembly module was built from the current sources). Any mismatch stops
+   the release here.
+2. **android** installs Rust 1.95.0 with the three Android targets, cargo-ndk
+   4.1.2 and the NDK that `android/app/build.gradle.kts` pins, builds
+   `testDebugUnitTest assembleRelease` with JDK 21 and no Gradle cache, signs
+   the APK if the secrets are set, and checks that the signing certificate is
+   the one pinned in
    [`store/fdroid/click.henrik.codeautofill.yml`](https://github.com/Henner4746/code-autofill/blob/main/store/fdroid/click.henrik.codeautofill.yml)
    (`AllowedAPKSigningKeys`).
-3. **packages** builds and checks the two ZIPs.
-4. **attest** writes `SHA256SUMS.txt` and creates the provenance attestations.
-5. **release** checks every file against `SHA256SUMS.txt` and creates the draft
+3. **wasm** (Windows) rebuilds the extension's WebAssembly module with
+   `node extension/scripts/build-wasm.js --check` and fails if the committed
+   `extension/wasm/` differs. The committed module is built on
+   `x86_64-pc-windows-msvc`, and only a build on the same host gives the same
+   bytes.
+4. **extension** builds and checks the extension ZIP, after **wasm** has passed.
+5. **companion** (Windows) builds `codehop-companion.exe` with
+   `cargo build --release --locked -p codehop-companion --target x86_64-pc-windows-msvc`
+   and checks that `codehop-companion.exe --version` reports the tagged version.
+6. **attest** writes `SHA256SUMS.txt` for the APK, the extension ZIP and the
+   companion executable, and creates the provenance attestations.
+7. **release** checks every file against `SHA256SUMS.txt` and creates the draft
    release with generated notes. A version with a `-` suffix is marked as a
    pre-release.
 
@@ -54,7 +67,9 @@ Pick the new version (Semantic Versioning) and the next Android `versionCode`
 |---|---|
 | `android/app/build.gradle.kts` | `versionName` and `versionCode` |
 | `extension/manifest.json` | `version` |
-| `companion/package.json` and `companion/package-lock.json` | `version` (run `npm version <version> --no-git-tag-version` in `companion/`) |
+| `rust/Cargo.toml` | `version` under `[workspace.package]`; every crate inherits it (`version.workspace = true`) |
+| `rust/Cargo.lock` | The versions of the four workspace crates. Run `cargo update --workspace` (or any `cargo build`) in `rust/` after the change above. |
+| `extension/wasm/` | Rebuild with `node extension/scripts/build-wasm.js` on 64-bit Windows (Rust 1.95.0, `wasm32-unknown-unknown`, wasm-bindgen-cli 0.2.130). The new crate versions in `Cargo.lock` change the inputs recorded in `BUILD.json`, so `sync-shared.js --check` fails until the module is rebuilt. |
 | `store/fdroid/click.henrik.codeautofill.yml` | `CurrentVersion`, `CurrentVersionCode`, and a new entry under `Builds` |
 | `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` and the same file under `de-DE/` | New file, at most 500 characters |
 | `CHANGELOG.md` | Rename *Unreleased* to `[<version>] - <YYYY-MM-DD>` and add a new empty *Unreleased* section |
@@ -63,9 +78,10 @@ Check the result:
 
 ```sh
 node scripts/check-versions.js --expect v<version>
+node extension/scripts/sync-shared.js --check
 ```
 
-It must end with `OK`. CI runs the same script without `--expect` on every
+Both must pass. CI runs the same script without `--expect` on every
 pull request. Merge the pull request once CI is green.
 
 ## 2. Signing secrets
@@ -160,7 +176,8 @@ and tag again. Never move a tag after its release has been published.
 
 Open the draft under *Releases*:
 
-- The files are the APK, the two ZIPs and `SHA256SUMS.txt`.
+- The files are the APK, the extension ZIP, `codehop-companion.exe` and
+  `SHA256SUMS.txt`.
 - The APK is `codehop-<version>.apk`, not `-unsigned`, unless you chose to sign
   locally.
 - The generated notes are sorted by the labels in
@@ -196,7 +213,16 @@ gh attestation verify codehop-<version>.apk \
 ```
 
 A successful check confirms that the file was built by this repository's
-release workflow from the tagged commit. Repeat it for each ZIP.
+release workflow from the tagged commit. Repeat it for the extension ZIP and
+for `codehop-companion.exe`:
+
+```sh
+gh attestation verify codehop-companion.exe   --repo Henner4746/code-autofill   --signer-workflow Henner4746/code-autofill/.github/workflows/release.yml
+```
+
+The executable reports its version with `codehop-companion.exe --version`. It
+is not Authenticode-signed, so Windows SmartScreen may warn on the first
+start of a downloaded copy.
 
 **APK signature**
 

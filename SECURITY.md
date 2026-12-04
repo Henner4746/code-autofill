@@ -9,8 +9,8 @@ how to report a problem.
 
 | Version | Supported |
 | ------- | --------- |
-| 1.2.x   | Yes       |
-| < 1.2   | No        |
+| 2.0.x   | Yes       |
+| < 2.0   | No        |
 
 Only the latest release receives fixes. The Android app, the Chrome extension
 and the companion share one version number.
@@ -25,7 +25,8 @@ of this repository and choose **Report a vulnerability**, or go directly to
 
 Please include:
 
-- affected component (`companion`, `extension`, `android`) and version
+- affected component (`companion`, `extension`, `android`, or the shared
+  Rust code in `rust/`) and version
 - steps to reproduce, or a proof of concept
 - impact: what an attacker gains and what they need beforehand
 
@@ -54,8 +55,10 @@ report. Redacted samples are enough.
   held in the **Android Keystore**. In Chrome, access tokens stay in
   `chrome.storage.session`; the account and the Microsoft refresh token are
   kept in `chrome.storage.local`.
-- Companion secrets (Gmail app password, Microsoft token cache) are encrypted
-  with **Windows DPAPI**, bound to your Windows user.
+- Companion secrets (Gmail app password, Microsoft sign-in with its refresh
+  token) are encrypted with **Windows DPAPI**, bound to your Windows user, in
+  `secrets.bin` and `msal-cache.bin` in `%USERPROFILE%\.code-autofill`.
+  Microsoft access tokens stay in the companion's memory.
 - Auto-fill **and** auto-submit happen only when every check passes. Anything
   less becomes a suggestion that needs a click.
 
@@ -79,8 +82,9 @@ page.
   warning and need two deliberate clicks to reveal.
 - Look-alike domains do not match: hosts are compared label by label
   (`login.live.com` matches `live.com`, `live.com.evil.example` does not), not
-  by substring. Registrable domains come from the Public Suffix List (`tldts`
-  in the companion, a built-in excerpt in the extension).
+  by substring. Registrable domains come from the full Public Suffix List,
+  built into the shared Rust code (`codehop-core`) that the app, the
+  extension and the companion all use.
 
 *Residual risk:* if you click through the warning, the code is filled. A
 phishing page on a domain that legitimately belongs to the service (for
@@ -105,11 +109,11 @@ or from Microsoft, to get a code accepted for the wrong site.
   finance services and to any message containing transaction or payment
   wording.
 - The Android app, the extension and the companion apply the **same rules**:
-  the Android app ports the same `Authentication-Results` parser, the
-  extension's copy is generated from the companion's, and all three run the
-  same shared mail authentication test cases. On the phone, spam, unverified and
-  finance codes are never copied automatically, never shown as heads-up
-  notifications and never offered above the keyboard.
+  since 2.0 all three use one Rust implementation (`codehop-core`), through a
+  native library on Android, WebAssembly in the extension and the companion
+  executable, tested against the shared cases in `shared/fixtures/`. On the
+  phone, spam, unverified and finance codes are never copied automatically,
+  never shown as heads-up notifications and never offered above the keyboard.
 
 *Residual risk:* SMS sender IDs are not authenticated by the mobile network
 and can be spoofed in many countries. The origin check limits the damage: a
@@ -222,5 +226,5 @@ malware already has your mailbox and browser.
 - [ ] Keep auto-submit enabled only if you understand the origin check, and
       turn it off per site with **Don't auto-submit on this site** where you
       prefer to press the button yourself.
-- [ ] Run `npm run doctor` in the `companion` folder after changes; it checks
-      the setup without changing anything.
+- [ ] Run `codehop-companion doctor` after changes; it checks the setup
+      without changing anything.

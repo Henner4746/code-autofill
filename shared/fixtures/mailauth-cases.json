@@ -1,5 +1,5 @@
 {
-  "about": "Shared cases for the mail sender check (companion/src/mailauth.js senderVerified). authResults = all Authentication-Results headers of the mail, topmost first; only the topmost one was written by the user's own mail provider. fromDomain = registrable domain of the From address. expected = true when a code from this mail may count as coming from fromDomain. Meant to be reused by the Android and extension tests.",
+  "about": "Shared cases for the mail sender check (codehop_core::mailauth::sender_verified). authResults = all Authentication-Results headers of the mail, topmost first; only the topmost one was written by the user's own mail provider. fromDomain = registrable domain of the From address. expected = true when a code from this mail may count as coming from fromDomain. Meant to be reused by the Android and extension tests.",
   "cases": [
     {
       "id": "gmail-dmarc-pass",
