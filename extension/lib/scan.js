@@ -35,24 +35,43 @@
     }
   }
 
-  function* selfAndDescendants(node) {
-    yield node;
-    yield* descendants(node);
+  /** Marks `out` for one element tag; true once both kinds were found (nothing more to learn) */
+  function inspectTag(tag, out) {
+    if (FIELD_TAGS.has(tag)) out.field = true;
+    else if (tag.includes('-') && !OWN_TAGS.has(tag)) out.custom = true;
+    return out.field && out.custom;
   }
 
   /** What an added node brings: an input or iframe (field), a custom element (custom), or nothing */
   function inspectNode(node, out) {
-    if (!node || node.nodeType !== ELEMENT_NODE || OWN_TAGS.has(tagOf(node))) return;
-    let seen = 0;
-    for (const n of selfAndDescendants(node)) {
+    if (!node || node.nodeType !== ELEMENT_NODE) return;
+    const own = tagOf(node);
+    if (OWN_TAGS.has(own) || inspectTag(own, out)) return;
+    if (node.firstElementChild !== undefined) {
+      // Browser: tree-order walk along element links, no generator and no NodeList per added node
+      let n = node.firstElementChild;
+      let seen = 1;
+      while (n) {
+        if (++seen > MAX_WALK) {
+          out.field = true;
+          return;
+        }
+        if (inspectTag(tagOf(n), out)) return;
+        if (n.firstElementChild) n = n.firstElementChild;
+        else {
+          while (n !== node && !n.nextElementSibling) n = n.parentElement;
+          n = n === node ? null : n.nextElementSibling;
+        }
+      }
+      return;
+    }
+    let seen = 1;
+    for (const n of descendants(node)) {
       if (++seen > MAX_WALK) {
         out.field = true;
         return;
       }
-      const tag = tagOf(n);
-      if (FIELD_TAGS.has(tag)) out.field = true;
-      else if (isCustomElement(n)) out.custom = true;
-      if (out.field && out.custom) return;
+      if (inspectTag(tagOf(n), out)) return;
     }
   }
 
@@ -75,8 +94,9 @@
     for (const m of mutations || []) {
       if (!m) continue;
       if (m.type === 'childList') {
-        for (const n of m.addedNodes || []) {
-          inspectNode(n, out);
+        const nodes = m.addedNodes || [];
+        for (let i = 0; i < nodes.length; i++) {
+          inspectNode(nodes[i], out);
           if (out.field && out.custom) break;
         }
       } else if (m.type === 'attributes' && !attr && FIELD_ATTRIBUTES.has(m.attributeName)) {
@@ -95,6 +115,11 @@
   /** Does the page contain custom elements (the only place where open shadow roots with inputs usually live)? */
   function hasCustomElements(rootNode) {
     if (!rootNode) return false;
+    if (typeof rootNode.getElementsByTagName === 'function') {
+      const all = rootNode.getElementsByTagName('*');
+      for (let i = 0; i < all.length; i++) if (isCustomElement(all[i])) return true;
+      return false;
+    }
     for (const n of descendants(rootNode)) if (isCustomElement(n)) return true;
     return false;
   }
@@ -112,7 +137,7 @@
     const later = opts.setTimeout || ((f, ms) => setTimeout(f, ms));
     let lastRun = -Infinity;
     let pending = false;
-    return function request() {
+    function request() {
       if (pending) return;
       pending = true;
       const wait = Math.max(delayMs, lastRun + intervalMs - now());
@@ -121,7 +146,10 @@
         lastRun = now();
         fn();
       }, wait);
-    };
+    }
+    /** A run is scheduled: further requests until it runs change nothing */
+    request.pending = () => pending;
+    return request;
   }
 
   const api = { shouldRescan, classifyMutations, hasCustomElements, isCustomElement, createThrottle, FIELD_ATTRIBUTES };

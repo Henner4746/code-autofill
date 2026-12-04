@@ -158,4 +158,6 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 apply(document);
 load();
-setInterval(refresh, 3000);
+// Status every 3 s while the page is visible; a hidden options tab does not keep asking the service worker
+setInterval(() => document.hidden || refresh(), 3000);
+document.addEventListener('visibilitychange', () => document.hidden || refresh());

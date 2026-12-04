@@ -23,9 +23,29 @@
     return parts.filter(Boolean).join(' ');
   }
 
+  // During findOtpTarget: root -> Map(control -> labels), from one pass over the <label>s (label.control is the
+  // inverse of input.labels, which searches the whole document again for every input)
+  let labelIndex = null;
+
+  function labelsOf(el) {
+    if (!labelIndex || !el.isConnected) return el.labels;
+    const root = el.getRootNode();
+    let map = labelIndex.get(root);
+    if (!map) {
+      map = new Map();
+      for (const l of root.querySelectorAll('label')) {
+        const c = l.control;
+        if (c) map.has(c) ? map.get(c).push(l) : map.set(c, [l]);
+      }
+      labelIndex.set(root, map);
+    }
+    return map.get(el) || [];
+  }
+
   function labelText(el) {
     let t = '';
-    if (el.labels) for (const l of el.labels) t += ' ' + l.textContent;
+    const labels = labelsOf(el);
+    if (labels) for (const l of labels) t += ' ' + l.textContent;
     const by = el.getAttribute('aria-labelledby');
     if (by) for (const id of by.split(/\s+/)) {
       const n = el.ownerDocument.getElementById(id);
@@ -34,7 +54,25 @@
     return t.trim().slice(0, 200);
   }
 
+  const NOT_OTP_AUTOCOMPLETE = /(username|email|current-password|new-password|tel|postal|cc-)/;
+  const PAGE_HINT = /(code|bestätig|verif|einmal|sicherheits|security)/i;
+  // Fields need this score to count as code fields (otpScore, findOtpTarget)
+  const MIN_SCORE = 5;
+
+  // During findOtpTarget (the page cannot change meanwhile): visibility once per element, not once per code box
+  let visibleMemo = null;
+
   function isVisible(el) {
+    if (visibleMemo) {
+      const known = visibleMemo.get(el);
+      if (known !== undefined) return known;
+    }
+    const v = computeVisible(el);
+    if (visibleMemo) visibleMemo.set(el, v);
+    return v;
+  }
+
+  function computeVisible(el) {
     if (!el.isConnected || el.disabled || el.readOnly) return false;
     const r = el.getBoundingClientRect();
     if (r.width < 8 || r.height < 8) return false;
@@ -42,13 +80,15 @@
     return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity) > 0.05;
   }
 
-  /** Bewertet ein einzelnes Eingabefeld: 0 = kein Code-Feld, höher = sicherer. */
+  /**
+   * Bewertet ein einzelnes Eingabefeld: 0 = kein Code-Feld, höher = sicherer. Only scores >= MIN_SCORE are
+   * used, so a field that cannot reach it (even with the page-text bonus) returns 0 before layout is read.
+   */
   function otpScore(el) {
     if (!(el instanceof HTMLInputElement)) return 0;
     if (!FIELD_TYPES.has((el.getAttribute('type') || '').toLowerCase())) return 0;
-    if (!isVisible(el)) return 0;
     const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
-    if (ac.includes('one-time-code')) return 10;
+    if (ac.includes('one-time-code')) return isVisible(el) ? 10 : 0;
     const text = attrText(el);
     const max = el.maxLength > 0 ? el.maxLength : 0;
     let score = 0;
@@ -58,9 +98,10 @@
     const im = (el.getAttribute('inputmode') || '').toLowerCase();
     if (im === 'numeric' || im === 'decimal' || el.type === 'tel' || el.type === 'number') score += 1;
     if (el.type === 'password' && !OTP_HINT.test(text)) return 0; // normales Passwortfeld
-    if (ac && /(username|email|current-password|new-password|tel|postal|cc-)/.test(ac)) score -= 6;
+    if (ac && NOT_OTP_AUTOCOMPLETE.test(ac)) score -= 6;
+    if (score + 2 < MIN_SCORE || !isVisible(el)) return 0;
     // Seitentext als Hinweis (z. B. "Code eingeben" als Überschrift)
-    if (score >= 2 && score < 5 && /(code|bestätig|verif|einmal|sicherheits|security)/i.test(document.title + ' ' + nearbyText(el))) score += 2;
+    if (score < MIN_SCORE && PAGE_HINT.test(document.title + ' ' + nearbyText(el))) score += 2;
     return score;
   }
 
@@ -102,10 +143,20 @@
    * @returns {{kind:'single', el:HTMLInputElement} | {kind:'split', els:HTMLInputElement[]} | null}
    */
   function findOtpTarget(preferred) {
+    visibleMemo = new Map();
+    labelIndex = new Map();
+    try {
+      return searchOtpTarget(preferred);
+    } finally {
+      visibleMemo = labelIndex = null;
+    }
+  }
+
+  function searchOtpTarget(preferred) {
     if (preferred instanceof HTMLInputElement) {
       const group = findSplitGroup(preferred);
       if (group) return { kind: 'split', els: group };
-      if (otpScore(preferred) >= 5) return { kind: 'single', el: preferred };
+      if (otpScore(preferred) >= MIN_SCORE) return { kind: 'single', el: preferred };
     }
     let best = null;
     let bestScore = 0;
@@ -128,7 +179,7 @@
         bestScore = s;
       }
     }
-    return bestScore >= 5 ? best : null;
+    return bestScore >= MIN_SCORE ? best : null;
   }
 
   // ---------------------------------------------------------------------------
@@ -566,6 +617,8 @@
   const scheduleScan = Scan.createThrottle(scan, { intervalMs: 1000, delayMs: 100 });
 
   new MutationObserver((mutations) => {
+    // Rescan already scheduled and shadow roots walked anyway: nothing in this batch can change that
+    if (customElements && scheduleScan.pending()) return;
     const r = Scan.classifyMutations(mutations);
     if (r.custom) customElements = true;
     if (r.rescan) scheduleScan();
@@ -579,13 +632,16 @@
       chrome.runtime.sendMessage({ type: 'get-codes' }).then((r) => onCodes(r, null)).catch(() => {});
       return;
     }
-    // Kein erkanntes Code-Feld, aber ganz frischer Code (< 3 Min.): trotzdem anbieten
+    // Kein erkanntes Code-Feld, aber ganz frischer Code (< 3 Min.): trotzdem anbieten. Fields that can never get
+    // the offer do not wake the service worker; a frame that had a code field still asks (keeps its mail burst).
+    const offerable = () => FIELD_TYPES.has((el.getAttribute('type') || '').toLowerCase()) && !NOT_OTP.test(attrText(el));
+    if (!reported && !offerable()) return;
     chrome.runtime.sendMessage({ type: 'get-codes' }).then((r) => {
       if (!r) return;
       codes = r.codes || [];
       if (r.topHost) topHost = r.topHost;
       const fresh = usable().filter((c) => Date.now() - c.receivedAt < 3 * 60 * 1000);
-      if (fresh.length && FIELD_TYPES.has((el.getAttribute('type') || '').toLowerCase()) && !NOT_OTP.test(attrText(el)) && !el.value) {
+      if (fresh.length && offerable() && !el.value) {
         showBar({ kind: 'single', el }, fresh);
       }
     }).catch(() => {});

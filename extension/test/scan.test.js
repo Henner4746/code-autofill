@@ -123,3 +123,53 @@ test('throttle: a burst of requests runs once, at most once per second', () => {
   advance(25000);
   for (let i = 1; i < runs.length; i++) assert.ok(runs[i] - runs[i - 1] >= 1000, `${runs[i - 1]} -> ${runs[i]}`);
 });
+
+test('throttle: pending() is true from a request until the run', () => {
+  let runs = 0;
+  const timers = [];
+  const request = S.createThrottle(() => runs++, { now: () => 0, setTimeout: (f) => timers.push(f) });
+  assert.equal(request.pending(), false);
+  request();
+  assert.equal(request.pending(), true);
+  request();
+  assert.equal(timers.length, 1);
+  timers.shift()();
+  assert.equal(runs, 1);
+  assert.equal(request.pending(), false);
+});
+
+test('a large added subtree stops the walk and rescans', () => {
+  const big = el('div', ...Array.from({ length: 6000 }, () => el('p')));
+  assert.deepEqual(S.classifyMutations([added(big)]), { rescan: true, custom: false });
+});
+
+/** Fake element with the browser's element links and getElementsByTagName('*') (the fast paths) */
+function domEl(tag, ...children) {
+  const node = { nodeType: 1, localName: tag, children, firstElementChild: children[0] || null, nextElementSibling: null, parentElement: null };
+  children.forEach((c, i) => {
+    c.parentElement = node;
+    c.nextElementSibling = children[i + 1] || null;
+  });
+  node.getElementsByTagName = () => {
+    const out = [];
+    const walk = (n) => n.children.forEach((c) => (out.push(c), walk(c)));
+    walk(node);
+    return out;
+  };
+  return node;
+}
+
+test('browser walk: same answers as the generic walk', () => {
+  assert.deepEqual(S.classifyMutations([added(domEl('div', domEl('section', domEl('input'))))]), { rescan: true, custom: false });
+  assert.deepEqual(S.classifyMutations([added(domEl('div', domEl('span', domEl('x-code-box'))))]), { rescan: true, custom: true });
+  assert.deepEqual(S.classifyMutations([added(domEl('div', domEl('p'), domEl('span')))]), { rescan: false, custom: false });
+  assert.deepEqual(S.classifyMutations([added(domEl('my-otp', domEl('input')))]), { rescan: true, custom: true });
+  assert.deepEqual(S.classifyMutations([added(domEl('code-autofill-bar', domEl('input')))]), { rescan: false, custom: false });
+  assert.deepEqual(S.classifyMutations([added(domEl('div', ...Array.from({ length: 6000 }, () => domEl('p'))))]), { rescan: true, custom: false });
+  assert.equal(S.hasCustomElements(domEl('html', domEl('body', domEl('div', domEl('my-login-form'))))), true);
+  assert.equal(S.hasCustomElements(domEl('html', domEl('body', domEl('code-autofill-bar')))), false);
+  // deep and wide: the walk climbs back up and goes on with the next sibling
+  const deep = domEl('div', domEl('ul', domEl('li', domEl('span'))), domEl('ol', domEl('li')), domEl('p', domEl('b', domEl('x-late'))));
+  assert.deepEqual(S.classifyMutations([added(deep)]), { rescan: true, custom: true });
+  assert.deepEqual(S.classifyMutations([added(domEl('div', domEl('ul', domEl('li')), domEl('p', domEl('iframe'))))]), { rescan: true, custom: false });
+});

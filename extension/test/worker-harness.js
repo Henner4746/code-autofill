@@ -48,9 +48,10 @@ const event = () => {
 
 /**
  * Start background.js like Chrome would start the service worker.
- * `session` is shared between starts to simulate a worker restart (storage.session outlives the worker).
+ * `session` is shared between starts to simulate a worker restart (storage.session outlives the worker), and
+ * so can `alarms` (name -> alarm info, as chrome.alarms keeps them).
  */
-function startWorker({ session = area(), local = area(), sync = area(), clock, tabs = {}, fetch: fetchStub }) {
+function startWorker({ session = area(), local = area(), sync = area(), alarms = new Map(), clock, tabs = {}, fetch: fetchStub }) {
   const notifications = { created: [], cleared: [] };
   const sockets = [];
   const tabMessages = []; // { tabId, msg, frameId } sent to content scripts
@@ -85,7 +86,12 @@ function startWorker({ session = area(), local = area(), sync = area(), clock, t
       onInstalled: event(),
       openOptionsPage() {},
     },
-    alarms: { create() {}, onAlarm },
+    alarms: {
+      create: async (name, info) => void alarms.set(name, { name, ...info }),
+      get: async (name) => alarms.get(name),
+      clear: async (name) => alarms.delete(name),
+      onAlarm,
+    },
     notifications: {
       create: (id, opts) => notifications.created.push({ id, ...opts }),
       clear: async (id) => notifications.cleared.push(id),
@@ -144,7 +150,7 @@ function startWorker({ session = area(), local = area(), sync = area(), clock, t
   const fire = (name) => onAlarm.listeners.forEach((fn) => fn({ name }));
   const ready = () => vm.runInContext('ready', ctx);
   const flush = () => new Promise((r) => setImmediate(r));
-  return { ctx, send, fire, ready, flush, notifications, sockets, tabMessages, session, local, sync };
+  return { ctx, send, fire, ready, flush, notifications, sockets, tabMessages, session, local, sync, alarms };
 }
 
 function code(id, over = {}, now) {

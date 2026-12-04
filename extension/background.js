@@ -47,10 +47,28 @@ const servicesPromise = fetch(chrome.runtime.getURL('lib/services.json'))
     return [];
   });
 
+// The settings are read from storage.local once and kept until storage.local changes (any context, see
+// storage.onChanged below), so a page with a code field or a code burst does not read storage every time.
+let settingsCache = null;
+
+function dropSettings() {
+  settingsCache = null;
+}
+
 async function settings() {
-  const s = { ...DEFAULTS, ...(await chrome.storage.local.get(['port', 'token', 'autoSubmit', 'noAutoSubmitSites'])) };
-  if (!Array.isArray(s.noAutoSubmitSites)) s.noAutoSubmitSites = [];
-  return s;
+  if (!settingsCache) {
+    const read = chrome.storage.local.get(['port', 'token', 'autoSubmit', 'noAutoSubmitSites']).then((stored) => {
+      const s = { ...DEFAULTS, ...stored };
+      if (!Array.isArray(s.noAutoSubmitSites)) s.noAutoSubmitSites = [];
+      return s;
+    });
+    settingsCache = read;
+    read.catch(() => {
+      if (settingsCache === read) settingsCache = null;
+    });
+  }
+  const s = await settingsCache;
+  return { ...s, noAutoSubmitSites: [...s.noAutoSubmitSites] }; // callers get their own copy
 }
 
 function persist() {
@@ -69,6 +87,7 @@ function prune(force = false) {
   if (gone.length) {
     codes = codes.filter((c) => alive(c, now));
     for (const c of gone) clearNotification(c.id);
+    if (!codes.length) updateKeepalive();
   }
   if (gone.length || force) persist();
 }
@@ -78,6 +97,7 @@ function upsert(code) {
   for (const c of all.slice(20)) clearNotification(c.id);
   codes = all.slice(0, 20);
   persist();
+  if (keepaliveOn !== true) updateKeepalive();
 }
 
 /** Mark a code used here: greyed out in the popup, no longer offered on pages, notification gone */
@@ -129,6 +149,7 @@ async function addNoAutoSubmitSite(pageUrl) {
   const { noAutoSubmitSites } = await settings();
   if (!noAutoSubmitSites.includes(site)) {
     await chrome.storage.local.set({ noAutoSubmitSites: [site, ...noAutoSubmitSites].slice(0, NO_AUTO_SUBMIT_MAX) });
+    dropSettings(); // do not wait for storage.onChanged
   }
   return site;
 }
@@ -193,12 +214,42 @@ setInterval(() => {
   ready.then(() => prune());
 }, 20_000);
 
-chrome.alarms.create('keepalive', { periodInMinutes: 0.5 });
-chrome.alarms.create('ms-renew', { periodInMinutes: 120 });
+// Keepalive alarm, every 30 s, only while there is something to keep: a companion connection to re-open
+// (token set), codes whose expiry must be purged, tabs waiting for a code, or the popup's "don't auto-submit
+// on this site" offer. Otherwise the worker is left to sleep instead of being woken 120 times an hour.
+const KEEPALIVE = 'keepalive';
+let keepaliveOn = null; // null until the alarm list was checked once
+let keepaliveQueue = Promise.resolve();
+
+function updateKeepalive() {
+  keepaliveQueue = keepaliveQueue
+    .then(async () => {
+      const now = Date.now();
+      const offer = [...autoSubmitted.values()].some((e) => now - e.at <= AUTO_SUBMITTED_OFFER_MS);
+      const need = codes.length > 0 || otpTabs.size > 0 || offer || !!(await settings()).token;
+      if (keepaliveOn === null) keepaliveOn = !!(await chrome.alarms.get(KEEPALIVE));
+      if (need === keepaliveOn) return;
+      keepaliveOn = need;
+      if (need) await chrome.alarms.create(KEEPALIVE, { periodInMinutes: 0.5 });
+      else await chrome.alarms.clear(KEEPALIVE);
+    })
+    .catch((e) => console.warn('[keepalive]', e && e.message));
+  return keepaliveQueue;
+}
+
+ready.then(updateKeepalive);
+// Created once, not on every start: a worker that starts more often than every 2 h would otherwise push it back forever
+chrome.alarms
+  .get('ms-renew')
+  .then((a) => a || chrome.alarms.create('ms-renew', { periodInMinutes: 120 }))
+  .catch((e) => console.warn('[alarms]', e && e.message));
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === 'ms-renew') self.CAAuth.maintain();
   else {
-    ready.then(() => prune()); // expiry purge, also after the worker was asleep
+    ready.then(() => {
+      prune(); // expiry purge, also after the worker was asleep
+      updateKeepalive();
+    });
     connect();
   }
 });
@@ -211,8 +262,10 @@ chrome.runtime.onInstalled.addListener((d) => {
   if (d.reason === 'install') chrome.runtime.openOptionsPage();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && ['port', 'token', 'autoSubmit', 'noAutoSubmitSites'].some((k) => k in changes)) dropSettings();
   // Nur Änderungen an der Companion-Verbindung lösen einen Neuaufbau aus (nicht Tokens/Konten)
   if (area !== 'local' || !('port' in changes || 'token' in changes)) return;
+  updateKeepalive();
   if (ws) ws.close();
   ws = null;
   connect();
@@ -418,6 +471,7 @@ function nudge(hostname) {
 chrome.tabs.onRemoved.addListener((tabId) => {
   otpTabs.delete(tabId);
   autoSubmitted.delete(tabId);
+  updateKeepalive();
 });
 
 /** Site of a recent automatic submit in this tab that is not excluded yet, for the popup's offer */
@@ -436,6 +490,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (tabId != null) {
         if (!otpTabs.has(tabId)) otpTabs.set(tabId, new Set());
         otpTabs.get(tabId).add(sender.frameId || 0);
+        if (keepaliveOn !== true) updateKeepalive();
       }
       connect();
       nudge(msg.hostname);
@@ -457,7 +512,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       await reportUsed(msg.id);
     } else if (msg.type === 'auto-submitted') {
       const site = tabId != null ? self.CAOrigin.siteOf(sender.tab.url) : null;
-      if (site) autoSubmitted.set(tabId, { site, at: Date.now() });
+      if (site) {
+        autoSubmitted.set(tabId, { site, at: Date.now() });
+        if (keepaliveOn !== true) updateKeepalive();
+      }
       sendResponse({ ok: !!site });
     } else if (msg.type === 'no-auto-submit') {
       // From the page's toast: the site comes from the tab's top-level URL as Chrome reports it, never
@@ -467,8 +525,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       else if (Number.isInteger(msg.tabId) && autoSubmitted.has(msg.tabId)) site = await addNoAutoSubmitSite(autoSubmitted.get(msg.tabId).site);
       sendResponse({ ok: !!site, site });
     } else if (msg.type === 'status') {
-      const s = await settings();
-      const auth = await self.CAAuth.status();
+      const [s, auth] = await Promise.all([settings(), self.CAAuth.status()]);
       const offer = Number.isInteger(msg.tabId) ? autoSubmittedSite(msg.tabId, s.noAutoSubmitSites) : null;
       sendResponse({ connected, codes, port: s.port, hasToken: !!s.token, auth, autoSubmittedSite: offer });
     } else if (msg.type === 'auth-status') {
