@@ -354,6 +354,8 @@ class MainActivity : Activity() {
         advancedSummary = findViewById(R.id.advanced_summary)
         pcStatus = findViewById(R.id.pc_status)
         urlField = findViewById(R.id.url)
+        // The visible label above (labelFor) names the field; the hint is only an example of the format
+        urlField.hint = getString(R.string.url_hint)
         tokenField = findViewById(R.id.token)
         clientFields = mapOf(
             Provider.GOOGLE to findViewById(R.id.client_google),

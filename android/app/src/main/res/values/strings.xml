@@ -95,7 +95,8 @@
     <string name="section_connection">Connection to your PC</string>
     <string name="pc_hint">Optional: connect to the Codehop companion on your PC to get SMS codes into Chrome on the PC.</string>
     <string name="connection_hint">On your PC: npm run setup -- phone (pairs automatically over USB) – or enter the details here:</string>
-    <string name="token_hint">Phone token</string>
+    <string name="url_label">PC address</string>
+    <string name="token_label">Phone token</string>
     <string name="save_connect">Save &amp; connect</string>
     <string name="saved">Saved</string>
     <string name="section_client_ids">Own client IDs (optional)</string>

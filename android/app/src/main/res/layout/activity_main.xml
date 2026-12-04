@@ -414,23 +414,38 @@
                     android:layout_marginTop="8dp"
                     android:text="@string/connection_hint" />
 
+                <!-- Visible labels: the hints disappear as soon as a field is filled in -->
+                <TextView
+                    style="@style/Text.Body"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:labelFor="@+id/url"
+                    android:text="@string/url_label" />
+
                 <EditText
                     android:id="@+id/url"
                     style="@style/Field"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:hint="@string/url_hint"
+                    android:layout_marginTop="4dp"
                     android:importantForAutofill="no"
                     android:inputType="textUri" />
+
+                <TextView
+                    style="@style/Text.Body"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:labelFor="@+id/token"
+                    android:text="@string/token_label" />
 
                 <EditText
                     android:id="@+id/token"
                     style="@style/Field"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:hint="@string/token_hint"
+                    android:layout_marginTop="4dp"
                     android:importantForAutofill="no"
                     android:inputType="textPassword" />
 

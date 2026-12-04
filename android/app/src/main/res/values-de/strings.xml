@@ -85,7 +85,8 @@
     <string name="section_connection">Verbindung zum PC</string>
     <string name="pc_hint">Optional: Verbindung zum Codehop-Dienst am PC, damit SMS-Codes auch in Chrome am PC ankommen.</string>
     <string name="connection_hint">Am PC: npm run setup -- phone (koppelt automatisch per USB) – oder hier eintragen:</string>
-    <string name="token_hint">Handy-Token</string>
+    <string name="url_label">PC-Adresse</string>
+    <string name="token_label">Handy-Token</string>
     <string name="save_connect">Speichern &amp; verbinden</string>
     <string name="saved">Gespeichert</string>
     <string name="section_client_ids">Eigene Client-IDs (optional)</string>
