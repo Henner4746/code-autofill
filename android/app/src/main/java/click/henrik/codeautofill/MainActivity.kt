@@ -47,9 +47,9 @@ import java.util.concurrent.TimeUnit
  * The main screen (layout in res/layout/activity_main.xml): the latest code first, then earlier codes, setup,
  * accounts, the clipboard switch, advanced settings and privacy. A one-second tick keeps the expiry, the ages
  * and the status current while the screen is visible; sections are rebuilt only when their content changed,
- * so TalkBack focus and typed text are not lost. The tick itself stays cheap: texts are set only when they change,
- * and permissions and system settings are read again when the screen comes back or gets focus, otherwise
- * every few seconds (see [readSystem]).
+ * so TalkBack focus and typed text are not lost. The tick itself stays cheap: texts are built only when their
+ * inputs change (see [PcInputs]) and set only when they differ, and permissions and system settings are read
+ * again when the screen comes back or gets focus, otherwise every few seconds (see [readSystem]).
  */
 class MainActivity : Activity() {
     /** First used after the layout is inflated, by when [onCreate]'s background task has opened the file. */
@@ -99,7 +99,7 @@ class MainActivity : Activity() {
     /** What is on screen now; a section is rebuilt only when its key changes. */
     private var shownCodes: List<String>? = null
     private var setupKey = ""
-    private var accountsKey = ""
+    private var accountsKey: List<Triple<AccountState?, String?, Boolean>>? = null
     private var sourcesKey = ""
     private var heroShown: Code? = null
     private val earlierRows = mutableListOf<Row>()
@@ -110,7 +110,7 @@ class MainActivity : Activity() {
     }
 
     /** Permissions and system settings the checklist and the header show (see [readSystem]). */
-    private class SystemState(
+    private data class SystemState(
         val sms: Boolean,
         val smsBlocked: Boolean,
         val notifications: Boolean,
@@ -135,6 +135,31 @@ class MainActivity : Activity() {
 
     /** Connection to the paired PC as shown on screen. */
     private class PcState(val icon: Int, val tint: Int, val text: String, val connected: Boolean)
+
+    /**
+     * What the PC status, the header, the checklist and the empty state are built from. The tick compares these
+     * small values every second and builds texts and views again only when one of them changed.
+     */
+    private data class PcInputs(val configured: Boolean, val url: String, val error: String, val connected: Boolean)
+    private data class HeaderInputs(
+        val expired: Provider?,
+        val left: Int,
+        val sms: Boolean,
+        val watching: List<Provider>,
+        val pcConnected: Boolean,
+    )
+    private data class StepsInputs(val sys: SystemState, val testShown: Boolean, val smsDenied: Boolean)
+    private data class SourcesInputs(val acc: Map<Provider, AccountState>, val emails: List<String?>, val pc: PcState, val sms: Boolean)
+
+    private var pcInputs: PcInputs? = null
+    private var pcCached: PcState? = null
+    private var pcShown: PcState? = null
+    private var headerInputs: HeaderInputs? = null
+    private var stepsInputs: StepsInputs? = null
+    private var stepsCached: List<Step> = emptyList()
+    private var sourcesInputs: SourcesInputs? = null
+    private var setupRendered: List<Step>? = null
+    private var setupRenderedExpanded = false
 
     private class Step(
         val id: String,
@@ -420,7 +445,12 @@ class MainActivity : Activity() {
         }
         val acc = Provider.entries.associateWith { accountState(it) }
         val pc = pcState()
-        val steps = steps(sys, codes)
+        val stepsIn = StepsInputs(sys, codes.any { it.test }, smsDenied)
+        if (stepsIn != stepsInputs) {
+            stepsInputs = stepsIn
+            stepsCached = steps(sys, codes)
+        }
+        val steps = stepsCached
         renderStatus(acc, pc, steps, sys)
         renderSetup(steps)
         renderAccounts(acc)
@@ -467,9 +497,13 @@ class MainActivity : Activity() {
     private fun renderStatus(acc: Map<Provider, AccountState>, pc: PcState, steps: List<Step>, sys: SystemState) {
         val expired = Provider.entries.firstOrNull { acc[it] == AccountState.EXPIRED }
         val left = steps.count { !it.optional && !it.done }
+        val watching = Provider.entries.filter { acc[it] == AccountState.WATCHING }
+        val inputs = HeaderInputs(expired, left, sys.sms && hasTelephony, watching, pc.connected)
+        if (inputs == headerInputs) return
+        headerInputs = inputs
         val sources = buildList {
-            if (sys.sms && hasTelephony) add(getString(R.string.source_sms))
-            for (p in Provider.entries) if (acc[p] == AccountState.WATCHING) add(mailName(p))
+            if (inputs.sms) add(getString(R.string.source_sms))
+            for (p in watching) add(mailName(p))
             if (pc.connected) add(getString(R.string.source_pc))
         }
         when {
@@ -488,7 +522,10 @@ class MainActivity : Activity() {
         heroShown = latest
         hero.visibility = if (latest != null) View.VISIBLE else View.GONE
         empty.visibility = if (latest == null) View.VISIBLE else View.GONE
-        if (latest == null) sourcesKey = ""
+        if (latest == null) {
+            sourcesKey = ""
+            sourcesInputs = null
+        }
         if (latest != null) {
             heroService.text = latest.displayName
             heroCode.text = verbatim(Format.groupCode(latest.code), latest.code)
@@ -605,6 +642,10 @@ class MainActivity : Activity() {
 
     /** Empty state: which sources are being watched right now, each with an icon and words for its state. */
     private fun renderSources(acc: Map<Provider, AccountState>, pc: PcState, sys: SystemState) {
+        val emails = Provider.entries.map { if (acc[it] == AccountState.WATCHING) Accounts.email(this, it) else null }
+        val inputs = SourcesInputs(acc, emails, pc, sys.sms)
+        if (inputs == sourcesInputs && emptySources.childCount > 0) return
+        sourcesInputs = inputs
         val lines = buildList {
             if (sys.sms && hasTelephony) add(Triple(getString(R.string.source_sms), R.drawable.ic_check, R.color.primary))
             for (p in Provider.entries) {
@@ -701,6 +742,10 @@ class MainActivity : Activity() {
      * "All set · N of N"; tapping it shows the steps again, including the optional keyboard suggestions.
      */
     private fun renderSetup(steps: List<Step>) {
+        // The same list as last time (see [StepsInputs]) and the card neither opened nor closed: nothing to do
+        if (steps === setupRendered && setupExpanded == setupRenderedExpanded) return
+        setupRendered = steps
+        setupRenderedExpanded = setupExpanded
         val required = steps.filter { !it.optional && it.id != "restricted" }
         val done = required.count { it.done }
         val allSet = done == required.size
@@ -749,7 +794,7 @@ class MainActivity : Activity() {
 
     private fun renderAccounts(acc: Map<Provider, AccountState>) {
         val emails = Provider.entries.associateWith { if (acc[it] == AccountState.SIGNED_OUT) null else Accounts.email(this, it) }
-        val key = Provider.entries.joinToString { "${it.id}=${acc[it]}:${emails[it]}:${Accounts.isConfigured(this, it)}" }
+        val key = Provider.entries.map { Triple(acc[it], emails[it], Accounts.isConfigured(this, it)) }
         if (key == accountsKey) return
         accountsKey = key
         accounts.removeAllViews()
@@ -807,18 +852,24 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------ PC connection (Advanced)
 
+    /** Last answer and error of the PC come from memory ([PcLink]); the texts are built only when they change. */
     private fun pcState(): PcState {
-        val last = prefs.lastSync
+        val last = PcLink.lastSync(this)
+        val url = prefs.url
+        val inputs = PcInputs(prefs.configured, url, PcLink.lastError(this), last > 0 && System.currentTimeMillis() - last < 90_000)
+        pcCached?.takeIf { inputs == pcInputs }?.let { return it }
+        pcInputs = inputs
         return when {
-            !prefs.configured -> PcState(R.drawable.ic_todo, R.color.on_surface_variant, getString(R.string.status_unpaired), false)
-            prefs.lastError.isNotEmpty() -> PcState(R.drawable.ic_error, R.color.error, getString(R.string.status_error, prefs.lastError), false)
-            last > 0 && System.currentTimeMillis() - last < 90_000 ->
-                PcState(R.drawable.ic_check, R.color.primary, getString(R.string.status_connected, prefs.url), true)
-            else -> PcState(R.drawable.ic_warning, R.color.warning, getString(R.string.status_connecting, prefs.url), false)
-        }
+            !inputs.configured -> PcState(R.drawable.ic_todo, R.color.on_surface_variant, getString(R.string.status_unpaired), false)
+            inputs.error.isNotEmpty() -> PcState(R.drawable.ic_error, R.color.error, getString(R.string.status_error, inputs.error), false)
+            inputs.connected -> PcState(R.drawable.ic_check, R.color.primary, getString(R.string.status_connected, url), true)
+            else -> PcState(R.drawable.ic_warning, R.color.warning, getString(R.string.status_connecting, url), false)
+        }.also { pcCached = it }
     }
 
     private fun renderPc(pc: PcState) {
+        if (pc === pcShown) return
+        pcShown = pc
         if (pcStatus.text.toString() == pc.text) return
         setStatus(pcStatus, pc.icon, pc.tint, pc.text)
         advancedSummary.text = pc.text

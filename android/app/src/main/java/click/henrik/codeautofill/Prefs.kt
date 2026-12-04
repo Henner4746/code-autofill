@@ -18,21 +18,17 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("clipboard", true)
         set(v) = p.edit().putBoolean("clipboard", v).apply()
 
-    var lastSync: Long
-        get() = p.getLong("lastSync", 0)
-        set(v) = p.edit().putLong("lastSync", v).apply()
+    /** Time of the last answer of the paired PC as last written; current in memory: [PcLink]. */
+    val lastSync: Long get() = p.getLong("lastSync", 0)
 
-    var lastError: String
-        get() = p.getString("lastError", "") ?: ""
-        set(v) = p.edit().putString("lastError", v).apply()
+    /** Last error of the PC connection as last written; current in memory: [PcLink]. */
+    val lastError: String get() = p.getString("lastError", "") ?: ""
 
-    /**
-     * The PC answered: [lastSync] and a cleared [lastError] in one write. Called after every long poll, so the
-     * error is only touched when there was one (each apply wakes the SharedPreferences writer thread).
-     */
-    fun markSynced(now: Long) {
-        val e = p.edit().putLong("lastSync", now)
-        if (lastError.isNotEmpty()) e.putString("lastError", "")
+    /** Writes what [PcLinkBook] decided must survive a restart, in one apply. */
+    fun writeLink(w: PcLinkBook.Write) {
+        val e = p.edit()
+        w.lastSync?.let { e.putLong("lastSync", it) }
+        w.lastError?.let { e.putString("lastError", it) }
         e.apply()
     }
 
@@ -72,4 +68,33 @@ class Prefs(ctx: Context) {
     fun setNeedsReauth(accountId: String, v: Boolean) = p_.edit().putBoolean("needsReauth_$accountId", v).apply()
 
     private val p_ get() = p
+}
+
+/**
+ * The connection to the paired PC as the main screen shows it, shared by the PC loop, the SMS receiver and the
+ * screen (one process). Read from the settings once, then kept in memory; see [PcLinkBook] for what is written.
+ */
+object PcLink {
+    private var book: PcLinkBook? = null
+
+    @Synchronized
+    private fun book(ctx: Context): PcLinkBook = book ?: Prefs(ctx).let { PcLinkBook(it.lastSync, it.lastError) }.also { book = it }
+
+    @Synchronized
+    fun lastSync(ctx: Context): Long = book(ctx).lastSync
+
+    @Synchronized
+    fun lastError(ctx: Context): String = book(ctx).lastError
+
+    /** The PC answered. Written under the lock, so the settings never end up older than a later decision. */
+    @Synchronized
+    fun synced(ctx: Context, now: Long = System.currentTimeMillis()) {
+        book(ctx).synced(now)?.let { Prefs(ctx).writeLink(it) }
+    }
+
+    /** The PC could not be reached, or an SMS could not be forwarded to it. */
+    @Synchronized
+    fun failed(ctx: Context, error: String) {
+        book(ctx).failed(error)?.let { Prefs(ctx).writeLink(it) }
+    }
 }

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -19,7 +20,7 @@ import kotlin.concurrent.thread
 /**
  * Holt Codes im Hintergrund:
  *  - direkt aus Gmail / Outlook (nach Anmeldung in der App), mostly in bursts: every 3 s for 2 minutes once an
- *    OTP field asks for autofill or the app is opened, otherwise every 90 s while the screen is on (see [PollSchedule]);
+ *    OTP field asks for autofill or the app is opened, otherwise every 20 s while the screen is on (see [PollSchedule]);
  *  - optional vom eigenen PC (Long-Polling), falls die App mit dem PC-Dienst gekoppelt ist; the same poll brings
  *    `used` events, so a code entered on the PC is greyed out here and its notification removed.
  * Kein Server eines Dritten: Mails werden direkt bei Google/Microsoft gelesen und nur auf dem Gerät ausgewertet.
@@ -37,12 +38,31 @@ class SyncService : Service() {
     private val seen = LinkedHashSet<String>()
     private val rateLimitedUntil = HashMap<Provider, Long>()
 
+    /**
+     * Where reading each account's mail stopped, current in memory; the settings get it only every few minutes
+     * or after new mail was read (see [PersistPolicy]). [written] is the value in the settings, so a reset there
+     * (sign-out, new sign-in) is noticed.
+     */
+    private class MailCursor(val generation: Long, var value: Long, var written: Long)
+    private val cursors = HashMap<Provider, MailCursor>()
+
     /** One AuthorizationService for the whole lifetime of the service, disposed in [onDestroy]. */
     private lateinit var auth: AuthorizationService
 
     /** Screen on: idle polling resumes at once, so the mail loop can sleep through the time the screen is off. */
     private val screenOn = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = wake()
+    }
+
+    /** The network came back (or the app may use it again): the PC loop, waiting while offline, connects at once. */
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            pcWakeups.release()
+        }
+
+        override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
+            if (!blocked) pcWakeups.release()
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -52,6 +72,7 @@ class SyncService : Service() {
         auth = AuthorizationService(applicationContext)
         // A protected system broadcast: no export flag needed
         registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON))
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -132,7 +153,10 @@ class SyncService : Service() {
     private fun pollProvider(p: Provider, prefs: Prefs) {
         val generation = Accounts.generation(this, p)
         val now = System.currentTimeMillis()
-        val cursor = prefs.mailCursor(p)
+        val stored = prefs.mailCursor(p)
+        val mem = cursors[p]?.takeIf { it.generation == generation && it.written == stored }
+            ?: MailCursor(generation, stored, stored).also { cursors[p] = it }
+        val cursor = mem.value
         val since = maxOf(cursor, now - CODE_TTL_MS) - 60_000 // 1 Min. Überlappung
         var historyId: String? = null
         val messages = withFreshToken(p, generation) { token ->
@@ -167,8 +191,13 @@ class SyncService : Service() {
             )
         }
         if (Accounts.generation(this, p) != generation) return
-        prefs.setMailCursor(p, now)
-        historyId?.let { prefs.gmailHistoryId = it }
+        mem.value = now
+        // New mail was read: written at once, so a restarted service does not offer its codes a second time
+        if (PersistPolicy.due(now, mem.written, changed = messages.isNotEmpty())) {
+            prefs.setMailCursor(p, now)
+            mem.written = now
+        }
+        historyId?.takeIf { it != prefs.gmailHistoryId }?.let { prefs.gmailHistoryId = it }
     }
 
     /**
@@ -233,14 +262,15 @@ class SyncService : Service() {
             }
             if (!online()) {
                 setPc(getString(R.string.sync_offline))
-                sleep(15_000)
+                // The network coming back ends this wait (see [network]), as do the screen turning on and pairing
+                pausePc(OFFLINE_WAIT_MS)
                 continue
             }
             try {
                 if (!connected) {
                     Api(this).recent()
                     connected = true
-                    prefs.markSynced(System.currentTimeMillis())
+                    PcLink.synced(this)
                     setPc(getString(R.string.sync_connected))
                 }
                 val w = Api(this).waitCodes(since)
@@ -248,12 +278,13 @@ class SyncService : Service() {
                 // Used on another device (or echoed back after this phone reported it): grey out, drop the notification
                 for (id in w.used) CodeRepo.markUsed(this, id)
                 since = maxOf(since, w.codes.maxOfOrNull { it.receivedAt } ?: since, w.now - 60_000)
-                prefs.markSynced(System.currentTimeMillis())
+                // In memory after every long poll; the settings only when the link came back or every few minutes
+                PcLink.synced(this)
                 backoff = 2_000L
                 setPc(getString(R.string.sync_connected))
             } catch (e: Exception) {
                 connected = false
-                prefs.lastError = e.message ?: e.javaClass.simpleName
+                PcLink.failed(this, e.message ?: e.javaClass.simpleName)
                 setPc(getString(R.string.sync_unreachable))
                 sleep(backoff)
                 backoff = minOf(backoff * 2, 60_000L)
@@ -313,6 +344,7 @@ class SyncService : Service() {
         running = false
         workers.forEach { it.interrupt() }
         unregisterReceiver(screenOn)
+        runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network) }
         auth.dispose()
         super.onDestroy()
     }
@@ -326,6 +358,9 @@ class SyncService : Service() {
          * events that give it work end the wait early; this only bounds the delay should one of them be missed.
          */
         private const val IDLE_WAIT_MS = 30 * 60_000L
+
+        /** Longest wait of the PC loop while offline; the network callback normally ends it much earlier. */
+        private const val OFFLINE_WAIT_MS = 5 * 60_000L
 
         /** At most this many new Gmail mails are fetched per poll (same as the search's maxResults). */
         private const val MAX_NEW_MAILS = 15
