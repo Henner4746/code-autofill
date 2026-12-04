@@ -15,13 +15,12 @@ pub mod extract;
 pub mod mail;
 pub mod mailauth;
 pub mod origin;
+pub mod pairing;
 pub mod policy;
 pub mod services;
 pub mod store;
 
 mod b64;
-// Helpers the following modules use as well
-#[allow(dead_code)]
 mod js;
 mod psl;
 
