@@ -4,6 +4,10 @@
   if (window.__codeAutofillLoaded) return;
   window.__codeAutofillLoaded = true;
 
+  // lib/origin.js and lib/scan.js are loaded before this file (manifest content_scripts)
+  const Origin = self.CAOrigin;
+  const Scan = self.CAScan;
+
   // ---------------------------------------------------------------------------
   // 1) Code-Felder erkennen
   // ---------------------------------------------------------------------------
@@ -78,8 +82,13 @@
     return null;
   }
 
+  // Open shadow roots are only walked once the page has custom elements (checked once, then kept up to date
+  // from the mutations), so plain pages skip the walk over every element.
+  let customElements = false;
+
   function* allInputs(root) {
     yield* root.querySelectorAll('input');
+    if (!customElements) return;
     // offene Shadow-DOMs mit durchsuchen
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
     let n;
@@ -272,13 +281,14 @@
     ensureBar();
     bar.el.textContent = '';
     for (const c of list.slice(0, 4)) {
-      const foreign = foreignHere(c);
+      const here = pageHost();
+      const foreign = Origin.foreignHere(c, here);
       const chip = document.createElement('button');
-      chip.className = 'chip' + (matchesHere(c) ? ' match' : '') + (foreign ? ' warn' : '');
+      chip.className = 'chip' + (Origin.matchesHere(c, here) ? ' match' : '') + (foreign ? ' warn' : '');
       const code = document.createElement('span');
       code.className = 'code';
       // Schutz vor gefälschten Login-Seiten: Code eines anderen Dienstes erst nach Bestätigung zeigen
-      code.textContent = foreign ? '•'.repeat(Math.max(0, c.code.length - 2)) + c.code.slice(-2) : c.code;
+      code.textContent = Origin.displayCode(c, here);
       const meta = document.createElement('span');
       meta.className = 'meta';
       meta.textContent = foreign ? `Achtung: ${c.serviceName || 'Code'}-Code, diese Seite ist nicht ${c.serviceName || c.domains[0]}` : label(c);
@@ -331,7 +341,6 @@
   // 5) Ablauf
   // ---------------------------------------------------------------------------
 
-  const AUTO_MAX_AGE = 5 * 60 * 1000; // nur frische Codes automatisch einfügen
   const filledIds = new Set();
   let codes = [];
   let autoSubmit = true;
@@ -344,11 +353,6 @@
     return t.kind === 'single' ? t.el : t.els[0];
   }
 
-  function hostMatches(host, domains) {
-    host = host.toLowerCase().replace(/\.$/, '');
-    return (domains || []).some((d) => host === d || host.endsWith('.' + d));
-  }
-
   // Maßgeblich ist die Adresse der Hauptseite (vom Hintergrundskript geliefert). Ein Microsoft-Login
   // in einem Frame auf einer fremden Seite zählt damit NICHT als Microsoft.
   function pageHost() {
@@ -358,16 +362,6 @@
     } catch {
       return window === window.top ? location.hostname : '';
     }
-  }
-
-  function matchesHere(c) {
-    const host = pageHost();
-    return !!host && hostMatches(host, c.domains);
-  }
-
-  /** Code gehört erkennbar zu einem anderen Dienst als diese Seite -> Warnung statt Klartext */
-  function foreignHere(c) {
-    return (c.domains || []).length > 0 && !matchesHere(c);
   }
 
   function usable() {
@@ -384,12 +378,13 @@
     if (!currentTarget || !anchorOf(currentTarget).isConnected) return false;
     const anchor = anchorOf(currentTarget);
     if (currentTarget.kind === 'single' && anchor.value && anchor.value.length >= 4) return false; // schon ausgefüllt
-    const now = Date.now();
-    const match = usable().find((c) => c.autoSubmit && now - c.receivedAt < AUTO_MAX_AGE && matchesHere(c));
+    const here = pageHost();
+    // Origin binding, freshness and the finance / TAN / spam / unverified rules live in lib/origin.js
+    const match = usable().find((c) => Origin.shouldAutoFill(c, here));
     if (!match) return false;
     if (!fillTarget(currentTarget, match.code)) return false;
     markUsed(match);
-    if (autoSubmit) {
+    if (Origin.shouldAutoSubmit(match, here, { autoSubmit })) {
       submitAfterFill(currentTarget.kind === 'single' ? anchor : currentTarget.els[currentTarget.els.length - 1]);
       toast(`Code von ${match.serviceName || match.from} eingefügt und bestätigt`);
     } else toast(`Code von ${match.serviceName || match.from} eingefügt`);
@@ -430,13 +425,15 @@
     }
   }
 
-  let scanTimer = null;
-  const scheduleScan = () => {
-    clearTimeout(scanTimer);
-    scanTimer = setTimeout(scan, 250);
-  };
+  // At most one rescan per second, and only when the page added inputs, iframes or custom elements
+  // (or changed an input's type/autocomplete/hidden). Class or style changes alone never rescan.
+  const scheduleScan = Scan.createThrottle(scan, { intervalMs: 1000, delayMs: 100 });
 
-  new MutationObserver(scheduleScan).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'type', 'autocomplete'] });
+  new MutationObserver((mutations) => {
+    const r = Scan.classifyMutations(mutations);
+    if (r.custom) customElements = true;
+    if (r.rescan) scheduleScan();
+  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: [...Scan.FIELD_ATTRIBUTES] });
 
   document.addEventListener('focusin', (e) => {
     const el = e.composedPath ? e.composedPath()[0] : e.target;
@@ -470,5 +467,6 @@
     if (msg.type === 'codes') onCodes(msg, msg.newCodeId);
   });
 
+  customElements = Scan.hasCustomElements(document.documentElement);
   scan();
 })();

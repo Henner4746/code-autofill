@@ -23,6 +23,32 @@
     }
   }
 
+  // OAuth error codes that mean "the grant is gone, only the user can fix this". For Microsoft this is
+  // invalid_grant from the token endpoint; the silent authorize flows of both providers answer with the
+  // interaction/login/consent codes when the browser session no longer carries the grant.
+  const GRANT_ERRORS = new Set([
+    'invalid_grant',
+    'interaction_required',
+    'login_required',
+    'consent_required',
+    'account_selection_required',
+  ]);
+
+  /** An error of the sign-in machinery: kind 'grant' (user must sign in again) or 'transient' (retry later) */
+  function authError(kind, message, extra = {}) {
+    const e = new Error(message);
+    e.kind = kind;
+    Object.assign(e, extra);
+    return e;
+  }
+
+  const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+
+  /** Classify an OAuth error code from a redirect or the token endpoint */
+  function oauthKind(code) {
+    return GRANT_ERRORS.has(String(code || '').toLowerCase()) && !offline() ? 'grant' : 'transient';
+  }
+
   // ---------------------------------------------------------------- Hilfen
 
   function b64url(bytes) {
@@ -93,7 +119,11 @@
         timeoutMsForNonInteractive: 10_000,
       });
     } catch (e) {
-      throw new Error(e && e.message ? e.message : String(e));
+      const message = e && e.message ? e.message : String(e);
+      // Chrome reports "User interaction required." when the provider shows a login or consent page in a
+      // silent flow. Anything else (page could not be loaded, timeout, offline) is treated as transient.
+      const kind = !interactive && !offline() && /interaction required/i.test(message) ? 'grant' : 'transient';
+      throw authError(kind, message);
     }
   }
 
@@ -117,7 +147,7 @@
     if (loginHint) p.set('login_hint', loginHint);
     const result = await webAuthFlow(`${GOOGLE_AUTH}?${p}`, interactive);
     const frag = new URLSearchParams(String(result).split('#')[1] || '');
-    if (frag.get('error')) throw new Error(`Google: ${frag.get('error')}`);
+    if (frag.get('error')) throw authError(oauthKind(frag.get('error')), `Google: ${frag.get('error')}`);
     if (frag.get('state') !== state) throw new Error('Google: Antwort passt nicht zur Anfrage (state)');
     const token = frag.get('access_token');
     if (!token) throw new Error('Google: kein Zugriffstoken erhalten');
@@ -129,13 +159,22 @@
 
   async function msTokenRequest(params) {
     const id = await clientId('microsoft');
-    const res = await fetch(`${MS_BASE}/token`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ client_id: id, scope: MS_SCOPE, ...params }),
-    });
+    let res;
+    try {
+      res = await fetch(`${MS_BASE}/token`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ client_id: id, scope: MS_SCOPE, ...params }),
+      });
+    } catch (e) {
+      throw authError('transient', `Microsoft: ${e && e.message ? e.message : 'network error'}`); // offline, DNS, reset
+    }
     const j = await res.json().catch(() => ({}));
-    if (!res.ok || !j.access_token) throw new Error(`Microsoft: ${j.error_description || j.error || res.status}`);
+    if (!res.ok || !j.access_token) {
+      // 5xx and anything other than a rejected grant is not the user's business
+      const kind = res.status >= 500 ? 'transient' : oauthKind(j.error);
+      throw authError(kind, `Microsoft: ${j.error_description || j.error || res.status}`, { status: res.status });
+    }
     return j;
   }
 
@@ -160,7 +199,7 @@
     if (loginHint) p.set('login_hint', loginHint);
     const result = await webAuthFlow(`${MS_BASE}/authorize?${p}`, interactive);
     const q = new URL(result).searchParams;
-    if (q.get('error')) throw new Error(`Microsoft: ${q.get('error_description') || q.get('error')}`);
+    if (q.get('error')) throw authError(oauthKind(q.get('error')), `Microsoft: ${q.get('error_description') || q.get('error')}`);
     if (q.get('state') !== state) throw new Error('Microsoft: Antwort passt nicht zur Anfrage (state)');
     const j = await msTokenRequest({
       grant_type: 'authorization_code',
@@ -183,6 +222,65 @@
     return j.access_token;
   }
 
+  // ---------------------------------------------------------------- Anmeldeprobleme (pro Anbieter)
+
+  // Which providers need the user to sign in again, and which got a 401 right after a forced token refresh.
+  // Kept in chrome.storage.session (RAM) so a service-worker restart does not clear the other provider's badge.
+  const AUTH_STATE_KEY = 'authState';
+  let authState = null;
+  let authQueue = Promise.resolve();
+
+  async function loadAuthState() {
+    if (!authState) {
+      const stored = (await chrome.storage.session.get(AUTH_STATE_KEY))[AUTH_STATE_KEY] || {};
+      authState = { problems: { ...(stored.problems || {}) }, forced: { ...(stored.forced || {}) } };
+    }
+    return authState;
+  }
+
+  /** Serialized read-modify-write of the auth state; `fn` returns true when something changed */
+  function updateAuthState(fn) {
+    const run = authQueue.then(async () => {
+      const st = await loadAuthState();
+      if (!fn(st)) return st;
+      await chrome.storage.session.set({ [AUTH_STATE_KEY]: st });
+      chrome.action.setBadgeText({ text: Object.values(st.problems).some(Boolean) ? '!' : '' });
+      return st;
+    });
+    authQueue = run.catch(() => {});
+    return run;
+  }
+
+  async function reportAuthProblem(provider) {
+    let fresh = false;
+    await updateAuthState((st) => {
+      if (st.problems[provider]) return false;
+      st.problems[provider] = true;
+      fresh = true;
+      return true;
+    });
+    if (!fresh) return; // already flagged: the badge is there, no second notification
+    chrome.action.setBadgeBackgroundColor({ color: '#b00020' });
+    chrome.notifications.create(`reauth-${provider}`, {
+      type: 'basic',
+      iconUrl: 'icon128.png',
+      title: 'Codehop: Anmeldung erneuern',
+      message: `Die Verbindung zu ${provider === 'google' ? 'Gmail' : 'Outlook'} ist abgelaufen. Zum erneuten Anmelden hier klicken.`,
+      priority: 1,
+    });
+  }
+
+  /** Clears this provider's problem; the badge stays while the other provider still has one */
+  async function clearAuthProblem(provider) {
+    chrome.notifications.clear(`reauth-${provider}`);
+    await updateAuthState((st) => {
+      if (!st.problems[provider] && !st.forced[provider]) return false;
+      delete st.problems[provider];
+      delete st.forced[provider];
+      return true;
+    });
+  }
+
   // ---------------------------------------------------------------- öffentliche Funktionen
 
   /** Interaktive Anmeldung (Knopf in den Einstellungen oder Klick auf die Benachrichtigung) */
@@ -194,36 +292,45 @@
     } else {
       await microsoftAuthorize({ interactive: true });
     }
-    clearAuthProblem(provider);
+    await clearAuthProblem(provider);
     return (await getAccounts())[provider];
   }
 
   async function signOut(provider) {
     await setAccount(provider, null);
     await setSessionToken(provider, null);
-    clearAuthProblem(provider);
+    await clearAuthProblem(provider);
   }
 
-  /** Gültiges Zugriffstoken – erneuert still; wirft AuthNeeded, wenn der Nutzer selbst klicken muss */
+  /**
+   * Gültiges Zugriffstoken – erneuert still.
+   * Throws AuthNeeded (and notifies once) only when the grant is gone: invalid_grant, or a silent flow that
+   * needs the user. Offline, network errors and 5xx throw an error with `transient: true` and notify nobody.
+   */
   async function getToken(provider) {
     const account = (await getAccounts())[provider];
     if (!account) return null; // nicht angemeldet
     const cached = await getSessionToken(provider);
     if (cached) return cached;
+    let refreshRejected = false;
     try {
       if (provider === 'google') return await googleAuthorize({ interactive: false, loginHint: account.email });
       const old = !account.rtBornAt || Date.now() - account.rtBornAt > MS_RT_RENEW_MS;
       if (account.refreshToken && !old) {
         try {
           return await microsoftRefresh(account);
-        } catch {
+        } catch (e) {
+          refreshRejected = e.kind === 'grant'; // invalid_grant: the refresh token is dead
           /* weiter mit stiller Neu-Anmeldung */
         }
       }
       return await microsoftAuthorize({ interactive: false, loginHint: account.email });
     } catch (e) {
-      reportAuthProblem(provider);
-      throw new AuthNeeded(provider, e.message);
+      if (refreshRejected || e.kind === 'grant') {
+        await reportAuthProblem(provider);
+        throw new AuthNeeded(provider, e.message);
+      }
+      throw authError('transient', e.message, { transient: true, provider });
     }
   }
 
@@ -233,8 +340,8 @@
     if (!ms || !ms.rtBornAt || Date.now() - ms.rtBornAt < MS_RT_RENEW_MS) return;
     try {
       await microsoftAuthorize({ interactive: false, loginHint: ms.email });
-    } catch {
-      reportAuthProblem('microsoft');
+    } catch (e) {
+      if (e.kind === 'grant') await reportAuthProblem('microsoft'); // otherwise: next alarm in 2 h
     }
   }
 
@@ -247,27 +354,47 @@
     return out;
   }
 
-  function reportAuthProblem(provider) {
-    chrome.action.setBadgeText({ text: '!' });
-    chrome.action.setBadgeBackgroundColor({ color: '#b00020' });
-    chrome.notifications.create(`reauth-${provider}`, {
-      type: 'basic',
-      iconUrl: 'icon128.png',
-      title: 'Codehop: Anmeldung erneuern',
-      message: `Die Verbindung zu ${provider === 'google' ? 'Gmail' : 'Outlook'} ist abgelaufen. Zum erneuten Anmelden hier klicken.`,
-      priority: 1,
-    });
-  }
-
-  function clearAuthProblem(provider) {
-    chrome.notifications.clear(`reauth-${provider}`);
-    chrome.action.setBadgeText({ text: '' });
-  }
-
-  /** Zugriffstoken verwerfen (z. B. nach HTTP 401), beim nächsten getToken wird still erneuert */
+  /** Zugriffstoken verwerfen, beim nächsten getToken wird still erneuert */
   async function invalidate(provider) {
     await setSessionToken(provider, null);
   }
 
-  root.CAAuth = { signIn, signOut, getToken, invalidate, maintain, status, getAccounts, setAccount, AuthNeeded, redirectUrl };
+  /**
+   * The mail API answered 401. The first time, the token is dropped and the next getToken refreshes it.
+   * A 401 again right after that forced refresh means the grant no longer works: notify and return true.
+   */
+  async function unauthorized(provider) {
+    let again = false;
+    await updateAuthState((st) => {
+      again = !!st.forced[provider];
+      if (again) delete st.forced[provider];
+      else st.forced[provider] = true;
+      return true;
+    });
+    await setSessionToken(provider, null);
+    if (again) await reportAuthProblem(provider);
+    return again;
+  }
+
+  /** The mail API answered fine: forget a pending forced refresh and this provider's sign-in problem */
+  async function healthy(provider) {
+    const st = await loadAuthState();
+    if (!st.problems[provider] && !st.forced[provider]) return;
+    await clearAuthProblem(provider);
+  }
+
+  root.CAAuth = {
+    signIn,
+    signOut,
+    getToken,
+    invalidate,
+    unauthorized,
+    healthy,
+    maintain,
+    status,
+    getAccounts,
+    setAccount,
+    AuthNeeded,
+    redirectUrl,
+  };
 })(self);

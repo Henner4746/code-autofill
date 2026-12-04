@@ -6,7 +6,7 @@
 //  2. Optional der Code-Dienst auf dem PC (Companion) per WebSocket – liefert u. a. SMS-Codes vom Handy.
 // Seit Chrome 116 hält eine aktive WebSocket-Verbindung mit Verkehr alle < 30 s den Service Worker wach.
 
-importScripts('config.js', 'lib/extract.js', 'lib/pipeline.js', 'lib/burst.js', 'lib/mail.js', 'auth.js');
+importScripts('config.js', 'lib/extract.js', 'lib/origin.js', 'lib/mailauth.js', 'lib/pipeline.js', 'lib/burst.js', 'lib/mail.js', 'auth.js');
 
 const DEFAULTS = { port: 47823, token: '', autoSubmit: true };
 const BURST_MS = 180_000; // so lange nach dem Erscheinen eines Code-Felds abfragen
@@ -230,10 +230,14 @@ async function pollOnce() {
 async function pollProvider(provider, fn) {
   try {
     await fn();
+    await self.CAAuth.healthy(provider); // a working call clears this provider's sign-in problem (not the other's)
   } catch (e) {
     if (e.authNeeded) burst.skip.add(provider); // Nutzer muss klicken -> Benachrichtigung ist schon da
-    else if (e.status === 401) await self.CAAuth.invalidate(provider);
-    else if (e.status === 429 || e.status === 403) burst.skip.add(provider);
+    else if (e.status === 401) {
+      // First 401: drop the token and refresh on the next poll. A 401 right after that refresh: sign in again.
+      if (await self.CAAuth.unauthorized(provider)) burst.skip.add(provider);
+    } else if (e.status === 429 || e.status === 403) burst.skip.add(provider);
+    else if (e.transient) console.warn(`[${provider}] transient:`, e.message); // offline, network, 5xx: retry next poll
     else console.warn(`[${provider}]`, e.message);
   }
 }

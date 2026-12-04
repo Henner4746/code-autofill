@@ -5,32 +5,17 @@
 // abgeschickt werden darf. Läuft im Service Worker (self.CAPipeline) und unter Node (Tests).
 
 (function (root) {
-  // Zweistufige öffentliche Endungen (Ausschnitt der Public Suffix List) – reicht für Absender- und Seitendomains
-  const TWO_LEVEL = new Set([
-    'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'me.uk', 'ltd.uk', 'plc.uk', 'net.uk',
-    'com.au', 'net.au', 'org.au', 'edu.au', 'gov.au',
-    'co.jp', 'ne.jp', 'or.jp', 'ac.jp', 'go.jp',
-    'com.br', 'net.br', 'org.br', 'gov.br',
-    'co.at', 'or.at', 'gv.at', 'ac.at',
-    'co.nz', 'org.nz', 'net.nz', 'co.za', 'org.za', 'co.in', 'net.in', 'org.in', 'firm.in',
-    'com.mx', 'com.ar', 'com.tr', 'com.cn', 'com.hk', 'com.sg', 'com.tw', 'co.kr', 'or.kr',
-    'co.il', 'com.pl', 'com.es', 'com.pt', 'co.id', 'com.my', 'com.ph', 'com.vn', 'co.th',
-    // häufige private Endungen, unter denen jeder eine eigene Seite hat
-    'github.io', 'gitlab.io', 'pages.dev', 'netlify.app', 'vercel.app', 'web.app', 'firebaseapp.com',
-    'herokuapp.com', 'azurewebsites.net', 'cloudfront.net', 'blogspot.com', 'workers.dev',
-  ]);
-
-  function registrable(hostOrDomain) {
-    if (!hostOrDomain) return null;
-    const h = String(hostOrDomain).toLowerCase().trim().replace(/^\.+|\.+$/g, '').replace(/^.*@/, '');
-    if (!h || !h.includes('.') || /^[\d.]+$/.test(h) || h.includes(':')) return null;
-    const parts = h.split('.');
-    if (parts.length >= 3 && TWO_LEVEL.has(parts.slice(-2).join('.'))) return parts.slice(-3).join('.');
-    return parts.slice(-2).join('.');
+  // Domain rules (registrable domain, finance list, TAN words) live in lib/origin.js, the sender check in
+  // lib/mailauth.js (generated from companion/src/mailauth.js). Both are loaded before this file.
+  function dep(name, file) {
+    const m = root[name] || (typeof require === 'function' ? require(file) : null);
+    if (!m) throw new Error(`${file} not loaded`);
+    return m;
   }
+  const originLib = () => dep('CAOrigin', './origin.js');
+  const mailAuth = () => dep('CAMailAuth', './mailauth.js');
 
-  const FINANCE = new Set(['paypal', 'sparkasse', 'vrbank', 'ing', 'dkb', 'comdirect', 'commerzbank', 'deutschebank', 'n26',
-    'revolut', 'trade-republic', 'klarna', 'binance', 'coinbase', 'stripe']);
+  const registrable = (hostOrDomain) => originLib().registrableDomain(hostOrDomain);
 
   const GENERIC_MAILERS = new Set([
     'gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'yahoo.com', 'gmx.de', 'gmx.net', 'web.de',
@@ -42,7 +27,7 @@
   function prepareServices(list) {
     return (list || []).map((s) => ({
       ...s,
-      noAuto: s.noAuto ?? FINANCE.has(s.id),
+      noAuto: s.noAuto ?? originLib().FINANCE.has(s.id),
       domains: (s.domains || []).map((d) => d.toLowerCase()),
       mailDomains: (s.mailDomains || []).map((d) => d.toLowerCase()),
     }));
@@ -72,21 +57,14 @@
     return { service: null, domains: [fromDomain] };
   }
 
-  /** Oberster Authentication-Results-Header (vom eigenen Mailanbieter gesetzt) bestätigt die Absenderdomain? */
+  /**
+   * Does the topmost Authentication-Results header (written by the user's own mail provider) confirm the sender
+   * domain? Same token-by-token parser as the companion, so comments or a crafted envelope sender can never
+   * pose as "dmarc=pass".
+   */
   function senderVerified(authResults, fromDomain) {
-    if (!fromDomain || !authResults || !authResults.length) return false;
-    const top = String(authResults[0]).toLowerCase();
-    const dmarc = /dmarc=pass[^;]*?header\.from=([a-z0-9.-]+)/.exec(top);
-    if (dmarc && registrable(dmarc[1]) === fromDomain) return true;
-    const re = /dkim=pass[^;]*?header\.(?:d|i)=@?([a-z0-9.-]+)/g;
-    let m;
-    while ((m = re.exec(top))) if (registrable(m[1]) === fromDomain) return true;
-    if (/compauth=pass/.test(top) && /dmarc=(pass|bestguesspass)/.test(top) && top.includes(fromDomain)) return true;
-    return false;
+    return mailAuth().senderVerified(authResults, fromDomain);
   }
-
-  // TAN / Zahlungsfreigaben nie automatisch bestätigen
-  const PAYMENT_RE = /(?<![a-z0-9äöüß])(m?tan|pushtan|überweisung|ueberweisung|zahlungsfreigabe|transaktion|transaction|payment|zahlung|auftrag)(?![a-z0-9äöüß])/i;
 
   function extractor() {
     const x = root.CAExtract;
@@ -113,7 +91,7 @@
     // Eigene Sicherheitsmails von Microsoft an Outlook.com tragen intern oft keinen Authentication-Results-Header
     const internalMs = msg.source === 'outlook' && !auth.length && origin.service && origin.service.id === 'microsoft';
     const trusted = origin.domains.length > 0 && !msg.spam && (internalMs || senderVerified(auth, fromDomain));
-    const autoSubmit = trusted && !(origin.service && origin.service.noAuto) && !PAYMENT_RE.test(fullText);
+    const autoSubmit = trusted && !(origin.service && origin.service.noAuto) && !originLib().PAYMENT_RE.test(fullText);
     const receivedAt = msg.receivedAt || Date.now();
     return {
       id: `${msg.source}:${msg.id}`,
@@ -135,7 +113,17 @@
     };
   }
 
-  const api = { registrable, prepareServices, resolveMailOrigin, senderVerified, findCode, buildCode, PAYMENT_RE };
+  const api = {
+    registrable,
+    prepareServices,
+    resolveMailOrigin,
+    senderVerified,
+    findCode,
+    buildCode,
+    get PAYMENT_RE() {
+      return originLib().PAYMENT_RE;
+    },
+  };
   root.CAPipeline = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);
