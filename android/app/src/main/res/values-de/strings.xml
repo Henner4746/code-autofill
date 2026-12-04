@@ -126,7 +126,7 @@
     <!-- Datenschutz (gleiche Erklärung wie docs/privacy.md) -->
     <string name="privacy_title">Datenschutz</string>
     <string name="privacy_summary">Kein Codehop-Server, kein Tracking. Codes bleiben 10 Minuten im Arbeitsspeicher.</string>
-    <string name="privacy_text">Codehop hat keinen eigenen Server: kein Codehop-Konto, keine Statistik, keine Werbung. Die App liest eingehende SMS und liest Mails direkt bei Google oder Microsoft, nur lesend und nur, um Einmal-Codes zu finden. Alles wird auf deinem Gerät verarbeitet oder, mit dem optionalen Codehop-Dienst, auf deinem eigenen PC. Codes bleiben höchstens 10 Minuten im Arbeitsspeicher und werden nie gespeichert oder an jemanden gesendet. Die Nutzung und Weitergabe von Informationen aus Google-APIs durch Codehop hält sich an die Google API Services User Data Policy, einschließlich der Limited-Use-Anforderungen.</string>
+    <string name="privacy_text">Codehop hat keinen eigenen Server: kein Codehop-Konto, keine Statistik, keine Werbung. Die App liest eingehende SMS und liest Mails direkt bei Google oder Microsoft, nur lesend und nur, um Einmal-Codes zu finden. Alles wird auf deinem Gerät verarbeitet oder, mit dem optionalen Codehop-Dienst, auf deinem eigenen PC. Codes bleiben höchstens 10 Minuten im Arbeitsspeicher und werden nie gespeichert oder an jemanden gesendet. Die App von GitHub fragt etwa einmal am Tag bei GitHub nach einer neuen Version, ohne persönliche Daten (Erweitert, Automatisch nach Updates suchen). Die Nutzung und Weitergabe von Informationen aus Google-APIs durch Codehop hält sich an die Google API Services User Data Policy, einschließlich der Limited-Use-Anforderungen.</string>
     <string name="privacy_full">Vollständige Erklärung</string>
     <string name="version">Version %1$s</string>
 
@@ -157,8 +157,8 @@
     <string name="reauth_text">Die Anmeldung ist abgelaufen. Antippen, um dich neu anzumelden.</string>
     <string name="ch_updates_name">Updates</string>
     <string name="ch_updates_desc">Eine neue Version von Codehop ist heruntergeladen und bereit zur Installation</string>
-    <string name="update_ready_title">Codehop %1$s ist bereit – tippen zum Installieren</string>
-    <string name="update_ready_text">Deine Codes, Anmeldungen und Einstellungen bleiben erhalten.</string>
+    <string name="update_ready_title">Codehop %1$s ist bereit</string>
+    <string name="update_ready_text">Zum Installieren tippen. Deine Codes, Anmeldungen und Einstellungen bleiben erhalten.</string>
 
     <!-- Update installieren -->
     <string name="update_permission_title">Codehop seine Updates installieren lassen</string>

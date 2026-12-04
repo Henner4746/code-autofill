@@ -476,7 +476,12 @@ class MainActivity : Activity() {
                     UpdateResult.OFFLINE -> getString(R.string.update_result_offline)
                     UpdateResult.FAILED -> getString(R.string.update_result_failed, detail)
                 }
-                val ago = DateUtils.getRelativeTimeSpanString(last, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+                val now = System.currentTimeMillis()
+                val ago = if (now - last in 0 until 60_000) {
+                    getString(R.string.age_now)
+                } else {
+                    DateUtils.getRelativeTimeSpanString(last, now, DateUtils.MINUTE_IN_MILLIS)
+                }
                 getString(R.string.update_last, version, ago, what)
             }
         }
