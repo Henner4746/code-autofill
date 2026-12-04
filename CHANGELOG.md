@@ -5,44 +5,115 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0] - Unreleased
 
-Planned as 1.2.0 (Android versionCode 3) for the Android app, the Chrome
-extension and the companion. Version 1.1.0 (versionCode 2) existed only in the
-source and was never released.
+The first release as **Codehop**, for the Android app (versionCode 3), the
+Chrome extension and the companion. Version 1.1.0 (versionCode 2) existed only
+in the source and was never released, so its changes are listed here.
 
 ### Added
 
 - **Direct sign-in with Google and Microsoft** in the Android app and the
-  Chrome extension (e339956). The companion is now optional.
+  Chrome extension. The companion is now optional.
   - Android app: OAuth 2.0 with PKCE in the browser through AppAuth, without
     Google Play Services. Tokens are encrypted with AES-256-GCM under a key
     held in the Android Keystore. The app reads Gmail (`gmail.readonly`) and
-    Outlook.com (`Mail.Read`) directly: every 15 s while the screen is on,
-    every 3 s for 3 minutes when the app or a code field opens. Code
-    extraction is a Kotlin port that shares the companion's test cases.
-    Pairing with the PC moved under *Advanced*.
+    Outlook.com (`Mail.Read`) directly. Code extraction is a Kotlin port that
+    shares the companion's test cases. Pairing with the PC moved under
+    *Advanced*.
   - Chrome extension: fixed extension ID through a public key in the
     manifest. Sign-in through `chrome.identity` (Google implicit flow,
     Microsoft authorization code with PKCE). Mail is checked when a page shows
-    a code field, with the same decision rules as the companion (DMARC/DKIM,
-    spam, finance services, TAN context).
+    a code field, with the same decision rules as the companion.
   - Public OAuth clients: Google project "Codehop" (Android client bound to
     the package and the release signing key, web client for the extension)
     and Microsoft Entra app "Codehop" for personal accounts. Own client IDs
     can be entered under *Advanced* and take precedence. Google has not yet
     verified the app for `gmail.readonly`, so Google shows an unverified-app
     warning and limits the number of accounts until it has.
-- Android: pairing links show the target and ask for confirmation, and only
-  accept loopback, LAN, Tailscale or local host names; tokens shorter than
-  16 characters are rejected.
+- Android: **Material You main screen** with dynamic color on Android 12 and
+  later and a dark theme, built from XML layouts without new dependencies.
+  The newest code is shown large and grouped, with service, source, age,
+  trust label, expiry bar and one *Copy code* button; earlier codes are
+  listed below. A setup checklist collapses to *All set*; accounts show their
+  state as icon and word (*Watching*, *Sign in again*, *Error, retrying*);
+  *Advanced* shows the live PC status; a *Privacy* row shows the privacy
+  statement. TalkBack reads codes digit by digit, no state is shown by color
+  alone, touch targets are at least 48 dp and layouts wrap at 200 % font
+  size. Screenshots are in `assets/screenshots/`.
+- Android: **Quick Settings tile**. It shows the newest trusted, unused code
+  as service and age, never the digits. A tap copies it as a sensitive clip
+  that is cleared at expiry and starts a mail check; without a code it
+  offers *Tap to check mail*.
+- Android: **Send test code** in the setup checklist shows the dummy code
+  `000 000` as a notification, in the keyboard strip and on the tile. It
+  never leaves the phone.
+- **Used state across devices.** The companion accepts
+  `POST /api/codes/{id}/used` (idempotent; `404 code_not_found` for unknown
+  ids) and broadcasts `{"type":"used","id":...}` over WebSocket and long-poll.
+  The extension reports codes it fills or copies and greys out codes used
+  elsewhere; the Android app reports PC codes it copies, greys out codes used
+  on another device, removes their notification and clears the clipboard.
+  Older clients keep working: the legacy `POST /api/used` and WebSocket
+  message are still accepted.
+- Extension: **English by default with a German translation** through
+  `chrome.i18n` (`_locales/en`, `_locales/de`) for the suggestion bar, the
+  popup, the options, sign-in errors and notifications; tests check key and
+  placeholder parity, unused keys and stray German text.
+- Extension: **dark mode** for the popup and the options; all text pairs have
+  a contrast of at least 4.5:1. Icons in 16, 32, 48 and 128 px rendered from
+  the logo, with a simplified 16 px icon.
+- Extension: **popup** with codes as buttons, grouped digits and a countdown;
+  **Fill on this page** for a code that belongs to the active tab; foreign
+  codes stay masked until revealed; used codes are greyed out.
+- Extension: per-site **Don't auto-submit on this site**, offered after an
+  automatic submit and in the popup, keyed on the tab's real address and
+  editable in the options.
+- Extension: the suggestion bar is a `role="toolbar"` with arrow-key
+  navigation, Escape and live announcements for confirmations and toasts.
+- Extension: the options show the OAuth redirect URI with a *Copy* button and
+  hints for Brave and Microsoft Edge; both were smoke-tested along with
+  Chromium.
 - Extension: recent codes survive service-worker restarts through
   `chrome.storage.session` only (memory, 10 minutes).
+- Companion: **English by default with a German locale** in a
+  dependency-free string table; `CODEHOP_LANG` overrides the system locale.
+  Setup prompts, logs and status texts are localized.
+- Companion: **`npm run doctor`**, a read-only self-check of Node.js, the
+  configuration, tokens, DPAPI secrets, Gmail and Outlook reachability, the
+  port, the autostart task and the firewall rule. It prints OK, WARN or FAIL
+  lines with fix hints in English and German, exits 1 on a failure and
+  changes nothing.
+- Companion: every error reply is `{"error", "message"}` with a stable
+  snake_case code and an unchanged HTTP status, documented in
+  [docs/api.md](docs/api.md).
+- Companion: a pairing module that mirrors the Android app's rules, with a
+  shared fixture of 22 allowed and 49 refused links, checked against the
+  companion and a Java port of the app's `Pairing.kt`.
+- Shared test fixtures with 49 extraction cases and 22 mail authentication
+  cases, run by the companion and the Android app; the extension runs the
+  mail authentication cases too.
+- Release workflow `.github/workflows/release.yml` for tags `v*`: refuses a
+  tag that disagrees with the versions in the source, builds the APK (signed
+  when the signing secrets are set, otherwise `codehop-<version>-unsigned.apk`)
+  and checks its certificate against the key pinned for F-Droid, packs
+  `codehop-chrome-extension-<version>.zip` and `codehop-companion-<version>.zip`
+  reproducibly, writes `SHA256SUMS.txt`, adds build provenance attestations
+  and saves a draft release. `scripts/check-versions.js` gained
+  `--expect <version>` for this.
+- CI runs every check: Android `lintDebug`, unit tests and a debug build with
+  report artifacts on failure and Gradle wrapper validation; companion tests
+  with coverage; extension tests; one consistency job for versions, shared
+  files and the privacy policy; ESLint. CodeQL covers Actions, JavaScript and
+  Kotlin, and an OpenSSF Scorecard badge is in the README. Release notes are
+  grouped by `.github/release.yml`.
 - `scripts/check-versions.js` compares the versions of the Android app, the
   extension, the companion, the F-Droid metadata and the fastlane changelogs.
-  CI runs it in a new job.
-- Companion: shared test fixtures with 49 extraction cases and 22 mail
-  authentication cases.
+- `scripts/check-privacy.js` keeps `PRIVACY.md` and `docs/privacy.md`
+  identical.
+- ESLint with correctness rules only, kept in `tools/lint` (pinned eslint,
+  @eslint/js and globals with a lock file) so the components gain no
+  dependency.
 - Project website from `docs/` for GitHub Pages (default theme, no build
   dependencies): home page with screenshots, both install paths, a privacy
   summary and links to the guides.
@@ -54,19 +125,6 @@ source and was never released.
 - README "How it compares" table with sources: Apple Security Code AutoFill,
   Google Messages and Chrome WebOTP, Chrome's experimental Gmail OTP flag,
   password managers, Copy SMS Code, 2FHey and MessAuto.
-- ESLint with correctness rules only, kept in `tools/lint` (pinned eslint,
-  @eslint/js and globals with a lock file) so the components gain no
-  dependency. CI runs it in a new job.
-- `scripts/check-privacy.js` keeps `PRIVACY.md` and `docs/privacy.md`
-  identical; CI runs it in the consistency job.
-- Release workflow `.github/workflows/release.yml` for tags `v*`: refuses a
-  tag that disagrees with the versions in the source, builds the APK (signed
-  when the signing secrets are set, otherwise `codehop-<version>-unsigned.apk`)
-  and checks its certificate against the key pinned for F-Droid, packs
-  `codehop-chrome-extension-<version>.zip` and `codehop-companion-<version>.zip`
-  reproducibly, writes `SHA256SUMS.txt`, adds build provenance attestations
-  and saves a draft release. `scripts/check-versions.js` gained
-  `--expect <version>` for this.
 - Maintainer guides [docs/maintainers/releasing.md](docs/maintainers/releasing.md)
   (version bump, signing secrets, tagging, verifying checksums and
   attestations) and [docs/maintainers/distribution.md](docs/maintainers/distribution.md)
@@ -84,57 +142,118 @@ source and was never released.
   `codehop-<version>.apk` from 1.2.0 on (1.0.0 keeps its old asset URL).
 - Brand assets show the Codehop wordmark: logo, social preview, demo and
   keyboard images, store feature graphic and phone screenshots. The store
-  "how it works" screenshot no longer says the companion is required.
+  "how it works" screenshot no longer says the companion is required, and
+  store screenshot 2 shows the real Material You main screen.
 - Companion: `npm run autostart` migrates the old "Code Autofill" scheduled
   task and firewall rule to "Codehop". It is idempotent and supports
   `-WhatIf`.
+- Companion: `npm run setup -- phone` offers only private LAN and Tailscale
+  addresses (home network first) and explains what to do instead of building
+  a pairing link the app would refuse.
+- Companion: a stored code keeps only the code, sender, service and a finance
+  flag; the `preview` field is gone. The Android app reads the finance flag.
+- Companion: the most specific service entry wins (for example
+  `aws.amazon.com`); look-alike domains match no service.
+- Android: mail is polled every 3 seconds for 2 minutes when a code is
+  expected (a code field asks for autofill, the app, its notification or the
+  tile is opened), every 20 seconds while the screen is on, and not at all
+  while it is off. Gmail uses `history.list` with a fallback, and the
+  background service stops when idle.
+- Android: an expired or revoked sign-in pauses only that account and asks
+  once to sign in again, after one forced token refresh. Sign-in state is
+  saved only when it changes; sign-out is final and revokes the Google token.
 - Android: SMS codes are detected on the device and shown immediately. Only
   SMS that contain a code are forwarded to a paired PC.
-- Android: code notifications hide the digits on the lock screen and copy on
-  tap. Copied codes are marked as sensitive and cleared from the clipboard
-  when they expire.
+- Android: the restricted-settings helper appears only after the SMS
+  permission was denied or blocked; own client IDs are saved as you type;
+  error messages show the companion's error code.
+- Android: the service list is copied from `companion/src/services.json` at
+  build time.
+- Android: lint runs with a baseline for existing warnings; new findings fail
+  the build.
 - Extension: system notifications are cleared when a code is used or
   expires, and are masked for spam, unverified and non-auto-submit codes.
   Mail checks keep running until the code for the open site has arrived.
-- Companion: the most specific service entry wins (for example
-  `aws.amazon.com`); look-alike domains match no service.
-- Android: lint runs with a baseline for existing warnings; new findings fail
-  the build.
+- Extension: *Sign in again* appears only for revoked or expired sign-ins,
+  not when offline or on a server error; the badge is tracked per provider.
+  Page rescans are throttled and ignore class and style changes.
+- Extension: the auto-fill rules (registrable domain, foreign-code masking,
+  finance and TAN guards) live in the tested module `lib/origin.js`; public
+  suffixes, `localhost` and IP addresses never match a service.
 - Documentation describes what ships: two install paths ("Phone only: sign in
   with Google or Microsoft" and "Add your PC"), the companion as optional,
-  direct sign-in in every setup guide, the reason the app stays at target API
-  level 36 on Android 17, and an exact statement instead of "no account".
-  Store descriptions and the F-Droid draft (1.2.0, `NonFreeNet` declared for
-  the optional mail sign-in) are updated.
+  direct sign-in in every setup guide, the Quick Settings tile, the test code,
+  `npm run doctor`, the reason the app stays at target API level 36 on
+  Android 17, and an exact statement instead of "no account". The setup
+  guides quote the companion's English prompts. Store descriptions and the
+  F-Droid draft (1.2.0, `NonFreeNet` declared for the optional mail sign-in)
+  are updated.
 - Status and result messages in the setup wizard, the extension and the
-  Android app use plain text instead of symbols. The copy control in the
-  extension popup is labeled with text.
-- Documentation, README and store graphics rewritten without emoji or
-  pictographic symbols.
+  Android app use plain text instead of symbols. Documentation, README and
+  store graphics are written without emoji or pictographic symbols.
 - Privacy policy: names every scope (`gmail.readonly`, `Mail.Read`,
   `offline_access`, `openid`, `email`), adds the Chrome Web Store data-use
-  disclosure, a fuller German section and private contact through GitHub
-  security advisories. The same text is in the README and on the website;
-  `PRIVACY.md` stays at its address.
+  disclosure, a fuller German section, private contact through GitHub
+  security advisories, the used-state exchange between paired devices and
+  the extension's list of sites without automatic submit. The same summary is
+  in the README and on the website, and the Android app shows a matching
+  statement; `PRIVACY.md` stays at its address.
+- CI: all third-party actions are pinned to full commit SHAs, workflows use
+  least-privilege permissions and do not persist checkout credentials.
 
 ### Fixed
 
+- Extension: Google sign-in failed with `Error 400` because a nonce was sent
+  with `response_type=token`; the parameter is removed.
 - Companion: TAN and transfer wording is also detected in words that start
   with an umlaut.
-- Companion: `Authentication-Results` is parsed token by token, so
-  sender-controlled text in comments or addresses can no longer pose as
-  `dmarc=pass`.
 - Companion: codes cannot outlive 10 minutes even when the phone clock is
   ahead; the duplicate list is hashed and expires with the code.
-- Companion: requests from other web pages are refused with HTTP 403, also
-  for WebSocket connections, and an empty token never matches.
-- Companion: international phone numbers are no longer read as codes.
+- Companion, Android app: international phone numbers are no longer read as
+  codes.
+- Companion: request bodies over the limit are answered with `413 too_large`
+  instead of `500`.
 
 ### Security
 
-- The fixes above to mail verification, pairing links and the companion's
-  origin checks close ways in which a crafted mail header, a web page or a
-  link from another app could get a code accepted or redirected.
+- **Pairing lockdown.** The Android app shows the target of a pairing link and
+  asks for confirmation, and accepts only loopback, private LAN, Tailscale
+  and local host names over http(s), without user info, query or fragment,
+  with a token of at least 16 characters. The companion builds only links
+  the app accepts. A link from a web page or another app can no longer
+  redirect SMS codes.
+- **Lock-screen privacy.** Code notifications hide the digits on the lock
+  screen and copy on tap. The Quick Settings tile never shows digits.
+- **Sensitive clipboard.** Copied codes are marked as sensitive, so Android
+  hides them in clipboard previews, and are cleared from the clipboard when
+  they expire or are used on another device.
+- **Trust parity on Android.** The app uses the same hardened
+  `Authentication-Results` parser as the companion (`MailAuth.kt`, Outlook
+  headers through `internetMessageHeaders`) and the same policy: only
+  trusted, non-finance, non-TAN codes are copied automatically, shown as
+  heads-up notifications and offered above the keyboard. Spam, unverified
+  and bank or payment codes appear silently with a label on a *Codes to
+  check* channel. The Android tests run the shared extraction and mail
+  authentication cases.
+- **Mail sender verification.** `Authentication-Results` is parsed token by
+  token, so sender-controlled text in comments or addresses can no longer
+  pose as `dmarc=pass`. The extension's `lib/mailauth.js` is generated from
+  the companion's and closes the same two spoofs.
+- **Companion origin checks.** Requests from other web pages are refused with
+  HTTP 403, also for WebSocket connections, and an empty token never
+  matches.
+- **SMS relay hardening.** `POST /api/sms` requires the phone token, accepts
+  at most 4 KB (`413 too_large`) and 30 requests per minute per token
+  (`429 rate_limited` with `Retry-After`). The SMS text is discarded right
+  after extraction.
+- **No codes or message text in logs.** The companion logs a code as its
+  first two characters plus a fixed mask and never logs subjects, SMS or mail
+  bodies; error logs print messages only.
+- **Finance codes on the PC.** Codes the companion marks as finance are never
+  auto-filled by the extension.
+- **Supply chain.** Pinned actions, CodeQL, OpenSSF Scorecard, and release
+  artifacts with checksums, build provenance attestations and a check of the
+  APK signing certificate.
 
 ## [1.0.0] - 2026-12-03
 
@@ -193,5 +312,5 @@ First public release.
   `-PsigningProps=<path>`). Without that file, for example in CI or on
   F-Droid, the release build is unsigned.
 
-[Unreleased]: https://github.com/Henner4746/code-autofill/compare/v1.0.0...HEAD
+[1.2.0]: https://github.com/Henner4746/code-autofill/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/Henner4746/code-autofill/releases/tag/v1.0.0

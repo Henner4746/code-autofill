@@ -1,84 +1,37 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<!-- Store screenshot 2: the app's main screen, laid out like MainActivity.kt (DeviceDefault light theme). Render: node assets/src/render-store.js phone2 -->
+<!-- Store screenshot 2: the app's main screen, shown as a real device screenshot inside the phone frame
+     (en: assets/screenshots/03_hero_light.png, de: assets/screenshots/11_hero_de_dark.png, both 1080x2340).
+     Render: node assets/src/render-store.js phone2 -->
 <script src="phone-i18n.js"></script>
 <link rel="stylesheet" href="phone.css">
 <style>
-  .screen{background:#fdf8fd}
-  .app{padding:12px 20px 0}
-  .t{padding:6px 0;line-height:1.3}
-  .title{font-size:26px;font-weight:700;letter-spacing:-.005em;padding-top:8px}
-  .p14{font-size:14px;color:#49454f;line-height:1.42}
-  .status{font-size:14px;display:flex;align-items:center;gap:8px;color:#1d1b20}
-  .dot{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#7ee08a,#2e9d43 70%);flex:none}
-  .h{font-size:18px;font-weight:700;padding-top:12px}
-  .code{padding:9px 12px;margin:0 -12px;border-radius:14px}
-  .code.pressed{background:#ece6f0}
-  .code .v{font:700 24px "Cascadia Mono","Roboto Mono",Consolas,monospace;letter-spacing:.08em;color:#1d1b20}
-  .code .l{font-size:13px;color:rgba(29,27,32,.7);margin-top:2px}
-  .chk{display:flex;align-items:center;gap:10px;font-size:14px;padding:6px 0;min-height:40px;line-height:1.35}
-  .chk .lbl{flex:1;display:flex;align-items:flex-start;gap:10px}
-  .ok,.no{width:18px;height:18px;border-radius:4px;flex:none;margin-top:1px}
-  .ok{background:#43a047;display:grid;place-items:center}
-  .no{background:#fff;border:2px solid #9e9e9e}
-  .mbtn{flex:none;background:#65558f;color:#fff;font-size:14px;font-weight:500;padding:10px 18px;border-radius:20px}
-  .sw{display:flex;align-items:center;gap:14px;font-size:14px;line-height:1.4;padding:10px 0;color:#1d1b20}
-  .sw span{flex:1}
-  .toggle{width:52px;height:32px;border-radius:16px;background:#65558f;position:relative;flex:none}
-  .toggle::after{content:"";position:absolute;right:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff}
-  .toast{position:absolute;left:50%;bottom:38px;transform:translateX(-50%);white-space:nowrap;background:#f3edf7;color:#1d1b20;font-size:14px;padding:12px 18px;border-radius:24px;box-shadow:0 4px 14px rgba(0,0,0,.2);display:flex;align-items:center;gap:10px}
-  .toast img{width:20px;height:20px}
-  .p13{font-size:13px;color:#49454f;line-height:1.4}
-  .fade{position:absolute;left:0;right:0;bottom:0;height:90px;background:linear-gradient(rgba(253,248,253,0),#fdf8fd 70%)}
+  /* Screen colour = the screenshot's own window background, so the small top inset blends in. */
+  .screen{background:#f2f0f6}
+  html.lang-de .screen{background:#1a1b20}
+  /* Fit the 1080px-wide screenshot to the screen width (downscaled, never upscaled) and move it down
+     a little so the status bar clears the rounded corners; the bottom few pixels are cropped. */
+  .shot{position:absolute;left:0;top:12px;width:100%;height:auto;display:block}
+  /* Soft scrim at the bottom (like the system navigation area) so the gesture handle does not sit on text. */
+  .fade{position:absolute;left:0;right:0;bottom:0;height:64px;background:linear-gradient(rgba(242,240,246,0),#f2f0f6 72%)}
+  html.lang-de .fade{background:linear-gradient(rgba(26,27,32,0),#1a1b20 72%)}
 </style></head>
 <body>
 <div class="grid"></div>
 <div class="head">
   <div class="eyebrow"><img src="../logo.svg" alt="">Codehop</div>
-  <h1 class="en">Every fresh code<br>at a <em>glance</em></h1>
-  <h1 class="de">Alle frischen Codes<br>auf einen <em>Blick</em></h1>
-  <p class="sub en">Tap to copy. Codes expire after 10 minutes.</p>
-  <p class="sub de">Antippen kopiert. Nach 10 Minuten verfallen sie.</p>
+  <h1 class="en">Your newest code,<br><em>big</em> and ready to copy</h1>
+  <h1 class="de">Dein neuester Code,<br><em>groß</em> und kopierbereit</h1>
+  <p class="sub en">With sender, source and age. Codes expire after 10 minutes.</p>
+  <p class="sub de">Mit Absender, Quelle und Alter. Nach 10 Minuten läuft er ab.</p>
 </div>
 
 <div class="phone"><div class="screen">
+  <img class="shot en" src="../screenshots/03_hero_light.png" alt="">
+  <img class="shot de" src="../screenshots/11_hero_de_dark.png" alt="">
   <div class="cam"></div>
-  <div class="sb">
-    <div class="l"><span>12:05</span>
-      <img class="applogo" src="../logo.svg" alt="" style="width:15px;height:15px">
-    </div>
-    <div class="r">
-      <svg width="17" height="13" viewBox="0 0 17 13"><path d="M8.5 13 0 3.6A12.4 12.4 0 0 1 17 3.6Z" fill="#1d1b20"/></svg>
-      <svg width="15" height="14" viewBox="0 0 15 14"><path d="M15 0V14H0Z" fill="#1d1b20"/></svg>
-      <svg width="24" height="13" viewBox="0 0 24 13"><rect x=".75" y=".75" width="19.5" height="11.5" rx="3" fill="none" stroke="#1d1b20" stroke-width="1.5"/><rect x="2.5" y="2.5" width="13" height="8" rx="1.5" fill="#1d1b20"/><rect x="21.3" y="4" width="2" height="5" rx="1" fill="#1d1b20"/></svg>
-    </div>
-  </div>
-
-  <div class="app">
-    <div class="t title">Codehop</div>
-    <div class="t p14 de">Codes aus SMS, Gmail und Outlook – in der Leiste über der Tastatur und automatisch im Chrome am PC.</div>
-    <div class="t p14 en">Codes from SMS, Gmail and Outlook – in the strip above the keyboard and filled in automatically in Chrome on your PC.</div>
-    <div class="t status"><span class="dot"></span><span class="de">Verbunden mit http://192.168.178.20:47823</span><span class="en">Connected to http://192.168.1.20:47823</span></div>
-
-    <div class="t h"><span class="de">Neue Codes</span><span class="en">New codes</span></div>
-    <div class="code pressed"><div class="v">482913</div><div class="l">Contoso · Gmail · 12:04:17 · <span class="de">antippen zum Kopieren</span><span class="en">tap to copy</span></div></div>
-    <div class="code"><div class="v">771204</div><div class="l">Fabrikam · SMS · 12:01:52 · <span class="de">antippen zum Kopieren</span><span class="en">tap to copy</span></div></div>
-    <div class="code"><div class="v">395108</div><div class="l">Contoso · Outlook · 11:57:03 · <span class="de">antippen zum Kopieren</span><span class="en">tap to copy</span></div></div>
-
-    <div class="t h"><span class="de">Einrichtung</span><span class="en">Setup</span></div>
-    <div class="chk"><div class="lbl"><span class="ok"><svg width="12" height="10" viewBox="0 0 12 10"><path d="M1 5l3.5 3.5L11 1.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="de">SMS empfangen</span><span class="en">Receive SMS</span></div></div>
-    <div class="chk"><div class="lbl"><span class="ok"><svg width="12" height="10" viewBox="0 0 12 10"><path d="M1 5l3.5 3.5L11 1.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="de">Benachrichtigungen</span><span class="en">Notifications</span></div></div>
-    <div class="chk"><div class="lbl"><span class="ok"><svg width="12" height="10" viewBox="0 0 12 10"><path d="M1 5l3.5 3.5L11 1.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="de">Im Hintergrund aktiv bleiben</span><span class="en">Stay active in the background</span></div></div>
-    <div class="chk"><div class="lbl"><span class="no"></span><span class="de">Vorschläge direkt in der Tastaturleiste (optional, ersetzt anderen Autofill-Dienst)</span><span class="en">Suggestions right in the keyboard strip (optional, replaces another autofill service)</span></div><span class="mbtn de">Aktivieren</span><span class="mbtn en">Enable</span></div>
-
-    <div class="sw"><span class="de">Neue Codes in die Zwischenablage legen (Gboard zeigt sie dann über der Tastatur)</span><span class="en">Copy new codes to the clipboard (Gboard then shows them above the keyboard)</span><div class="toggle"></div></div>
-
-    <div class="t h"><span class="de">Verbindung zum PC</span><span class="en">Connection to the PC</span></div>
-    <div class="t p13 de">Am PC: npm run setup -- phone (koppelt automatisch per USB) – oder hier eintragen:</div>
-    <div class="t p13 en">On the PC: npm run setup -- phone (pairs automatically over USB) – or enter it here:</div>
-  </div>
   <div class="fade"></div>
-  <div class="toast"><img src="../logo.svg" alt=""><span class="de">Code 482913 kopiert</span><span class="en">Code 482913 copied</span></div>
-  <div class="handle"></div>
+  <div class="handle en"></div>
+  <div class="handle light de"></div>
 </div></div>
 </body></html>

@@ -64,9 +64,15 @@ Every change to `extract.js`, `services.js`, `services.json`, `mailauth.js` or
 together with the expected code, or `null` if no code should be found.
 
 For the extension, run its tests and check that the files it shares with the
-companion are in sync. `extension/lib/extract.js` and
-`extension/lib/services.json` are generated from the companion; never edit
+companion are in sync. `extension/lib/extract.js`, `extension/lib/mailauth.js`
+and `extension/lib/services.json` are generated from the companion; never edit
 them by hand, regenerate them with `node extension/scripts/sync-shared.js`.
+
+The shared test cases in `companion/test/fixtures/` are run by more than one
+component: `extract-cases.json` by the companion and the Android unit tests,
+`mailauth-cases.json` by the companion, the extension and the Android unit
+tests, and `pairing-hosts.json` by the companion (its cases mirror the
+Android app's `Pairing.kt`). A new case must pass everywhere it is run.
 
 ```bash
 cd extension
@@ -87,6 +93,12 @@ After a version change, check that all places agree:
 ```bash
 node scripts/check-versions.js
 ```
+
+All three components are in English with a German translation. Add or change
+user-facing text in both languages: `android/app/src/main/res/values/` and
+`values-de/`, `extension/_locales/en/` and `de/`, and the string table in
+`companion/src/i18n.js`. The extension and companion tests fail when a key or
+placeholder exists in only one language.
 
 `PRIVACY.md` (linked from Google's OAuth consent screen) and `docs/privacy.md`
 (the project website) carry the same text. Edit `PRIVACY.md`, then copy it over

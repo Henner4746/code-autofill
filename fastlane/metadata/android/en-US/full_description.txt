@@ -4,39 +4,43 @@ The app works on its own. SMS codes are recognized on the phone. After you sign 
 
 WHAT IT DOES
 • Recognizes the code in incoming SMS and offers it right away.
-• Reads Gmail and Outlook.com after sign-in: every 15 seconds while the screen is on, every 3 seconds for 3 minutes when you open the app or a code field. Spam is checked too.
-• Copies a fresh code to the clipboard, so Gboard shows it above the keyboard. One tap inserts it.
-• Notification with a "Copy" action, and a list of the codes of the last 10 minutes.
+• Reads Gmail and Outlook.com after sign-in, spam included: every 3 s for 2 minutes when a code is expected, every 20 s with the screen on, never with it off.
+• Shows the newest code large with service, age, expiry and a Copy button. Material You with dark mode.
+• Copies a fresh code to the clipboard, so Gboard offers it above the keyboard.
+• Notification with a "Copy" action.
+• Quick Settings tile: copies the newest code, or checks mail right away.
+• "Send test code" tries it out with a dummy code.
 • Optional Autofill service: codes appear as inline keyboard suggestions in code fields.
-• Optional: pair with the free, open-source companion on your Windows PC to get SMS codes into Chrome.
+• Optional: pair with the open-source companion on your Windows PC to get SMS codes into Chrome; used codes sync between both.
 
 PRIVACY
-• Mail is read directly from Google or Microsoft with read-only access (gmail.readonly, Mail.Read). Nothing is marked as read, moved or deleted.
+• Mail is read directly from Google or Microsoft with read-only access (gmail.readonly, Mail.Read). Nothing is changed or deleted.
 • Sign-in tokens are encrypted with a key held in the Android Keystore.
-• Codes are kept only in memory and expire after 10 minutes.
+• Codes stay in memory only and expire after 10 minutes. Digits are hidden on the lock screen; copied codes are cleared from the clipboard when they expire.
 • No ads, no analytics, no trackers, no Google Play Services, no Firebase.
-• SMS go only to your own PC, and only if you pair the app with the companion.
+• SMS that contain a code go only to your own PC, and only if you pair the app with the companion.
 
-ANTI-PHISHING
-In Chrome, a code is filled and submitted automatically only if it belongs to the open website, the mail sender passed DMARC/DKIM and the mail was not in spam. Codes for a different service are masked and need two deliberate clicks. Banking, payment and TAN codes are never submitted automatically.
+SAFETY RULES
+Codes from spam, from mail senders that fail DMARC/DKIM, from banks and payment services, and any message that mentions a TAN or a payment are never copied automatically or offered above the keyboard. They appear silently with a label, and you copy them with a tap.
+In Chrome, a code is filled and submitted automatically only if it belongs to the open website. Codes for a different service are masked and need two clicks.
 
 PERMISSIONS
-• Receive SMS: recognize codes and, if paired, forward them to your PC.
-• Internet and network state: read mail from Google or Microsoft; optionally reach the companion on your own network (plain HTTP is allowed only there; use Tailscale outside your home).
+• Receive SMS: recognize codes and, if paired, forward SMS that contain a code to your PC.
+• Internet and network state: read mail from Google or Microsoft; optionally reach the companion on your own network (plain HTTP only there; use Tailscale away from home).
 • Notifications: show the code with its "Copy" action.
-• Foreground service (special use): keeps mail checks and the optional PC connection running. A silent notification shows the status.
-• Run at startup: resumes after a reboot or update.
+• Foreground service (special use): keeps mail checks and the optional PC connection running, with a silent status notification.
+• Run at startup: resumes after a reboot.
 • Ignore battery optimizations: asks you to exempt the app so Android does not stop it.
 • Autofill service (optional): shows codes as keyboard suggestions.
 
 GOOD TO KNOW
-• Google has not yet verified the app for Gmail read access. Until then, Google shows an "unverified app" warning and limits how many accounts can sign in. If Google refuses, enter your own client ID under Advanced, or read Gmail through the PC companion.
+• Google has not yet verified the app for Gmail read access. Until then, Google warns that the app is unverified and limits the number of accounts. If Google refuses, enter your own client ID under Advanced, or read Gmail through the PC companion.
 • Microsoft sign-in supports personal accounts (Outlook.com, Hotmail, Live) only.
 • Android 11 or newer. The app targets API 36 on purpose, so ordinary code SMS still arrive instantly on Android 17.
-• On Android 13+ and 15+, sideloaded apps may need "Allow restricted settings" in the app info before SMS access can be granted.
+• Sideloaded on Android 13+, the app may first need "Allow restricted settings" in its app info.
 • Codes sent over RCS chat do not reach apps as SMS. Turn off RCS chats in Google Messages if codes are missing.
-• Android allows only one Autofill service. If you use a password manager's autofill, skip it; clipboard suggestions still work.
-• The app is in English and German; the Chrome extension and the PC setup are currently German only.
+• Android allows one Autofill service. If your password manager uses it, skip ours; the clipboard still works.
+• The app, the Chrome extension and the PC companion are in English and German.
 
 Setup guide:
 https://github.com/Henner4746/code-autofill/blob/main/docs/setup-android.md

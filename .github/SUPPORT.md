@@ -22,6 +22,11 @@ that fits your request so it reaches the right place.
 - Note the versions involved: Android app, extension and companion version,
   Android, Chrome, and for the companion Windows and Node.js. Say whether you
   use direct sign-in or the companion.
+- With the companion, run `npm run doctor` in the `companion` folder. It
+  checks the setup without changing anything and prints no tokens or
+  passwords, so its output can be pasted into a question.
+- On the phone, expand **Setup** and tap **Send test code** to see whether
+  notifications and the keyboard strip work at all.
 
 ## What not to post
 

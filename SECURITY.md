@@ -45,6 +45,8 @@ report. Redacted samples are enough.
   Google and Microsoft; the optional companion runs on your own PC.
 - Codes live **only in RAM** and expire after **10 minutes**. They are never
   written to disk. In the extension, `chrome.storage.session` counts as RAM.
+  Logs show at most the first two characters of a code plus a fixed mask,
+  and never a subject, SMS or mail body.
 - Mail access is **read-only**: direct sign-in requests `gmail.readonly` and
   `Mail.Read` only; the companion opens Gmail with IMAP `EXAMINE` and uses
   `Mail.Read` for Outlook. Nothing is marked as read, moved or deleted.
@@ -99,6 +101,12 @@ or from Microsoft, to get a code accepted for the wrong site.
 - **Banking, payment and TAN codes are never auto-submitted.** This applies to
   finance services and to any message containing transaction or payment
   wording.
+- The Android app, the extension and the companion apply the **same rules**:
+  the Android app ports the same `Authentication-Results` parser, the
+  extension's copy is generated from the companion's, and all three run the
+  same shared mail authentication test cases. On the phone, spam, unverified and
+  finance codes are never copied automatically, never shown as heads-up
+  notifications and never offered above the keyboard.
 
 *Residual risk:* SMS sender IDs are not authenticated by the mobile network
 and can be spoofed in many countries. The origin check limits the damage: a
@@ -117,7 +125,9 @@ spoofed code can only be offered on the spoofed service's own domains.
   `chrome-extension://` origin. A web page cannot use it, and neither can a
   device on the LAN.
 - The **phone token** can submit SMS and wait for codes, but cannot read the
-  companion status.
+  companion status. `POST /api/sms` accepts at most 4 KB per request and 30
+  requests per minute per token, and the SMS text is discarded right after
+  the code is extracted.
 - Optional **HMAC-SHA256** signature (`X-Signature` header) for third-party SMS
   forwarder apps.
 - The setup suggests a Windows firewall rule for the **private** network
@@ -152,16 +162,25 @@ malware already has your mailbox and browser.
 ### 6. Android device
 
 - Codes in received SMS are recognized on the phone. If you pair the app with
-  the companion, SMS are also forwarded to it, authenticated with the phone
-  token, and only to a local, private or Tailscale address that you confirm.
+  the companion, SMS that contain a code are also forwarded to it,
+  authenticated with the phone token, and only to a local, private or
+  Tailscale address that you confirm.
+- Code notifications hide the digits on the lock screen. The Quick Settings
+  tile shows a code's service and age, never its digits.
 - Mail sign-in tokens are encrypted with a key that never leaves the Android
   Keystore. Signing out deletes them; revoke access at Google or Microsoft as
   well if the phone is lost.
 - Copying a code to the clipboard makes it visible to the keyboard and to
-  apps that can read the clipboard (restricted on Android 10+).
+  apps that can read the clipboard (restricted on Android 10+). Copied codes
+  are marked as sensitive, so Android hides them in clipboard previews, and
+  are cleared from the clipboard when they expire or are used on another
+  device.
 - Pairing data is passed via a local `adb` deep link or typed in by hand, not
   over the network. The app shows the target address and asks for
-  confirmation before it pairs.
+  confirmation before it pairs. It accepts only loopback, private LAN and
+  Tailscale hosts over http(s), without user info, query or fragment, and a
+  token of at least 16 characters; a link from a web page or another app
+  pointing anywhere else is refused.
 
 ### 7. OAuth client IDs
 
@@ -197,4 +216,8 @@ malware already has your mailbox and browser.
 - [ ] Set `smsHmacSecret` if you use a third-party SMS forwarder.
 - [ ] Use a dedicated Gmail app password and revoke it when you stop using
       the tool.
-- [ ] Keep auto-submit enabled only if you understand the origin check.
+- [ ] Keep auto-submit enabled only if you understand the origin check, and
+      turn it off per site with **Don't auto-submit on this site** where you
+      prefer to press the button yourself.
+- [ ] Run `npm run doctor` in the `companion` folder after changes; it checks
+      the setup without changing anything.

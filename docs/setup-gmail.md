@@ -10,7 +10,7 @@ There are two ways to connect Gmail. Use one of them, not both for the same acco
 | **Where** | Android app and Chrome extension | Companion on a Windows PC |
 | **You need** | A Google account | A Google account with 2-Step Verification and an app password, the companion installed |
 | **Access** | Gmail API, `gmail.readonly` | IMAP, folders opened read-only (`EXAMINE`) |
-| **Speed** | App: every 15 s with the screen on, every 3 s while a code field is open. Extension: every 3 s while a code field is open. | IMAP IDLE: new mail is pushed within a second or two |
+| **Speed** | App: every 20 s while the screen is on, every 3 s for 2 minutes after a code field or the app opens, not at all with the screen off. Extension: every 3 s while a code field is open. | IMAP IDLE: new mail is pushed within a second or two |
 | **Status** | From version 1.2.0; Google verification pending, see the note below | Works |
 
 ## Option 1: Direct sign-in
@@ -79,20 +79,20 @@ cd companion
 npm run setup -- gmail
 ```
 
-The prompts are in German. What they mean:
+The prompts are in English, or in German when the system locale is German (set `CODEHOP_LANG=en` to force English):
 
 | Prompt | Enter |
 |---|---|
-| `Gmail-Adresse:` | Your Gmail address, e.g. `you@gmail.com` |
-| `App-Passwort (wird verschlüsselt gespeichert):` | The app password from step 2 (input is masked) |
+| `Gmail address:` | Your Gmail address, e.g. `you@gmail.com` |
+| `App password (stored encrypted):` | The app password from step 2 (input is masked) |
 
 The setup then signs in once and lists the folders it found:
 
 ```text
-OK: Gmail verbunden. Alle Nachrichten: [Gmail]/All Mail · Spam: [Gmail]/Spam
+OK: Gmail connected. All Mail: [Gmail]/All Mail - Spam: [Gmail]/Spam
 ```
 
-If either folder shows `FEHLT` (missing), repeat step 3. Folder names are localized (e.g. `[Gmail]/Alle Nachrichten`); the companion finds them by their special-use flag, so any language works.
+If either folder shows `MISSING`, repeat step 3. Folder names are localized (e.g. `[Gmail]/Alle Nachrichten`); the companion finds them by their special-use flag, so any language works.
 
 **Where things are stored**
 
@@ -107,7 +107,7 @@ If either folder shows `FEHLT` (missing), repeat step 3. Folder names are locali
 npm start
 ```
 
-You should see `[gmail/alle] verbunden: …` and `[gmail/spam] verbunden: …` within a few seconds. From a **different** mail account, send a test mail with a subject like `Your verification code is 482913` (mail you send from the same account carries the *Sent* label and is skipped). The code appears in the Chrome popup and in the log as `[code] gmail … -> ******`.
+You should see `[gmail/all] connected: …` and `[gmail/spam] connected: …` within a few seconds. From a **different** mail account, send a test mail with a subject like `Your verification code is 482913` (mail you send from the same account carries the *Sent* label and is skipped). The code appears in the Chrome popup and in the log as `[code] gmail … -> 48••••`: the log shows only the first two characters, so neither the code nor its length can be read from it. `npm run doctor` checks the configuration, the stored app password and whether Gmail is reachable, without changing anything.
 
 > [!NOTE]
 > A test mail from a freemail address (`@gmail.com`, `@outlook.com`, …) is only **suggested**, never auto-filled: freemail sender domains don't identify a website. That's expected. See [How it works](how-it-works.md#auto-submit-decision-table).
@@ -118,7 +118,7 @@ The entries below apply to the companion. For direct sign-in, see the troublesho
 
 ### `AUTHENTICATIONFAILED` / `Invalid credentials`
 
-The log shows `Anmeldung fehlgeschlagen – App-Passwort prüfen (wird bei Passwortänderung ungültig)` (*sign-in failed; check the app password, it becomes invalid when your password changes*).
+The log shows `Sign-in failed - check the app password (it stops working when the Google password changes)`.
 
 | Cause | Fix |
 |---|---|
@@ -140,13 +140,13 @@ App passwords are unavailable when:
 
 In these cases Gmail cannot be connected with an app password. Direct sign-in (Option 1) may still work, unless a Workspace admin also blocks third-party app access.
 
-### `Ordner \All nicht per IMAP sichtbar`
+### `Folder \All is not visible over IMAP`
 
-*Folder `\All` not visible via IMAP.* Repeat [step 3](#3-show-all-mail-and-spam-in-imap) for the folder named in the message, then restart the companion. A missing folder stops only that connection; the other one keeps running.
+Repeat [step 3](#3-show-all-mail-and-spam-in-imap) for the folder named in the message, then restart the companion. A missing folder stops only that connection; the other one keeps running.
 
 ### Codes arrive late
 
-- Check that both connections show `bereit (IDLE)` (*ready*) in the log.
+- Check that both connections show `ready (IDLE)` in the log.
 - Corporate proxies or VPNs sometimes kill long-lived connections; the companion reconnects automatically, but IDLE is only as fast as the network allows.
 - Mail that Gmail itself delays (greylisting at the sender) can't be sped up.
 

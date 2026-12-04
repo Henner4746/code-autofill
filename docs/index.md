@@ -9,8 +9,16 @@
 - **Reads codes from SMS, Gmail and Outlook.com.** The Android app recognizes codes in incoming SMS. After you sign in with Google or Microsoft, the app and the Chrome extension read new mail directly from your provider, read-only.
 - **Fills them in where they belong.** In Chrome, a code for the site in the active tab is filled in and the form is submitted. On Android, fresh codes appear in the keyboard's suggestion strip.
 - **Binds every code to its service.** Codes for a different service than the open page are masked and marked with a warning. Mail codes are trusted only from senders that pass DMARC or aligned DKIM.
-- **Never auto-submits risky codes.** Codes from the spam folder, from banks and payment services, and any message that mentions a TAN or a payment are only offered, never submitted.
-- **Keeps codes in memory for 10 minutes.** No account, no server, no analytics.
+- **Never auto-submits risky codes.** Codes from the spam folder, from unverified senders, from banks and payment services, and any message that mentions a TAN or a payment are only offered, never submitted, and on the phone never copied automatically. The app, the extension and the companion apply the same rules.
+- **Keeps codes in memory for 10 minutes.** No account, no server, no analytics. On the phone, notifications hide the digits on the lock screen and copied codes are cleared from the clipboard when they expire.
+- **Stays in sync.** With the optional PC companion, a code used on one device is greyed out on the others.
+- **Fits in.** A Material You app with dark mode, a Quick Settings tile and a test code to try it out; a Chrome extension with a keyboard-accessible suggestion bar, a popup with **Fill on this page**, and a per-site switch to fill without submitting. English and German throughout.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Henner4746/code-autofill/main/assets/screenshots/03_hero_light.png" alt="Codehop main screen in the light theme: the newest code 739 201 from an SMS shown large with the label Bank or payment code, an expiry bar and a Copy code button; an earlier Amazon code below." width="260">
+  <img src="https://raw.githubusercontent.com/Henner4746/code-autofill/main/assets/screenshots/04_hero_dark.png" alt="The same main screen in the dark theme." width="260">
+  <br><sub>Android: the newest code, large and ready to copy. This one is a bank code, so it is labeled and not copied automatically.</sub>
+</p>
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Henner4746/code-autofill/main/assets/demo.png" alt="A Contoso login page asks for a code. The suggestion bar offers the matching Contoso code and masks a Fabrikam code with a phishing warning. A moment later the code is filled in and submitted." width="820">
@@ -36,6 +44,7 @@ Each component works on its own. Start with the one you need; the PC companion i
 1. Download the APK from the [latest release](https://github.com/Henner4746/code-autofill/releases/latest), or add the repository `https://github.com/Henner4746/code-autofill` to [Obtainium](https://github.com/ImranR98/Obtainium) for updates.
 2. Grant the SMS and notification permissions when the app asks.
 3. Under **Accounts**, sign in with Google or Microsoft to read mail codes too.
+4. Optional: expand **Setup** and tap **Send test code**, and add the **Codehop** tile to Quick Settings.
 
 Requires Android 11 or later. Details: [Android setup](setup-android.md).
 
@@ -45,7 +54,7 @@ Requires Android 11 or later. Details: [Android setup](setup-android.md).
 2. Open `chrome://extensions`, turn on **Developer mode**, select **Load unpacked** and choose the extracted folder.
 3. In the options, sign in with Google or Microsoft.
 
-Requires Chrome 116 or later. To bring SMS codes from the phone into Chrome, add the optional companion on a Windows PC. Details: [Chrome setup](setup-chrome.md).
+Requires Chrome 116 or later; Brave and Microsoft Edge work the same way. To bring SMS codes from the phone into Chrome, add the optional companion on a Windows PC. Details: [Chrome setup](setup-chrome.md).
 
 ## Privacy
 
@@ -57,7 +66,7 @@ Read the full [privacy policy](privacy.md).
 
 | Guide | Contents |
 |---|---|
-| [Android setup](setup-android.md) | Sign-in, permissions, autofill service, pairing with the PC companion |
+| [Android setup](setup-android.md) | Sign-in, permissions, autofill service, Quick Settings tile, test code, pairing with the PC companion |
 | [Chrome setup](setup-chrome.md) | Installing the extension, sign-in, connecting the companion |
 | [Gmail](setup-gmail.md) | Direct sign-in, or the companion with an app password |
 | [Outlook.com](setup-outlook.md) | Direct sign-in, or the companion with your own app registration |

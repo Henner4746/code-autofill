@@ -34,7 +34,7 @@ Nothing else changes: the scopes stay read-only, the tokens stay on your device,
 | **Microsoft platform** | Mobile and desktop applications | Single-page application |
 | **Microsoft redirect URI** | `click.henrik.codeautofill://auth` | `https://ejmfiboikpnhbgfejgecdomlmmckoemb.chromiumapp.org/` |
 | **Microsoft scopes** | `openid`, `email`, `offline_access`, `Mail.Read` | same |
-| **Where to enter the ID** | **Show advanced settings** > **Accounts** | **Advanced** > **Custom OAuth client IDs** |
+| **Where to enter the ID** | **Advanced** > **Own client IDs** | **Advanced** > **Custom OAuth client IDs** |
 
 The extension's redirect URL comes from `chrome.identity.getRedirectURL()`. The extension ID is fixed by a public key in its manifest, so the URL above is the same for everyone who installs Codehop from a release or from this repository. The options page shows the exact URL under **Advanced > Custom OAuth client IDs**; if it differs (for example, because you changed the manifest key), register the URL shown there.
 
@@ -155,10 +155,9 @@ Sign out of the provider first if you are signed in with the built-in client; a 
 
 **Android app**
 
-1. Open Codehop and tap **Show advanced settings** (German UI: *Erweiterte Einstellungen anzeigen*).
-2. Under **Accounts** (*Konten*), enter the ID in **Own Google client ID (optional)** or **Own Microsoft client ID (optional)** (*Eigene Google-Client-ID*, *Eigene Microsoft-Client-ID*).
-3. Move to another field or close the keyboard; the ID is saved when the field loses focus.
-4. Under **Accounts** at the top, tap **Sign in with Google** or **Sign in with Microsoft**.
+1. Open Codehop, scroll down and tap **Advanced** to expand it (German UI: *Erweitert*).
+2. Under **Own client IDs** (*Eigene Client-IDs*), enter the ID in **Own Google client ID (optional)** or **Own Microsoft client ID (optional)** (*Eigene Google-Client-ID*, *Eigene Microsoft-Client-ID*). The ID is saved as you type.
+3. Under **Accounts**, tap **Sign in with Google** or **Sign in with Microsoft**.
 
 **Chrome extension**
 

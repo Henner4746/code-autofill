@@ -57,8 +57,8 @@ npm run setup -- tokens
 ```
 
 ```text
-=== Chrome-Erweiterung ===
-Erweiterungs-Token (in den Einstellungen der Erweiterung eintragen):
+=== Chrome extension ===
+Extension token (enter it in the extension settings):
   <EXTENSION_TOKEN>
 Port: 47823
 ```

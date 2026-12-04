@@ -65,14 +65,24 @@ Das Projekt besteht aus drei Komponenten. Jede funktioniert für sich; der Compa
 | Bereich | Details |
 |---|---|
 | Quellen | SMS auf dem Android-Handy. Gmail und Outlook.com, nach der Anmeldung direkt von App und Erweiterung gelesen (Gmail-API und Microsoft Graph, nur lesend). Mit dem Companion: Gmail über IMAP IDLE, Outlook.com über Microsoft Graph, SMS vom Handy weitergeleitet. Spam-Ordner werden ebenfalls geprüft. |
-| Einfügen | In Chrome werden Codes eingefügt, sobald sie eintreffen. Unterstützt Einzelziffer-Felder, Shadow DOM sowie Eingabefelder in React, Vue und Angular. Ein passender Absenden-Knopf wird betätigt. |
-| Vorschläge | In Chrome eine Vorschlagsleiste über dem Code-Feld. Auf Android erscheinen neue Codes in der Gboard-Vorschlagsleiste, optional auch als Inline-Vorschlag über den Autofill-Dienst. |
+| Einfügen | In Chrome werden Codes eingefügt, sobald sie eintreffen. Unterstützt Einzelziffer-Felder, Shadow DOM sowie Eingabefelder in React, Vue und Angular. Ein passender Absenden-Knopf wird betätigt, außer auf Seiten, die man mit **Auf dieser Seite nicht automatisch absenden** ausgenommen hat. Das Popup zeigt die letzten Codes mit Countdown und bietet **Auf dieser Seite einfügen** für einen Code, der zur geöffneten Seite gehört. |
+| Vorschläge | In Chrome eine Vorschlagsleiste am Code-Feld, bedienbar mit Tastatur und Screenreader. Auf Android erscheinen neue Codes in der Gboard-Vorschlagsleiste, optional auch als Inline-Vorschlag über den Autofill-Dienst, und eine Kachel in den Schnelleinstellungen kopiert den neuesten Code. |
+| Android-App | Hauptbildschirm im Material-You-Stil mit dynamischen Farben und dunklem Design: der neueste Code groß und gruppiert, mit Dienst, Quelle, Alter, Vertrauenshinweis, Ablaufbalken und einem Knopf **Code kopieren**. Eine Einrichtungsliste mit **Testcode senden**, um alles mit einem Dummy-Code auszuprobieren. TalkBack liest Codes Ziffer für Ziffer vor; die Ansichten funktionieren bei 200 % Schriftgröße. |
+| Geräteübergreifend | Mit dem Companion wird ein Code, der auf einem Gerät benutzt wurde, auf den anderen ausgegraut: in Chrome eingefügt oder auf dem Handy kopiert, verschwindet seine Benachrichtigung, und die Zwischenablage des Handys wird geleert. |
+| Sprachen | Android-App, Chrome-Erweiterung und Companion sind auf Englisch und auf Deutsch, wenn Gerät, Browser oder System auf Deutsch eingestellt sind. |
 | Herkunftsbindung | Ein Code wird nur dann automatisch eingefügt, wenn er zum selben Dienst gehört wie die Seite im Tab. Codes anderer Dienste werden verdeckt und mit einer Warnung angezeigt. |
 | Absenderprüfung | Mail-Codes gelten nur als vertrauenswürdig, wenn der oberste `Authentication-Results`-Header DMARC-pass oder passendes DKIM-pass zeigt. |
 | Schutz bei Finanzdiensten | Codes von Banken, Zahlungsdiensten und Krypto-Börsen sowie Nachrichten, die eine TAN oder Zahlung erwähnen, werden nie automatisch abgeschickt. |
 | Erkennung | Versteht das WebOTP-Format `@domain #code` und Code-Schlüsselwörter in vielen Sprachen. Beträge, Datumsangaben, Telefon- und Bestellnummern werden herausgefiltert. |
-| Speicherung | Codes bleiben 10 Minuten im Arbeitsspeicher. Anmelde-Tokens sind auf dem Handy mit einem Schlüssel aus dem Android-Keystore verschlüsselt, Zugangsdaten des Companion mit Windows DPAPI. Protokolle enthalten nie einen Code. |
+| Speicherung | Codes bleiben 10 Minuten im Arbeitsspeicher. Anmelde-Tokens sind auf dem Handy mit einem Schlüssel aus dem Android-Keystore verschlüsselt, Zugangsdaten des Companion mit Windows DPAPI. Protokolle zeigen höchstens die ersten zwei Zeichen eines Codes und nie den Text einer Nachricht. Auf dem Handy verbergen Benachrichtigungen die Ziffern auf dem Sperrbildschirm, und kopierte Codes sind als vertraulich markiert und werden bei Ablauf aus der Zwischenablage gelöscht. |
 | Netzwerk | App und Erweiterung sprechen nur mit Google und Microsoft. Mit dem Companion erreicht das Handy den PC im lokalen Netz oder über Tailscale. Ohne Portfreigabe und ohne fremden Relay-Server. |
+
+<div align="center">
+  <img src="assets/screenshots/11_hero_de_dark.png" alt="Codehop-Hauptbildschirm im dunklen Design auf Deutsch: der neueste Code 739 201 aus einer SMS groß, mit dem Hinweis Bank- oder Zahlungscode, Ablaufbalken und dem Knopf Code kopieren; darunter ein früherer Amazon-Code; die Einrichtung zeigt Alles eingerichtet." width="260">
+  <img src="assets/screenshots/03_hero_light.png" alt="Derselbe Hauptbildschirm im hellen Design (englische Oberfläche)." width="260">
+  <img src="assets/screenshots/01_empty_light.png" alt="Der Hauptbildschirm vor dem ersten Code (englische Oberfläche): Warten auf Codes mit SMS als aktiver Quelle, Einrichtung vollständig, darunter die Konten Gmail und Outlook mit den Anmeldeknöpfen." width="260">
+  <br><sub>Die Android-App. Der neueste Code ist hier ein Bank-Code, deshalb ist er markiert und wird nicht automatisch kopiert.</sub>
+</div>
 
 <div align="center">
   <img src="assets/keyboard-strip.png" alt="Android-Handy: Ein Gmail-Code erscheint als Benachrichtigung und als zwei Einträge in der Vorschlagsleiste der Tastatur, einer vom Autofill-Dienst und einer aus der Zwischenablage." width="720">
@@ -80,9 +90,9 @@ Das Projekt besteht aus drei Komponenten. Jede funktioniert für sich; der Compa
 
 ## Funktionsweise
 
-**Handy und Erweiterung allein.** Die Android-App erkennt Codes in eingehenden SMS direkt auf dem Handy. Nach der Anmeldung prüft sie Gmail und Outlook.com alle 15 Sekunden, solange der Bildschirm an ist, und 3 Minuten lang alle 3 Sekunden, wenn man die App oder ein Code-Feld öffnet. Die Chrome-Erweiterung prüft das Postfach, wenn eine Seite ein Code-Feld zeigt, und wendet dieselben Regeln an wie der Companion: Sie ermittelt den absendenden Dienst, prüft den Mail-Absender und schickt Codes aus dem Spam, von Finanzdiensten oder mit TAN-Bezug nie automatisch ab. Auf dem Handy gibt es keine Webseite zum Abgleich; Codes erscheinen dort als Vorschlag, und man entscheidet selbst, wo man sie verwendet.
+**Handy und Erweiterung allein.** Die Android-App erkennt Codes in eingehenden SMS direkt auf dem Handy. Nach der Anmeldung prüft sie Gmail und Outlook.com 2 Minuten lang alle 3 Sekunden, wenn ein Code erwartet wird (man öffnet die App, ein Code-Feld fragt nach Autofill oder man tippt auf die Kachel in den Schnelleinstellungen), alle 20 Sekunden, solange der Bildschirm an ist, und gar nicht bei ausgeschaltetem Bildschirm. Codes aus dem Spam, von nicht geprüften Absendern, von Finanzdiensten oder mit TAN-Bezug werden mit Hinweis angezeigt, aber nie automatisch kopiert oder über der Tastatur angeboten. Die Chrome-Erweiterung prüft das Postfach, wenn eine Seite ein Code-Feld zeigt, und wendet dieselben Regeln an wie der Companion: Sie ermittelt den absendenden Dienst, prüft den Mail-Absender und schickt Codes aus dem Spam, von Finanzdiensten oder mit TAN-Bezug nie automatisch ab. Auf dem Handy gibt es keine Webseite zum Abgleich; Codes erscheinen dort als Vorschlag, und man entscheidet selbst, wo man sie verwendet.
 
-**Mit dem Companion.** Die Android-App leitet eingehende SMS an den Companion auf dem PC weiter, der den Code per Loopback-WebSocket an Chrome schickt. Der Companion kann außerdem Gmail über IMAP IDLE lesen und Outlook.com alle 20 Sekunden abfragen; Mail-Codes liefert er auch an das Handy.
+**Mit dem Companion.** Die Android-App leitet SMS, die einen Code enthalten, an den Companion auf dem PC weiter, der den Code per Loopback-WebSocket an Chrome schickt. Der Companion kann außerdem Gmail über IMAP IDLE lesen und Outlook.com alle 20 Sekunden abfragen; Mail-Codes liefert er auch an das Handy. Wird ein Code auf einem Gerät benutzt, sagt der Companion es den anderen, sodass er überall ausgegraut ist.
 
 <div align="center">
   <img src="assets/architecture.svg" alt="Architektur mit Companion: SMS (über die Android-App), Gmail (IMAP IDLE) und Outlook.com (Microsoft Graph) beliefern den Companion auf dem PC. Der Companion erkennt den Code, prüft den Absender, ordnet Login-Domains zu, wendet die Regeln an und hält den Code 10 Minuten im Arbeitsspeicher. Per Loopback-WebSocket gehen Codes an die Chrome-Erweiterung, per Long-Polling an die Android-App." width="900">
@@ -126,7 +136,7 @@ Jedes Werkzeug hat Stärken, die die Tabelle nicht zeigt: Die Funktionen von App
 | Komponente | Voraussetzung |
 |---|---|
 | Android-App | Android 11 (API-Level 30) oder neuer |
-| Chrome-Erweiterung | Google Chrome 116 oder neuer |
+| Chrome-Erweiterung | Google Chrome 116 oder neuer. Brave und Microsoft Edge funktionieren genauso; siehe [docs/setup-chrome.md](docs/setup-chrome.md#brave-and-microsoft-edge) (Englisch). |
 | Mailkonten | Ein Google-Konto (Gmail) oder ein persönliches Microsoft-Konto (Outlook.com, Hotmail, Live). Die direkte Anmeldung braucht weder App-Passwort noch eigene App-Registrierung. |
 | Companion (optional) | Windows 10 oder 11 und [Node.js](https://nodejs.org) 22 oder neuer. Seine eigenen Mail-Quellen brauchen ein Gmail-App-Passwort oder eine kostenlose App-Registrierung in Microsoft Entra; siehe [Gmail](docs/setup-gmail.md) und [Outlook](docs/setup-outlook.md). |
 
@@ -138,10 +148,10 @@ Android 17 hält SMS mit Einmalcodes bis zu drei Stunden vor SMS-lesenden Apps z
 
 ## Installation
 
-Builds der Android-App und der Erweiterung liegen dem [neuesten Release](https://github.com/Henner4746/code-autofill/releases/latest) bei.
+Builds der Android-App und der Erweiterung liegen dem [neuesten Release](https://github.com/Henner4746/code-autofill/releases/latest) bei. Ab 1.2.0 baut GitHub Actions jedes Release aus dem getaggten Quellcode: APK, `codehop-chrome-extension-<version>.zip` und `codehop-companion-<version>.zip` kommen mit `SHA256SUMS.txt` und Herkunftsnachweisen (Build Provenance Attestations). Wie man sie prüft: [docs/maintainers/releasing.md](docs/maintainers/releasing.md#5-verify-checksums-and-attestations) (Englisch).
 
 > [!NOTE]
-> Die Android-App, die Erweiterung und der Companion sind auf Englisch und Deutsch verfügbar. Die Erweiterung richtet sich nach der Sprache des Browsers.
+> Die Android-App, die Erweiterung und der Companion sind auf Englisch und Deutsch verfügbar. Die App richtet sich nach der Gerätesprache, die Erweiterung nach der Sprache des Browsers und der Companion nach dem Gebietsschema des Systems (festlegen mit `CODEHOP_LANG=en` oder `de`).
 
 ### Nur Handy: Anmeldung mit Google oder Microsoft
 
@@ -151,6 +161,7 @@ Builds der Android-App und der Erweiterung liegen dem [neuesten Release](https:/
    - **Aus dem Quellcode.** `android/` mit Android Studio oder `gradlew assembleDebug` bauen.
 2. Die Berechtigungen für SMS und Benachrichtigungen erteilen, wenn die App danach fragt.
 3. Unter **Konten** auf **Mit Google anmelden** oder **Mit Microsoft anmelden** tippen und im Browser bestätigen. Die App fragt nur nach Lesezugriff auf die Mails.
+4. Optional: **Einrichtung** aufklappen und **Testcode senden** antippen, um zu sehen, wie ein Code ankommt, und die Kachel **Codehop** zu den Schnelleinstellungen hinzufügen.
 
 Warnt Google, dass die App nicht überprüft ist, oder lehnt die Anmeldung ab, gelten der Hinweis im [Überblick](#überblick) und die [häufigen Fragen](#häufige-fragen).
 
@@ -180,6 +191,8 @@ npm run setup        # Tokens, Gmail, Outlook, Handy; jeder Schritt lässt sich 
 npm start            # im Vordergrund starten
 ```
 
+Zum Prüfen der Einrichtung `npm run doctor` ausführen: ein Selbsttest, der nur liest und nichts ändert. Er prüft Node.js, Konfiguration, Tokens, gespeicherte Geheimnisse, die Erreichbarkeit von Gmail und Outlook, den Port, die Autostart-Aufgabe und die Firewall-Regel und zeigt je eine Zeile OK, WARN oder FAIL mit einem Lösungshinweis für jedes Problem.
+
 Damit der Companion bei jeder Windows-Anmeldung unsichtbar startet und nach einem Absturz neu startet, `npm run autostart` ausführen. Entfernt wird die Aufgabe mit `npm run autostart -- -Remove`. Einzelne Teile lassen sich später mit `npm run setup -- gmail`, `-- outlook`, `-- phone` oder `-- tokens` einrichten.
 
 Erweiterung verbinden: In den Optionen unter **Erweitert** den Abschnitt zum Code-Dienst auf dem PC aufklappen, den Erweiterungs-Token aus `npm run setup -- tokens` eintragen und den Standardport `47823` beibehalten.
@@ -200,7 +213,7 @@ Die Dokumentation ist auf Englisch:
 
 | Dokument | Inhalt |
 |---|---|
-| [docs/setup-android.md](docs/setup-android.md) | Anmeldung, App-Berechtigungen, Autofill-Dienst, Kopplung mit dem Companion, Firewall, Tailscale |
+| [docs/setup-android.md](docs/setup-android.md) | Anmeldung, App-Berechtigungen, Autofill-Dienst, Schnelleinstellungs-Kachel, Testcode, Kopplung mit dem Companion, Firewall, Tailscale |
 | [docs/setup-chrome.md](docs/setup-chrome.md) | Installation der Erweiterung, Anmeldung, Companion-Token, Berechtigungen |
 | [docs/setup-gmail.md](docs/setup-gmail.md) | Gmail per direkter Anmeldung oder über den Companion (App-Passwort, IMAP-Ordner) |
 | [docs/setup-outlook.md](docs/setup-outlook.md) | Outlook.com per direkter Anmeldung oder über den Companion (App-Registrierung in Entra) |
@@ -218,7 +231,10 @@ Ein Autofill für Einmalcodes darf nicht zum Werkzeug für deren Phishing werden
 - **Geprüfte Mail-Absender.** Mail-Codes werden nur bei DMARC-pass oder passendem DKIM-pass im obersten `Authentication-Results`-Header automatisch abgeschickt. Absenderdomains von Freemail-Anbietern werden nie einer Webseite zugeordnet.
 - **Eingeschränkte Kategorien.** Codes aus dem Spam-Ordner, von Finanzdiensten und aus Nachrichten, die eine TAN, Zahlung oder Überweisung erwähnen, werden angeboten, aber nie automatisch abgeschickt.
 - **Nur lesender Mailzugriff.** Die direkte Anmeldung fordert bei Google nur `gmail.readonly` und bei Microsoft nur `Mail.Read` an. Nichts wird als gelesen markiert, verschoben oder gelöscht.
-- **Keine Speicherung von Codes.** Codes existieren nur im Arbeitsspeicher und verfallen nach 10 Minuten. Protokolle zeigen `******` anstelle des Codes.
+- **Keine Speicherung von Codes.** Codes existieren nur im Arbeitsspeicher und verfallen nach 10 Minuten. Protokolle zeigen höchstens die ersten zwei Zeichen eines Codes, gefolgt von einer festen Maske, und nie einen Betreff oder Nachrichtentext.
+- **Privat auf dem Handy.** Benachrichtigungen verbergen die Ziffern auf dem Sperrbildschirm. Kopierte Codes sind als vertraulich markiert und werden bei Ablauf aus der Zwischenablage gelöscht. Die Kachel in den Schnelleinstellungen zeigt Dienst und Alter eines Codes, nie seine Ziffern.
+- **Überall dieselben Regeln.** Android-App, Erweiterung und Companion nutzen dieselbe Absenderprüfung und dieselben Regeln für Spam, Finanzdienste und TANs, geprüft mit gemeinsamen Testfällen.
+- **Kopplung nur im eigenen Netz.** Ein Kopplungslink zeigt sein Ziel und braucht eine Bestätigung; akzeptiert werden nur Loopback-, private LAN- und Tailscale-Adressen mit einem Token von mindestens 16 Zeichen. Der SMS-Endpunkt des Companion verlangt den Handy-Token, nimmt höchstens 4 KB pro Nachricht und 30 Nachrichten pro Minute an und verwirft den SMS-Text direkt nach der Erkennung.
 - **Verschlüsselte Zugangsdaten.** Auf dem Handy sind Anmelde-Tokens mit AES-256-GCM und einem Schlüssel aus dem Android-Keystore verschlüsselt. Im Companion sind das Gmail-App-Passwort und die Microsoft-Tokens mit Windows DPAPI für das aktuelle Windows-Benutzerkonto verschlüsselt.
 - **Getrennte Companion-Tokens.** Der Erweiterungs-Token wird nur über Loopback und nur von einer `chrome-extension://`-Herkunft akzeptiert. Geräte im Netzwerk brauchen einen eigenen Handy-Token, der nur für die Handy-Endpunkte gilt. Tokens werden in konstanter Zeit verglichen.
 - **Optionales HMAC.** Ist `smsHmacSecret` gesetzt, muss jede SMS-Zustellung an den Companion einen gültigen `X-Signature`-Header tragen.
@@ -289,7 +305,7 @@ Nein. Finanzdienste sind als „nie automatisch abschicken“ markiert, und jede
 - Beliebige IMAP-Anbieter (zum Beispiel GMX, WEB.DE, Yahoo, Proton Mail Bridge)
 - Geschäfts- und Schulkonten von Microsoft 365
 - Companion für macOS und Linux
-- Versionen für Firefox und Edge
+- Eine Version für Firefox (Brave und Microsoft Edge nutzen schon die Chrome-Version)
 - Einträge im Chrome Web Store und bei F-Droid
 
 Die Änderungen jeder Version stehen in [CHANGELOG.md](CHANGELOG.md) (Englisch).

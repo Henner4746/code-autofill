@@ -29,8 +29,8 @@ flowchart LR
 
 There is no Codehop server. Each component works on its own:
 
-- **Android app.** Recognizes codes in incoming SMS on the phone. After you sign in with Google or Microsoft, it reads Gmail (Gmail API, `gmail.readonly`) and Outlook.com (Microsoft Graph, `Mail.Read`) directly: every 15 seconds while the screen is on, every 3 seconds for 3 minutes after the app or a code field opens.
-- **Chrome extension.** After you sign in, it reads Gmail and Outlook.com directly while a page shows a code field: every 3 seconds for up to 3 minutes. It runs the same extraction, origin and trust rules as the companion (`extension/lib/extract.js` and `extension/lib/services.json` are generated from the companion's sources).
+- **Android app.** Recognizes codes in incoming SMS on the phone. After you sign in with Google or Microsoft, it reads Gmail (Gmail API, `gmail.readonly`) and Outlook.com (Microsoft Graph, `Mail.Read`) directly: every 3 seconds for 2 minutes when a code is expected (a code field asks for autofill, the app, its notification or its Quick Settings tile is opened), every 20 seconds while the screen is on, and not at all while the screen is off. It applies the same sender verification (`MailAuth.kt`, a port of `mailauth.js`) and the same spam, finance and TAN rules as the companion; the service table is copied from `companion/src/services.json` at build time.
+- **Chrome extension.** After you sign in, it reads Gmail and Outlook.com directly while a page shows a code field: every 3 seconds for up to 3 minutes. It runs the same extraction, origin and trust rules as the companion (`extension/lib/extract.js`, `extension/lib/mailauth.js` and `extension/lib/services.json` are generated from the companion's sources).
 - **Companion (optional, dashed lines).** Runs on your own PC. It receives SMS forwarded by the phone and pushes the codes to Chrome, reads Gmail over IMAP and Outlook.com over Graph with your own credentials, and serves the extension and the phone with per-client tokens.
 
 Direct sign-in uses public OAuth clients registered by the maintainer (from version 1.2.0). Gmail read access is a restricted scope; until Google has verified the app, Google shows an unverified-app warning and limits the number of accounts. Users can enter their own client ID under *Advanced* or read Gmail through the companion.
@@ -157,13 +157,24 @@ Additional rules on the page:
 
 - **Freshness.** Only codes younger than **5 minutes** are auto-filled. Older ones (up to 10 minutes) are suggested.
 - **Already filled.** A field that already holds 4+ characters is left alone.
-- **Extension option off.** With *auto-submit* turned off in the extension, the *Auto-fill + submit* rows still fill the field but don't press the button.
+- **Extension option off.** With *auto-submit* turned off in the extension, the *Auto-fill + submit* rows still fill the field but don't press the button. The same applies per site: after an automatic submit, **Don't auto-submit on this site** adds the tab's site to a list (kept in the extension's local storage and editable in the options).
 - **Submit heuristic.** After filling, the extension waits 700 ms. If the page navigated or the field disappeared (many sites submit on the last digit), it does nothing. Otherwise it clicks the Microsoft sign-in button if present, else the form's submit button, else a button labelled *Verify / Continue / Weiter / Bestätigen / …* — never one labelled *Resend / Back / Cancel / Help*. Last resort: `form.requestSubmit()` or Enter.
 - **No code field detected,** but a code under 3 minutes old exists: focusing an empty text-like input shows the suggestion bar anyway.
 
 ### On the phone
 
-The phone gets codes from SMS it receives, from mail it reads after sign-in, and, when paired, from the companion via `/api/wait`. It offers fresh codes in the keyboard suggestion strip, through the clipboard and the optional autofill service. There is no page to match against, so the origin check above applies to Chrome only. You are choosing where to paste.
+The phone gets codes from SMS it receives, from mail it reads after sign-in, and, when paired, from the companion via `/api/wait`. There is no page to match against, so the origin check above applies to Chrome only; you are choosing where to paste. The trust rules still apply:
+
+| Code | On the phone |
+|---|---|
+| Trusted (SMS with a known or unknown sender, or mail with DMARC/DKIM pass), not finance, no TAN or payment wording | Copied to the clipboard as a sensitive clip, offered in the keyboard strip and the optional autofill service, shown as a heads-up notification and on the Quick Settings tile. |
+| Spam, unverified mail sender, finance service, or TAN / payment / transfer wording | Shown silently with a label on the *Codes to check* notification channel and in the app. Never copied automatically, never offered above the keyboard or on the tile. |
+
+Copied codes are cleared from the clipboard when they expire. Notifications hide the digits on the lock screen.
+
+### Used state across devices
+
+When a code is filled in Chrome or copied on the phone, the client reports it to the companion with `POST /api/codes/{id}/used`. The companion broadcasts `{"type":"used","id":…}` over WebSocket and long-poll, and every client greys the code out; the phone also removes its notification and clears it from the clipboard. Only the code's id travels; codes that the app or the extension read from mail themselves stay on that device. See the [API reference](api.md#post-apicodesidused).
 
 ## Security model
 
@@ -177,7 +188,10 @@ The phone gets codes from SMS it receives, from mail it reads after sign-in, and
 | A website talks to the companion | The extension token works only from loopback **and** a `chrome-extension://` origin. Websites can't read `chrome.storage` of the extension. |
 | Another device on the LAN | Needs the phone token. Tokens are compared in constant time. |
 | Forged SMS POSTs from a third-party forwarder | Optional HMAC signature (`X-Signature`) via `smsHmacSecret`. |
-| Codes leaking to disk | Codes live in RAM for 10 minutes and are never written. Logs show the code as `******`. |
+| Flooding the companion with SMS | `POST /api/sms` needs the phone token, accepts at most 4 KB and 30 requests per minute per token. The SMS text is discarded right after extraction; a stored code keeps only the code, sender, service and a finance flag. |
+| A pairing link from a web page or another app redirects SMS codes | The app shows the target and asks for confirmation, and accepts only loopback, private LAN and Tailscale hosts with a token of at least 16 characters. `npm run setup -- phone` offers only addresses the app accepts. |
+| Codes leaking to disk | Codes live in RAM for 10 minutes and are never written; the extension keeps recent codes only in `chrome.storage.session` (memory). Logs show at most the first two characters of a code followed by a fixed mask, and never a subject, SMS or mail body. |
+| Codes visible on the phone | Notifications hide the digits on the lock screen. Copied codes are marked as sensitive, so Android hides them in clipboard previews, and are cleared from the clipboard when they expire. |
 | Stolen sign-in tokens on the phone | Tokens are encrypted with AES-256-GCM under a key held in the Android Keystore; the key never leaves the device. Mail scopes are read-only. |
 | Stolen sign-in tokens in Chrome | Access tokens live in `chrome.storage.session` (memory). The Microsoft refresh token and the account are kept in `chrome.storage.local` in your Chrome profile; scopes are read-only. |
 | Stolen config | Gmail app password and Microsoft tokens are encrypted with Windows DPAPI (current user). `config.json` holds the client tokens in plain text — keep your Windows account protected. |

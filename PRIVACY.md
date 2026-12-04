@@ -24,13 +24,14 @@ Codehop never sends, modifies, moves, labels, marks as read or deletes mail.
 ## Where data goes
 
 - **Nowhere outside your devices.** Mail content and codes are processed on the device that fetched them. Codehop has no server, no analytics, no crash reporting and no advertising.
-- **Optional companion:** if you pair the Android app with the companion on your own PC, SMS that contain a code are sent to that PC over your local network or your own Tailscale network. Nothing is sent to the developer or to third parties.
+- **Optional companion:** if you pair the Android app with the companion on your own PC, SMS that contain a code are sent to that PC over your local network or your own Tailscale network. The companion discards the SMS text right after it has looked for the code. Your paired devices also tell each other when a code has been used, by its random ID only, so it is greyed out everywhere. Nothing is sent to the developer or to third parties.
 - **Sign-in tokens** are stored encrypted: on Android with a key held in the Android Keystore, in the extension in the browser's extension storage, and in the companion with Windows DPAPI.
 
 ## Retention
 
-- Codes: in memory only (RAM), deleted after 10 minutes or when used.
-- Mail content: not stored; it is discarded right after a code is looked for.
+- Codes: in memory only (RAM), deleted after 10 minutes or when used. A code copied on the phone is removed from the clipboard when it expires.
+- Mail content and SMS text: not stored; they are discarded right after a code is looked for.
+- Sites where you turned off automatic submit in the extension: their domain names, in the extension's local storage, until you remove them in the options or uninstall the extension.
 - Sign-in tokens: until you sign out, uninstall, or revoke access in your Google or Microsoft account.
 
 ## Google API Services User Data Policy
@@ -41,7 +42,7 @@ Codehop's use and transfer of information received from Google APIs adheres to t
 
 This section applies to the Chrome extension, including when it is listed in the Chrome Web Store.
 
-- **Data the extension handles:** personal communications (mail, read on your computer only to find a one-time code), personally identifiable information (the email address of the signed-in account), authentication information (sign-in tokens, and the optional companion token), and website content (the current page is checked for a code field and its site is compared with the code's service).
+- **Data the extension handles:** personal communications (mail, read on your computer only to find a one-time code), personally identifiable information (the email address of the signed-in account), authentication information (sign-in tokens, and the optional companion token), and website content (the current page is checked for a code field and its site is compared with the code's service; if you choose **Don't auto-submit on this site**, that site's domain name is saved in the extension's settings).
 - **Data is not sold** to third parties, outside of the approved use cases.
 - **Data is not used or transferred** for purposes that are unrelated to the extension's single purpose of filling in one-time codes.
 - **Data is not used or transferred** to determine creditworthiness or for lending purposes.
@@ -65,9 +66,9 @@ Questions or concerns: open an issue at <https://github.com/Henner4746/code-auto
 
 **Berechtigungen.** Gmail: `https://www.googleapis.com/auth/gmail.readonly`. Outlook.com: Microsoft Graph `Mail.Read` und `offline_access` (Refresh-Token, damit die Anmeldung bestehen bleibt). Bei beiden: `openid` und `email`, um das angemeldete Konto anzuzeigen. Android: `RECEIVE_SMS`. Gelesen werden Absender, Betreff, Datum, Authentifizierungs-Header und Text von Mails der letzten 10 Minuten (Posteingang und Spam beziehungsweise Junk-E-Mail). Codehop sendet, ändert, verschiebt, markiert oder löscht keine Mails.
 
-**Wohin Daten gehen.** Nirgendwohin außerhalb deiner Geräte. SMS gehen nur dann an deinen eigenen PC, wenn du die App mit dem Companion koppelst, und zwar über dein lokales Netz oder dein eigenes Tailscale-Netz. Anmelde-Tokens werden verschlüsselt gespeichert (Android Keystore, Erweiterungsspeicher des Browsers, Windows DPAPI).
+**Wohin Daten gehen.** Nirgendwohin außerhalb deiner Geräte. SMS mit Code gehen nur dann an deinen eigenen PC, wenn du die App mit dem Companion koppelst, und zwar über dein lokales Netz oder dein eigenes Tailscale-Netz; der Companion verwirft den SMS-Text direkt nach der Code-Suche. Gekoppelte Geräte melden sich gegenseitig, wenn ein Code benutzt wurde, nur mit dessen zufälliger ID. Anmelde-Tokens werden verschlüsselt gespeichert (Android Keystore, Erweiterungsspeicher des Browsers, Windows DPAPI).
 
-**Speicherdauer.** Codes: nur im Arbeitsspeicher, höchstens 10 Minuten. Mail-Inhalte: werden nicht gespeichert. Anmelde-Tokens: bis zur Abmeldung, Deinstallation oder zum Widerruf im Google- oder Microsoft-Konto.
+**Speicherdauer.** Codes: nur im Arbeitsspeicher, höchstens 10 Minuten; ein auf dem Handy kopierter Code wird bei Ablauf aus der Zwischenablage gelöscht. Mail-Inhalte und SMS-Texte: werden nicht gespeichert. Seiten, auf denen du in der Erweiterung das automatische Absenden ausgeschaltet hast: deren Domainnamen im lokalen Speicher der Erweiterung, bis du sie in den Optionen entfernst oder die Erweiterung deinstallierst. Anmelde-Tokens: bis zur Abmeldung, Deinstallation oder zum Widerruf im Google- oder Microsoft-Konto.
 
 **Chrome Web Store.** Die Erweiterung verarbeitet Mails (nur lokal, zur Code-Suche), die E-Mail-Adresse des angemeldeten Kontos, Anmelde-Tokens und die aktuelle Webseite (nur um ein Code-Feld und dessen Website zu erkennen). Daten werden nicht verkauft, nicht für fremde Zwecke genutzt oder weitergegeben und nicht zur Bewertung der Kreditwürdigkeit verwendet. Die Nutzung von Informationen aus Google-APIs entspricht der Chrome Web Store User Data Policy, einschließlich der Limited-Use-Anforderungen.
 

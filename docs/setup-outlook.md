@@ -10,7 +10,7 @@ There are two ways to connect a personal Microsoft mailbox (outlook.com, hotmail
 | **Where** | Android app and Chrome extension | Companion on a Windows PC |
 | **You need** | A personal Microsoft account | A personal Microsoft account, your own free app registration in Microsoft Entra, the companion installed |
 | **Access** | Microsoft Graph, `Mail.Read` (delegated) | Microsoft Graph, `Mail.Read` (delegated) |
-| **Speed** | App: every 15 s with the screen on, every 3 s while a code field is open. Extension: every 3 s while a code field is open. | Every 20 s, every 3 s for 2 minutes after a code field opens in Chrome |
+| **Speed** | App: every 20 s while the screen is on, every 3 s for 2 minutes after a code field or the app opens, not at all with the screen off. Extension: every 3 s while a code field is open. | Every 20 s, every 3 s for 2 minutes after a code field opens in Chrome |
 | **Status** | Works from version 1.2.0 | Works |
 
 ## Option 1: Direct sign-in
@@ -18,7 +18,7 @@ There are two ways to connect a personal Microsoft mailbox (outlook.com, hotmail
 **Time:** 1 minute
 
 - **Android app:** open **Accounts** and tap **Sign in with Microsoft**. See [Android setup](setup-android.md#3-sign-in-with-google-or-microsoft).
-- **Chrome extension:** open the options, then under **Konten** click **Mit Microsoft anmelden**. See [Chrome setup](setup-chrome.md#2-sign-in-with-google-or-microsoft).
+- **Chrome extension:** open the options, then under **Accounts** click **Sign in with Microsoft**. See [Chrome setup](setup-chrome.md#2-sign-in-with-google-or-microsoft).
 
 Both sign in against `login.microsoftonline.com/consumers` (personal accounts only) with OAuth 2.0 and PKCE, and read **Inbox** and **Junk Email** with the delegated scope `Mail.Read`. Nothing is marked as read, moved or deleted. Codes found in Junk Email are only suggested, never auto-submitted. To disconnect, sign out in the app or extension and remove the app at [account.live.com/consent/Manage](https://account.live.com/consent/Manage).
 
@@ -107,7 +107,7 @@ cd companion
 npm run setup -- outlook
 ```
 
-1. At `Anwendungs-ID:` (*application ID*), paste the client ID.
+1. At `Application ID:`, paste the client ID.
 2. The companion prints a device-code message:
 
    ```text
@@ -116,9 +116,11 @@ npm run setup -- outlook
    ```
 
 3. Open the page, enter the code, sign in with your Outlook account, and accept the permission prompt.
-4. The setup confirms with `OK: Angemeldet als you@outlook.com` (*signed in as …*).
+4. The setup confirms with `OK: Signed in as you@outlook.com. The sign-in stays stored encrypted.`
 
-Then start the companion with `npm start`. The log shows `[outlook]` status lines; the state `bereit` means *ready*, `schnell (Code-Feld offen)` means *fast polling, code field open*.
+Then start the companion with `npm start`. The log shows `[outlook]` status lines; the state `ready` means it is polling normally, `fast (code field open)` means fast polling while a code field is open in Chrome. Run `npm run doctor` for a read-only check of the whole setup.
+
+The companion's prompts and log lines are in English by default and in German when the system locale is German; set `CODEHOP_LANG=en` or `CODEHOP_LANG=de` to choose. This guide quotes the English text.
 
 ## Troubleshooting
 
@@ -128,10 +130,10 @@ The table below applies to the companion. For direct sign-in, see the troublesho
 |---|---|---|
 | **`AADSTS9002331`** | The registration's account type doesn't match the `/consumers` endpoint. | Register the app with **Personal Microsoft accounts only** (step 2). |
 | **`AADSTS7000218`** — *request body must contain `client_assertion` or `client_secret`* | Public client flows are off. | Set **Allow public client flows = Yes** and save (step 3). |
-| `Das sieht nicht wie eine Anwendungs-ID aus` | The pasted value isn't a GUID. | Copy the **Application (client) ID** from *Overview*. |
-| `Nicht angemeldet – "npm run setup" ausführen` | No account in the token cache. | Run `npm run setup -- outlook`. |
-| `Anmeldung abgelaufen – "npm run setup -- outlook" ausführen` | Refresh token expired or revoked (e.g. after a password change or revoking consent). | Sign in again with `npm run setup -- outlook`. |
-| `Microsoft drosselt (429), warte 30s` | Graph is throttling. | Nothing; the companion waits and resumes. |
+| `That does not look like an application ID` | The pasted value isn't a GUID. | Copy the **Application (client) ID** from *Overview*. |
+| `Not signed in - run "npm run setup"` | No account in the token cache. | Run `npm run setup -- outlook`. |
+| `Sign-in expired - run "npm run setup -- outlook"` | Refresh token expired or revoked (e.g. after a password change or revoking consent). | Sign in again with `npm run setup -- outlook`. |
+| `Microsoft is throttling (429), waiting 30s` | Graph is throttling. | Nothing; the companion waits and resumes. |
 | `Graph 401` / `Graph 403` | Token lacks `Mail.Read`. | Check step 4, then sign in again. |
 | You can't find **App registrations** or get *access denied* | You are in the *Microsoft Services* directory. | See step 1. |
 
