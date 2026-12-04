@@ -10,8 +10,9 @@ const { simpleParser } = require('mailparser');
  * the message. A message shorter than that (most code mails) has then arrived whole and is read as it is: one round
  * trip, as before. For a longer one, planBody() picks from the BODYSTRUCTURE the parts mailparser turns into
  * mail.text / mail.html (inline text/plain, text/html and message/delivery-status parts, inline embedded messages),
- * and a second FETCH loads a few header fields and only those parts, each capped at PART_CAP bytes. buildSource() puts
- * them back together into a small RFC 822 message with the same MIME tree minus the attachments, which simpleParser
+ * and a second FETCH loads a few header fields and only those parts, each capped at PART_CAP bytes (text/html parts
+ * at HTML_PART_CAP). buildSource() puts them back together into a small RFC 822 message with the same MIME tree minus
+ * the attachments, which simpleParser
  * reads to the same from, subject, Authentication-Results and text as the whole message: mailparser never takes text
  * from an attachment, so leaving them out changes nothing. HTML alternatives of a text/plain part are loaded only if
  * the text turns out empty (see readMail()).
@@ -21,6 +22,10 @@ const { simpleParser } = require('mailparser');
 const WHOLE_BELOW = 64 * 1024;
 // Per text part. A code is near the top of a mail; a huge part must not stall the loop or fill the memory.
 const PART_CAP = 256 * 1024;
+// Per text/html part, lower: HTML is read only when there is no plain text, and html-to-text needs many times the
+// size of the HTML in memory (converting a 256 KB part took about 40 MB more RSS, a 64 KB one about 7 MB).
+// 128 KB still reaches a code placed after a large <style> block in the head of an HTML-only mail.
+const HTML_PART_CAP = 128 * 1024;
 // When the server sends no usable BODYSTRUCTURE, the start of the raw message is read instead (bounded as well).
 const SOURCE_CAP = 1024 * 1024;
 // More text parts than this in one mail is not a real mail; the rest are left out.
@@ -102,7 +107,7 @@ function planBody(bodyStructure, { plainFirst = false } = {}) {
       texts++;
       if (node.type === 'text/plain' && node.size > 0) plain = true;
       bodyKey = messageRoot === null ? node.part : messageRoot ? `${messageRoot}.TEXT` : 'TEXT';
-      items.push({ key: bodyKey, maxLength: PART_CAP });
+      items.push({ key: bodyKey, maxLength: node.type === 'text/html' ? HTML_PART_CAP : PART_CAP });
     }
     // The content header of a message root is part of the message header; any other part has its own
     let mimeKey = null;
@@ -227,4 +232,4 @@ async function readMail(client, m, { wholeBelow = WHOLE_BELOW } = {}) {
   return simpleParser(await fetchSource(client, m, planBody(m.bodyStructure)), PARSE_OPTIONS);
 }
 
-module.exports = { META_QUERY, ROOT_HEADERS, WHOLE_BELOW, PART_CAP, SOURCE_CAP, MAX_TEXT_PARTS, planBody, buildSource, fetchSource, readMail };
+module.exports = { META_QUERY, ROOT_HEADERS, WHOLE_BELOW, PART_CAP, HTML_PART_CAP, SOURCE_CAP, MAX_TEXT_PARTS, planBody, buildSource, fetchSource, readMail };

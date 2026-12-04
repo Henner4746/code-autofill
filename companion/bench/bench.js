@@ -8,11 +8,12 @@
 //   npm run bench -- --root <dir>       benchmark another checkout of companion/ (needs its node_modules)
 //   npm run bench -- --install          also time "npm ci" in a temporary directory (uses the npm cache)
 //   npm run bench -- --only gmail,throughput   run only these sections (require, startup, memory, throughput,
-//                                       gmail, latency, modules, idle)
+//                                       gmail, outlook, latency, modules, idle)
 //
 // Nothing here touches the user's configuration: the real companion is started with CODE_AUTOFILL_HOME set to
 // a temporary directory, on an ephemeral port bound to 127.0.0.1, without Gmail or Outlook. The Gmail section runs
-// src/sources/gmail.js against a fake IMAP server in a child process (bench/gmail.js); nothing goes to the network.
+// src/sources/gmail.js against a fake IMAP server in a child process (bench/gmail.js), the Outlook section runs
+// src/sources/outlook.js against a fake Microsoft Graph (bench/outlook.js); nothing goes to the network.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -32,6 +33,7 @@ const ROOT = path.resolve(option('--root', path.join(__dirname, '..')));
 const IDLE_S = Number(option('--idle', QUICK ? 5 : 60));
 const REPS = QUICK ? 3 : 7;
 const GMAIL_N = QUICK ? 5 : 50;
+const OUTLOOK_N = QUICK ? 5 : 20;
 const ONLY = option('--only', '').split(',').filter(Boolean);
 const LAT_N = QUICK ? 50 : 200;
 const results = { root: ROOT, node: process.version, platform: `${process.platform}-${process.arch}`, date: new Date().toISOString() };
@@ -356,6 +358,29 @@ function gmail() {
   results.gmail = out;
 }
 
+// --------------------------------------------------------------------------------------------------- Outlook
+function outlook() {
+  const RTT_MS = 30;
+  const MBIT = 50;
+  section(`Outlook: polls of src/sources/outlook.js, fake Microsoft Graph (${RTT_MS} ms RTT, ${MBIT} Mbit/s), ${OUTLOOK_N} polls each`);
+  const { SCENARIOS } = require('./outlook');
+  const out = {};
+  const kb = (b) => `${(b / 1024).toFixed(1)} KB`;
+  for (const name of Object.keys(SCENARIOS)) {
+    const r = spawnSync(process.execPath, ['--expose-gc', path.join(__dirname, 'outlook.js'), ROOT, name, String(OUTLOOK_N), String(RTT_MS), String(MBIT)], { cwd: ROOT, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`outlook bench ${name} failed: ${r.stderr}`);
+    const m = JSON.parse(r.stdout.trim().split('\n').pop());
+    out[name] = m;
+    const kinds = Object.entries(m.kinds).map(([k, v]) => `${v} ${k}`).join(', ');
+    console.log(`  ${name}`);
+    row('    per poll: wall (modelled network)', `${ms(m.wallMs)} ms${m.toCodeMs != null ? `, new mail handed on after ${ms(m.toCodeMs)} ms` : ''}${m.found ? '' : '   CODE NOT FOUND'}`);
+    row('    per poll: fetched from Graph', `${kb(m.bytesPerPoll)} in ${m.requestsPerPoll} requests (${kinds})`);
+    row('    per poll: CPU', `${ms(m.cpuMs)} ms`);
+    if (m.warnings.length) row('    warnings', m.warnings.join(' | '));
+  }
+  results.outlook = out;
+}
+
 // ------------------------------------------------------------------------------------------------ node_modules
 function dirSize(dir) {
   let bytes = 0;
@@ -402,6 +427,7 @@ async function main() {
   if (run('memory')) await memory();
   if (run('throughput')) throughput();
   if (run('gmail')) gmail();
+  if (run('outlook')) outlook();
   if (run('latency')) await latency();
   if (run('modules')) modules();
   if (run('idle')) await idle();

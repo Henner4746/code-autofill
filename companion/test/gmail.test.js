@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { simpleParser } = require('mailparser');
 const { FakeGmail } = require('../bench/fake-imap');
-const { META_QUERY, ROOT_HEADERS, WHOLE_BELOW, PART_CAP, planBody, buildSource, readMail } = require('../src/sources/gmail-body');
+const { META_QUERY, ROOT_HEADERS, WHOLE_BELOW, PART_CAP, HTML_PART_CAP, planBody, buildSource, readMail } = require('../src/sources/gmail-body');
 const { startGmail } = require('../src/sources/gmail');
 const { t } = require('../src/i18n');
 
@@ -395,10 +395,39 @@ Content-Disposition: inline
 `));
   const { mail, bytes } = await fetchLikeGmail(new FakeGmail(), raw, { partByPart: false });
   assert.ok(raw.length > 2 * 1024 * 1024);
-  assert.ok(bytes <= WHOLE_BELOW + 2 * PART_CAP + 4096, `fetched ${bytes} bytes`);
+  assert.ok(bytes <= WHOLE_BELOW + PART_CAP + HTML_PART_CAP + 4096, `fetched ${bytes} bytes`);
   assert.match(mail.text, /^Dein Bestätigungscode: 873421\nZeile 0 /);
   const full = await read(raw);
   assert.ok(full.text.startsWith(mail.text.split('\n').slice(0, 1000).join('\n')));
+});
+
+test('gmail body: an HTML part is capped lower than a text part, the code at the top is still found', async () => {
+  assert.ok(HTML_PART_CAP < PART_CAP);
+  const filler = '<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor.</p>\n'.repeat(36000);
+  const single = toBuf(crlf(`${HEAD}Content-Type: text/html; charset=utf-8\n\n<p>${u8('Dein Bestätigungscode')}: <b>482913</b>.</p>\n${filler}`));
+  const { mail, bytes, fetches } = await fetchLikeGmail(new FakeGmail(), single, { partByPart: false });
+  assert.ok(single.length > 3 * 1024 * 1024);
+  assert.deepEqual(fetches[1].query.bodyParts, [{ key: 'TEXT', maxLength: HTML_PART_CAP }]);
+  assert.ok(bytes <= WHOLE_BELOW + HTML_PART_CAP + 4096, `fetched ${bytes} bytes`);
+  assert.match(mail.text, /^Dein Bestätigungscode: 482913\.\n/);
+  const full = await read(single);
+  assert.ok(full.text.startsWith(mail.text.split('\n').slice(0, 500).join('\n')));
+
+  // Next to a text/plain part the caps stay per type
+  const plan = planBody({
+    type: 'multipart/mixed',
+    childNodes: [
+      { part: '1', type: 'text/plain', size: 10 },
+      { part: '2', type: 'text/html', size: 10, disposition: 'inline' },
+    ],
+  });
+  assert.deepEqual(
+    plan.items.filter((i) => typeof i !== 'string'),
+    [
+      { key: '1', maxLength: PART_CAP },
+      { key: '2', maxLength: HTML_PART_CAP },
+    ]
+  );
 });
 
 test('gmail body: works when the server answers .MIME sections with nothing', async () => {

@@ -60,7 +60,7 @@ function watchFolder({ user, pass, specialUse, onMessage, log, ImapClient }) {
     }
   }
 
-  // Kleine Mails kommen ganz, von großen nur Kopfzeilen und Textteile (je höchstens 256 KB) – siehe gmail-body.js
+  // Kleine Mails kommen ganz, von großen nur Kopfzeilen und Textteile (Text je höchstens 256 KB, HTML 128 KB) – siehe gmail-body.js
   async function handle(c, m) {
     const mail = await readMail(c, m);
     const fromAddr = mail.from && mail.from.value && mail.from.value[0];
