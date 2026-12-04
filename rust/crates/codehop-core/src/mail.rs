@@ -83,6 +83,64 @@ fn unfold(s: &str) -> String {
     out.trim().to_string()
 }
 
+/// A normalised message and what the normaliser knows about it beyond [`Message`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Parsed {
+    pub message: Message,
+    /// The text is the conversion of an HTML part: there was no text/plain part with text. The companion loads
+    /// the HTML alternatives of a large mail in a second fetch only then (`gmail-body.js`).
+    pub text_from_html: bool,
+    /// Gmail: the user sent it, or it is a draft (always false for the other sources).
+    pub skip: bool,
+}
+
+/// Line breaks as Node's mailparser and the extension hand them on: `\r\n` and a lone `\r` become `\n`.
+fn unify_line_breaks(s: String) -> String {
+    if !s.contains('\r') {
+        return s;
+    }
+    s.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// mail-parser 0.11 subtracts below zero (a panic in debug builds, a stray "-" in release builds) when a
+/// quoted-printable part ends with a soft line break right before its boundary ("=" CRLF "--boundary"). An empty
+/// line is put between them: the soft break then joins an empty line, whose line break belongs to the boundary,
+/// so the decoded text is the same (Node's mailparser gives it for the original). Only messages that use
+/// quoted-printable at all are touched; anything else is returned as it is.
+fn guard_soft_breaks(raw: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    const QP: &[u8] = b"quoted-printable";
+    let uses_qp = raw.windows(QP.len()).any(|w| w.eq_ignore_ascii_case(QP));
+    // Positions right after the line break of a line that ends in '=' (plus blanks) and is followed by "--"
+    let mut inserts: Vec<(usize, bool)> = Vec::new();
+    if uses_qp {
+        for (i, w) in raw.windows(3).enumerate() {
+            if w[0] != b'\n' || w[1] != b'-' || w[2] != b'-' {
+                continue;
+            }
+            let crlf = i > 0 && raw[i - 1] == b'\r';
+            let mut j = if crlf { i - 1 } else { i };
+            while j > 0 && matches!(raw[j - 1], b' ' | b'\t') {
+                j -= 1;
+            }
+            if j > 0 && raw[j - 1] == b'=' {
+                inserts.push((i + 1, crlf));
+            }
+        }
+    }
+    if inserts.is_empty() {
+        return std::borrow::Cow::Borrowed(raw);
+    }
+    let mut out = Vec::with_capacity(raw.len() + inserts.len() * 2);
+    let mut from = 0;
+    for (at, crlf) in inserts {
+        out.extend_from_slice(&raw[from..at]);
+        out.extend_from_slice(if crlf { b"\r\n" } else { b"\n" });
+        from = at;
+    }
+    out.extend_from_slice(&raw[from..]);
+    std::borrow::Cow::Owned(out)
+}
+
 /// A raw RFC 822 message (as IMAP delivers it) as a [`Message`]. The text/plain parts are the text; only when
 /// there are none (or they are empty) the HTML parts are converted. `internal_date` is the server's arrival time
 /// (IMAP INTERNALDATE); without it the Date header is used, without that `now_ms`.
@@ -94,6 +152,18 @@ pub fn from_rfc822(
     spam: bool,
     now_ms: i64,
 ) -> Message {
+    parse_rfc822(raw, source, id, internal_date, spam, now_ms).message
+}
+
+/// [`from_rfc822`], also saying whether the text came from HTML.
+pub fn parse_rfc822(
+    raw: &[u8],
+    source: Source,
+    id: &str,
+    internal_date: Option<i64>,
+    spam: bool,
+    now_ms: i64,
+) -> Parsed {
     let mut msg = Message {
         source,
         id: id.into(),
@@ -101,11 +171,15 @@ pub fn from_rfc822(
         received_at: internal_date.unwrap_or(0),
         ..Message::default()
     };
-    let Some(mail) = MessageParser::default().parse(raw) else {
+    let raw = guard_soft_breaks(raw);
+    let Some(mail) = MessageParser::default().parse(raw.as_ref()) else {
         if msg.received_at == 0 {
             msg.received_at = now_ms;
         }
-        return msg;
+        return Parsed {
+            message: msg,
+            ..Parsed::default()
+        };
     };
     if let Some(addr) = mail.from().and_then(|a| a.first()) {
         msg.from = addr.address().unwrap_or("").to_lowercase();
@@ -129,7 +203,8 @@ pub fn from_rfc822(
         })
         .collect();
     let text = plain.join("\n");
-    msg.text = if js::trim(&text).is_empty() {
+    let mut text_from_html = false;
+    msg.text = unify_line_breaks(if js::trim(&text).is_empty() {
         let html: Vec<String> = mail
             .html_bodies()
             .filter_map(|p| match &p.body {
@@ -140,11 +215,12 @@ pub fn from_rfc822(
         if html.is_empty() {
             text
         } else {
+            text_from_html = true;
             html_to_text(&html.join("\n"))
         }
     } else {
         text
-    };
+    });
     if msg.received_at == 0 {
         msg.received_at = mail
             .date()
@@ -152,7 +228,11 @@ pub fn from_rfc822(
             .filter(|&t| t != 0)
             .unwrap_or(now_ms);
     }
-    msg
+    Parsed {
+        message: msg,
+        text_from_html,
+        skip: false,
+    }
 }
 
 // ---------------------------------------------------------------------------------------------- Gmail API
@@ -214,7 +294,8 @@ fn headers_named(headers: &Value, name: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn gmail_body(payload: &Value) -> String {
+/// The body text and whether it was converted from HTML.
+fn gmail_body(payload: &Value) -> (String, bool) {
     fn walk(p: &Value, plain: &mut Option<String>, html: &mut Option<String>) {
         let mime = str_of(p, "mimeType").to_lowercase();
         let data = p.get("body").map_or("", |b| str_of(b, "data"));
@@ -233,14 +314,24 @@ fn gmail_body(payload: &Value) -> String {
     }
     let (mut plain, mut html) = (None, None);
     walk(payload, &mut plain, &mut html);
-    match plain.filter(|p| !p.is_empty()) {
-        Some(p) => p,
-        None => html_to_text(html.as_deref().unwrap_or("")),
+    match (plain.filter(|p| !p.is_empty()), html) {
+        (Some(p), _) => (p, false),
+        (None, Some(h)) => (html_to_text(&h), true),
+        (None, None) => (String::new(), false),
     }
 }
 
 /// A Gmail API message (`users.messages.get`, `format=full`).
 pub fn from_gmail(m: &Value, now_ms: i64) -> GmailMessage {
+    let p = parse_gmail(m, now_ms);
+    GmailMessage {
+        message: p.message,
+        skip: p.skip,
+    }
+}
+
+/// [`from_gmail`], also saying whether the text came from HTML.
+pub fn parse_gmail(m: &Value, now_ms: i64) -> Parsed {
     let payload = m.get("payload").unwrap_or(&Value::Null);
     let headers = payload.get("headers").unwrap_or(&Value::Null);
     let first = |n: &str| {
@@ -255,8 +346,9 @@ pub fn from_gmail(m: &Value, now_ms: i64) -> GmailMessage {
         .and_then(Value::as_array)
         .map(|l| l.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default();
-    let text = gmail_body(payload);
+    let (text, mut text_from_html) = gmail_body(payload);
     let text = if text.is_empty() {
+        text_from_html = false;
         str_of(m, "snippet").to_string()
     } else {
         text
@@ -268,18 +360,19 @@ pub fn from_gmail(m: &Value, now_ms: i64) -> GmailMessage {
     }
     .filter(|t| t.is_finite() && *t != 0.0)
     .map_or(now_ms, |t| t as i64);
-    GmailMessage {
+    Parsed {
         message: Message {
             source: Source::Gmail,
             id: str_of(m, "id").to_string(),
             from,
             from_name,
             subject: first("subject"),
-            text,
+            text: unify_line_breaks(text),
             received_at,
             auth_results: headers_named(headers, "authentication-results"), // order as in the header: topmost first
             spam: labels.contains(&"SPAM"),
         },
+        text_from_html,
         skip: labels.contains(&"SENT") || labels.contains(&"DRAFT"),
     }
 }
@@ -334,6 +427,11 @@ pub fn gmail_history(r: &Value) -> GmailHistory {
 /// A Microsoft Graph message (`id, subject, from, receivedDateTime, body`, optionally
 /// `internetMessageHeaders`). `spam`: it was listed from the Junk Email folder.
 pub fn from_graph(m: &Value, spam: bool, now_ms: i64) -> Message {
+    parse_graph(m, spam, now_ms).message
+}
+
+/// [`from_graph`], also saying whether the text came from HTML.
+pub fn parse_graph(m: &Value, spam: bool, now_ms: i64) -> Parsed {
     let addr = m
         .get("from")
         .and_then(|f| f.get("emailAddress"))
@@ -345,16 +443,18 @@ pub fn from_graph(m: &Value, spam: bool, now_ms: i64) -> Message {
     } else {
         content.to_string()
     };
+    let text_from_html = !content.is_empty()
+        && body.is_some_and(|b| str_of(b, "contentType").eq_ignore_ascii_case("html"));
     if body.is_some_and(|b| str_of(b, "contentType").eq_ignore_ascii_case("html")) {
         text = html_to_text(&text);
     }
-    Message {
+    let message = Message {
         source: Source::Outlook,
         id: str_of(m, "id").to_string(),
         from: str_of(addr, "address").to_lowercase(),
         from_name: str_of(addr, "name").to_string(),
         subject: str_of(m, "subject").to_string(),
-        text,
+        text: unify_line_breaks(text),
         received_at: parse_rfc3339_ms(str_of(m, "receivedDateTime"))
             .filter(|&t| t != 0)
             .unwrap_or(now_ms),
@@ -364,6 +464,11 @@ pub fn from_graph(m: &Value, spam: bool, now_ms: i64) -> Message {
             .map(auth_results_from_headers)
             .unwrap_or_default(),
         spam,
+    };
+    Parsed {
+        message,
+        text_from_html,
+        skip: false,
     }
 }
 
@@ -445,6 +550,13 @@ const LF: char = 0x0a as char;
 const CR: char = 0x0d as char;
 
 const SKIPPED: &[&str] = &["script", "style", "head", "title", "template", "noscript"];
+/// Inline elements: as in html-to-text their tags add no space, so "<b>482913</b>." stays "482913." and
+/// "<span>48</span><span>2913</span>" is "482913", as the reader sees it.
+const INLINE: &[&str] = &[
+    "a", "abbr", "acronym", "b", "bdi", "bdo", "big", "cite", "code", "data", "del", "dfn", "em",
+    "font", "i", "ins", "kbd", "label", "mark", "nobr", "q", "s", "samp", "small", "span",
+    "strike", "strong", "sub", "sup", "time", "tt", "u", "var", "wbr",
+];
 const BLOCKS: &[&str] = &[
     "address",
     "article",
@@ -559,9 +671,9 @@ fn decode_entity(s: &str) -> Option<(String, usize)> {
     Some((text, end + 1))
 }
 
-/// Turns the HTML of a mail into readable text: scripts, styles and the head are dropped, block elements and
-/// `<br>` end lines, other tags become spaces, entities are decoded, whitespace runs become one space, blank
-/// lines are removed.
+/// Turns the HTML of a mail into readable text: scripts, styles, the head and comments are dropped, block elements
+/// and `<br>` end lines, inline elements (`<b>`, `<span>`, `<a>` ...) leave nothing, other tags become spaces,
+/// entities are decoded, whitespace runs become one space, blank lines are removed.
 pub fn html_to_text(html: &str) -> String {
     let mut out = String::with_capacity(html.len() / 2);
     let lower = html.to_ascii_lowercase();
@@ -569,8 +681,8 @@ pub fn html_to_text(html: &str) -> String {
     while i < html.len() {
         let rest = &html[i..];
         if rest.starts_with("<!--") {
+            // Comments leave nothing, as in html-to-text ("123<!-- x -->456" is "123456")
             i += rest.find("-->").map_or(rest.len(), |e| e + 3);
-            out.push(' ');
             continue;
         }
         if let Some(after) = rest.strip_prefix('<') {
@@ -597,10 +709,9 @@ pub fn html_to_text(html: &str) -> String {
                         }
                         None => i = html.len(),
                     }
-                    out.push(' ');
                 } else if BLOCKS.contains(&name.as_str()) {
-                    out.push('\n');
-                } else {
+                    out.push(LF);
+                } else if !INLINE.contains(&name.as_str()) {
                     out.push(' ');
                 }
                 continue;
@@ -897,7 +1008,7 @@ mod tests {
         );
         assert_eq!(
             html_to_text("a<!-- 999999 -->b &amp; &lt;c&gt; &unknown; &#xFFFFFFF; 1 < 2"),
-            "a b & <c> &unknown; &#xFFFFFFF; 1 < 2"
+            "ab & <c> &unknown; &#xFFFFFFF; 1 < 2"
         );
         assert_eq!(
             html_to_text("<a href=\"https://x.example/?c=777777\">Sign in</a>"),
@@ -950,5 +1061,125 @@ MIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"b\"\r\n\r\n
             (g.from.as_str(), g.text.as_str(), g.received_at),
             ("", "", T0)
         );
+    }
+
+    #[test]
+    fn html_inline_elements_add_no_space() {
+        assert_eq!(
+            html_to_text("<p>Dein Code: <b>482913</b>.</p>"),
+            "Dein Code: 482913."
+        );
+        assert_eq!(
+            html_to_text("<p>Code: <strong><span>482913</span></strong>, gültig 10 Minuten</p>"),
+            "Code: 482913, gültig 10 Minuten"
+        );
+        assert_eq!(
+            html_to_text("Code <span>48</span><span>2913</span>!"),
+            "Code 482913!"
+        );
+        assert_eq!(
+            html_to_text("<a href=\"https://x.example/\">Anmelden</a>."),
+            "Anmelden."
+        );
+        assert_eq!(
+            html_to_text("<table><tr><td>Code</td><td>482913</td></tr></table>"),
+            "Code 482913"
+        );
+        assert_eq!(html_to_text("Code<img src=\"x.png\">482913"), "Code 482913");
+        assert_eq!(html_to_text("123<!-- x -->456 <b>x</b> ."), "123456 x .");
+        assert_eq!(html_to_text("a<script>1</script>b"), "ab");
+    }
+
+    #[test]
+    fn line_breaks_are_unified() {
+        let raw = "From: a@b.de\r\nSubject: Code\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nBestätigungscode: 739104\r\nGrüße\rEnde\r\n";
+        let m = from_rfc822(raw.as_bytes(), Source::Gmail, "x", None, false, T0);
+        assert_eq!(m.text, "Bestätigungscode: 739104\nGrüße\nEnde\n");
+        let g = json!({ "id": "g", "payload": { "mimeType": "text/plain", "body": { "data": b64url("Code: 1\r\n2") } } });
+        assert_eq!(from_gmail(&g, T0).message.text, "Code: 1\n2");
+        let o =
+            json!({ "id": "o", "body": { "contentType": "text", "content": "Code: 1\r\n2\r" } });
+        assert_eq!(from_graph(&o, false, T0).text, "Code: 1\n2\n");
+        // Extraction does not change: it unified line breaks itself
+        let crlf = "Ihr Code\r\n\r\n482913\r\nGrüße";
+        assert_eq!(
+            crate::extract::extract_code_for_year(crlf, 2026),
+            crate::extract::extract_code_for_year(&unify_line_breaks(crlf.into()), 2026)
+        );
+    }
+
+    #[test]
+    fn text_from_html_flag() {
+        let plain = "From: a@b.de\r\nContent-Type: text/plain\r\n\r\nCode 1";
+        assert!(
+            !parse_rfc822(plain.as_bytes(), Source::Gmail, "x", None, false, T0).text_from_html
+        );
+        let html = "From: a@b.de\r\nContent-Type: text/html\r\n\r\n<p>Code 1</p>";
+        let p = parse_rfc822(html.as_bytes(), Source::Gmail, "x", None, false, T0);
+        assert!(p.text_from_html);
+        assert_eq!(p.message.text, "Code 1");
+
+        let mut g = gmail_msg();
+        assert!(!parse_gmail(&g, T0).text_from_html);
+        g["payload"]["parts"] = json!([{ "mimeType": "text/plain", "body": { "data": "" } }, { "mimeType": "text/html", "body": { "data": b64url("<p>Code 2</p>") } }]);
+        let p = parse_gmail(&g, T0);
+        assert!(p.text_from_html);
+        assert_eq!(p.message.text, "Code 2");
+        g["labelIds"] = json!(["DRAFT"]);
+        assert!(parse_gmail(&g, T0).skip);
+        g["payload"]["parts"] = json!([]);
+        g["snippet"] = json!("Snippet 3");
+        let p = parse_gmail(&g, T0);
+        assert!(!p.text_from_html);
+        assert_eq!(p.message.text, "Snippet 3");
+
+        let o = json!({ "id": "o", "body": { "contentType": "html", "content": "<b>Code 4</b>" } });
+        assert!(parse_graph(&o, false, T0).text_from_html);
+        let o = json!({ "id": "o", "body": { "contentType": "text", "content": "Code 4" } });
+        assert!(!parse_graph(&o, false, T0).text_from_html);
+    }
+
+    /// mail-parser 0.11 overflows on a quoted-printable soft line break right before the boundary (a panic in
+    /// debug builds): the companion's fixture "empty text/plain next to HTML".
+    #[test]
+    fn quoted_printable_soft_break_before_boundary() {
+        let raw = "From: Bank <alerts@bank.example>\r\nSubject: Code\r\nMIME-Version: 1.0\r\n\
+Content-Type: multipart/alternative; boundary=\"alt-5\"\r\n\r\n\
+--alt-5\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=\r\n\
+--alt-5\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n\
+<p>Dein Code: <b>482913</b>.</p>\r\n--alt-5--\r\n";
+        let p = parse_rfc822(raw.as_bytes(), Source::Gmail, "x", None, false, T0);
+        assert!(p.text_from_html);
+        assert_eq!(p.message.text, "Dein Code: 482913.");
+        // The same with LF line breaks and blanks after the '='
+        let lf = raw
+            .replace("=\r\n--alt-5", "=  \r\n--alt-5")
+            .replace("\r\n", "\n");
+        let p = parse_rfc822(lf.as_bytes(), Source::Gmail, "x", None, false, T0);
+        assert_eq!(p.message.text, "Dein Code: 482913.");
+        // A soft break after text keeps the text: "Code 1=" + boundary is "Code 1"
+        let text = raw.replace(
+            "\r\n=\r\n--alt-5\r\nContent-Type: text/html",
+            "\r\nCode 482913=\r\n--alt-5\r\nContent-Type: text/html",
+        );
+        let p = parse_rfc822(text.as_bytes(), Source::Gmail, "x", None, false, T0);
+        assert!(!p.text_from_html);
+        assert_eq!(p.message.text, "Code 482913");
+    }
+
+    #[test]
+    fn soft_break_guard_leaves_other_parts_alone() {
+        // A base64 part ending in padding before the boundary, in a message that also uses quoted-printable
+        let raw = "From: a@b.de\r\nContent-Type: multipart/mixed; boundary=\"m\"\r\n\r\n\
+--m\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nCode: 4829=\r\n13\r\n\
+--m\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\nQ29kZSAy\r\nPQ==\r\n--m--\r\n";
+        let m = from_rfc822(raw.as_bytes(), Source::Gmail, "x", None, false, T0);
+        assert_eq!(m.text, "Code: 482913\nCode 2=");
+        // Without quoted-printable nothing is touched
+        let plain = b"From: a@b.de\r\n\r\nx=\r\n--y";
+        assert!(matches!(
+            guard_soft_breaks(plain),
+            std::borrow::Cow::Borrowed(_)
+        ));
     }
 }

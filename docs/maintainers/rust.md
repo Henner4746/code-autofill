@@ -152,11 +152,13 @@ pub use store::{Code, CodeStore}; pub enum Source { Sms, Gmail, Outlook }`
 ### mail
 
 - `struct Message { source: Source, id, from, from_name, subject, text: String, received_at: i64, auth_results: Vec<String>, spam: bool }` (`Default`; missing JSON fields default); `Message::sms(id, from, text, received_at)`, `Message::full_text()`.
-- `fn from_rfc822(raw: &[u8], source: Source, id: &str, internal_date: Option<i64>, spam: bool, now_ms: i64) -> Message`: text parts preferred, HTML converted only without text.
+- `fn from_rfc822(raw: &[u8], source: Source, id: &str, internal_date: Option<i64>, spam: bool, now_ms: i64) -> Message`: text parts preferred, HTML converted only without text. Quoted-printable soft line breaks right before a boundary are guarded (mail-parser 0.11 overflowed on them).
+- `struct Parsed { message: Message, text_from_html: bool, skip: bool }`; `fn parse_rfc822(..same as from_rfc822..) -> Parsed`, `fn parse_gmail(json, now_ms) -> Parsed`, `fn parse_graph(json, spam, now_ms) -> Parsed`: the same messages plus `text_from_html` (no text/plain part with text, the text is converted HTML). A flag on `Message` itself would break the struct literals other crates write.
+- `Message.text` from all three sources has `\n` line breaks only (`\r\n` and a lone `\r` become `\n`, as in Node's mailparser); extraction gives the same results either way.
 - `struct GmailMessage { message: Message, skip: bool }` (skip: SENT or DRAFT); `fn from_gmail(json: &serde_json::Value, now_ms: i64) -> GmailMessage`.
 - `fn from_graph(json: &serde_json::Value, spam: bool, now_ms: i64) -> Message`, `fn auth_results_from_headers(headers: &serde_json::Value) -> Vec<String>`.
 - `struct GmailHistory { ids: Vec<String>, history_id: Option<String> }`, `fn gmail_history(json: &serde_json::Value) -> GmailHistory`.
-- `fn html_to_text(html: &str) -> String`, `fn parse_address(v: &str) -> (String, String)` (name, lower-case address), `fn b64url_to_utf8(data: &str) -> String`, `fn parse_rfc3339_ms(s: &str) -> Option<i64>`.
+- `fn html_to_text(html: &str) -> String` (block elements and `<br>` make lines, inline elements such as `<b>`, `<span>`, `<a>` add no space, comments and scripts leave nothing), `fn parse_address(v: &str) -> (String, String)` (name, lower-case address), `fn b64url_to_utf8(data: &str) -> String`, `fn parse_rfc3339_ms(s: &str) -> Option<i64>`.
 
 ### schedule
 
