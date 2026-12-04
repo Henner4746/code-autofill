@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.LocaleList
 
 object Notifier {
     const val CH_CODES = "codes"
@@ -15,7 +16,21 @@ object Notifier {
     const val CH_CODES_QUIET = "codes_quiet"
     const val SYNC_ID = NotificationIds.SYNC
 
+    /** Locales the channels were last created for; they are created again only when the language changes. */
+    @Volatile private var channelsLocales: LocaleList? = null
+
+    /**
+     * Creates the channels, or renames them after a language change. Each call is three binder calls, so it runs
+     * once per process and language instead of before every notification.
+     */
     fun channels(ctx: Context) {
+        val locales = ctx.resources.configuration.locales
+        if (locales == channelsLocales) return
+        createChannels(ctx)
+        channelsLocales = locales
+    }
+
+    private fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_CODES, ctx.getString(R.string.ch_codes_name), NotificationManager.IMPORTANCE_HIGH).apply {
             description = ctx.getString(R.string.ch_codes_desc)

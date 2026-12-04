@@ -86,7 +86,9 @@ class AuthPersist(private val store: Store) {
         return true
     }
 
-    private fun json(name: String): String? =
+    /** The stored JSON, or null without an account. Read from the store once, then the same String until it changes. */
+    @Synchronized
+    fun json(name: String): String? =
         if (cache.containsKey(name)) cache[name] else store.load(name).also { cache[name] = it }
 
     private fun bump(name: String) {

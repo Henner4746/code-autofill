@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.Editable
 import android.text.SpannableString
@@ -38,15 +39,21 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * The main screen (layout in res/layout/activity_main.xml): the latest code first, then earlier codes, setup,
  * accounts, the clipboard switch, advanced settings and privacy. A one-second tick keeps the expiry, the ages
  * and the status current while the screen is visible; sections are rebuilt only when their content changed,
- * so TalkBack focus and typed text are not lost.
+ * so TalkBack focus and typed text are not lost. The tick itself stays cheap: texts are set only when they change,
+ * and permissions and system settings are read again when the screen comes back or gets focus, otherwise
+ * every few seconds (see [readSystem]).
  */
 class MainActivity : Activity() {
-    private lateinit var prefs: Prefs
+    /** First used after the layout is inflated, by when [onCreate]'s background task has opened the file. */
+    private val prefs by lazy { Prefs(this) }
 
     private lateinit var status: TextView
     private lateinit var hero: View
@@ -95,7 +102,28 @@ class MainActivity : Activity() {
     private var accountsKey = ""
     private var sourcesKey = ""
     private var heroShown: Code? = null
-    private val earlierRows = mutableListOf<Pair<Code, View>>()
+    private val earlierRows = mutableListOf<Row>()
+
+    /** An earlier code on screen, with the meta line last set, so the tick only touches it once a minute. */
+    private class Row(val code: Code, val view: View, val meta: TextView) {
+        var metaText = ""
+    }
+
+    /** Permissions and system settings the checklist and the header show (see [readSystem]). */
+    private class SystemState(
+        val sms: Boolean,
+        val smsBlocked: Boolean,
+        val notifications: Boolean,
+        val battery: Boolean,
+        val autofill: Boolean,
+    )
+
+    /** Last [readSystem] result and when it was read (uptime); null means "read again on the next refresh". */
+    private var system: SystemState? = null
+    private var systemReadAt = 0L
+
+    /** A hardware feature: it cannot change while the app runs. */
+    private val hasTelephony by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY) }
 
     private var setupExpanded = false
 
@@ -124,13 +152,19 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        prefs = Prefs(this)
-        Notifier.channels(this)
+        // Off the main thread and while the layout is inflated: opening the settings file, the first look at the
+        // stored sign-ins (which decrypts them with the Keystore; later reads come from memory) and creating the
+        // notification channels (three binder calls)
+        val app = applicationContext
+        background.execute {
+            Prefs(app).clipboard
+            Notifier.channels(app)
+            if (SyncService.shouldRun(app)) SyncService.start(app)
+        }
         setContentView(R.layout.activity_main)
         bindViews()
         // Only for a fresh start: after a rotation the same intent must not ask again.
         if (savedInstanceState == null) handlePairing(intent)
-        if (SyncService.shouldRun(this)) SyncService.start(this)
     }
 
     @Deprecated("Activity-Ergebnis der Browser-Anmeldung (AppAuth)")
@@ -159,9 +193,22 @@ class MainActivity : Activity() {
         super.onResume()
         CodeRepo.listen(onCodes)
         // App geöffnet: wahrscheinlich wird gleich ein Code gebraucht -> kurz schneller abfragen
-        SyncService.burst(this)
+        val app = applicationContext
+        background.execute { SyncService.burst(app) }
+        // Back from the system settings or a permission dialog: read them again
+        system = null
         main.removeCallbacks(tick)
         main.post(tick)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Focus comes back after the notification shade, a dialog or the other window in split screen, where
+        // permissions and settings may have been changed
+        if (hasFocus && system != null) {
+            system = null
+            refresh()
+        }
     }
 
     override fun onPause() {
@@ -181,6 +228,7 @@ class MainActivity : Activity() {
         if (denied && perm != null && requestCode == REQ_NOTIFICATIONS && !shouldShowRequestPermissionRationale(perm)) {
             notificationsRefused = true
         }
+        system = null
         refresh()
     }
 
@@ -304,7 +352,8 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.save).setOnClickListener {
             prefs.url = urlField.text.toString()
             prefs.token = tokenField.text.toString()
-            if (prefs.configured) SyncService.start(this)
+            // Unpaired: the service notices at once (and stops if nothing else is left to do)
+            if (prefs.configured) SyncService.start(this) else SyncService.wake()
             toast(getString(R.string.saved))
             refresh()
         }
@@ -323,8 +372,8 @@ class MainActivity : Activity() {
         }
 
         findViewById<View>(R.id.privacy).setOnClickListener { showPrivacy() }
-        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull()
-        findViewById<TextView>(R.id.version).text = getString(R.string.version, version ?: "")
+        // From the build instead of the package manager: no binder call while the screen starts
+        findViewById<TextView>(R.id.version).text = getString(R.string.version, BuildConfig.VERSION_NAME)
     }
 
     /** Advanced section open or closed; while open, its live PC status is shown inside instead of in the header. */
@@ -364,14 +413,36 @@ class MainActivity : Activity() {
         val ids = codes.map { "${it.id}:${it.used}" }
         if (ids != shownCodes) renderCodes(codes) else updateTimes()
 
+        val now = SystemClock.uptimeMillis()
+        val sys = system?.takeIf { now - systemReadAt < SYSTEM_RECHECK_MS } ?: readSystem().also {
+            system = it
+            systemReadAt = now
+        }
         val acc = Provider.entries.associateWith { accountState(it) }
         val pc = pcState()
-        val steps = steps()
-        renderStatus(acc, pc, steps)
+        val steps = steps(sys, codes)
+        renderStatus(acc, pc, steps, sys)
         renderSetup(steps)
         renderAccounts(acc)
         renderPc(pc)
-        if (codes.isEmpty()) renderSources(acc, pc)
+        if (codes.isEmpty()) renderSources(acc, pc, sys)
+    }
+
+    /**
+     * Permissions and system settings, several of them binder calls into the system. They change in other screens
+     * (settings, permission dialogs, the notification shade), after which the screen resumes or gets focus back and
+     * reads them again; the periodic re-read only covers changes made while this window keeps its focus.
+     */
+    private fun readSystem(): SystemState {
+        val sms = smsGranted()
+        return SystemState(
+            sms = sms,
+            smsBlocked = !sms && smsBlocked(),
+            notifications = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+            battery = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
+            autofill = getSystemService(AutofillManager::class.java)?.hasEnabledAutofillServices() == true,
+        )
     }
 
     private fun accountState(p: Provider): AccountState = when {
@@ -392,14 +463,12 @@ class MainActivity : Activity() {
     private fun smsBlocked() =
         prefs.smsAsked && !smsGranted() && !shouldShowRequestPermissionRationale(Manifest.permission.RECEIVE_SMS)
 
-    private fun hasTelephony() = packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
-
     /** Header: one line that says whether Codehop is working, with an icon and words. */
-    private fun renderStatus(acc: Map<Provider, AccountState>, pc: PcState, steps: List<Step>) {
+    private fun renderStatus(acc: Map<Provider, AccountState>, pc: PcState, steps: List<Step>, sys: SystemState) {
         val expired = Provider.entries.firstOrNull { acc[it] == AccountState.EXPIRED }
         val left = steps.count { !it.optional && !it.done }
         val sources = buildList {
-            if (smsGranted() && hasTelephony()) add(getString(R.string.source_sms))
+            if (sys.sms && hasTelephony) add(getString(R.string.source_sms))
             for (p in Provider.entries) if (acc[p] == AccountState.WATCHING) add(mailName(p))
             if (pc.connected) add(getString(R.string.source_pc))
         }
@@ -437,6 +506,7 @@ class MainActivity : Activity() {
             setCopyLabel(copied = false)
         }
 
+        heroMetaText = ""
         earlier.removeAllViews()
         earlierRows.clear()
         val rest = codes.drop(1)
@@ -458,26 +528,39 @@ class MainActivity : Activity() {
             }
             row.setOnClickListener { v -> copy(c, v, fromHero = false) }
             earlier.addView(row)
-            earlierRows += c to row
+            earlierRows += Row(c, row, row.findViewById(R.id.meta))
         }
         updateTimes()
     }
 
-    /** Ages, the expiry countdown and the drain bar; called every second. */
+    /** Meta line of the latest code as last set. */
+    private var heroMetaText = ""
+
+    /**
+     * Ages, the expiry countdown and the drain bar; called every second. Only the countdown changes every second;
+     * the ages change once a minute and are set (and announced to accessibility services) only then.
+     */
     private fun updateTimes() {
         val now = System.currentTimeMillis()
         heroShown?.let { c ->
-            heroMeta.text = withUsed(c, getString(R.string.joined, c.sourceName, c.ageText(this, now)))
+            val meta = withUsed(c, getString(R.string.joined, c.sourceName, c.ageText(this, now)))
+            if (meta != heroMetaText) {
+                heroMetaText = meta
+                heroMeta.text = meta
+            }
             val left = ((c.expiresAt - now) / 1000).coerceAtLeast(0)
             heroProgress.progress = left.toInt()
             // "9:52" rather than "09:52"
             heroExpiry.text = getString(R.string.expires_in, DateUtils.formatElapsedTime(left).removePrefix("0"))
         }
-        for ((c, row) in earlierRows) {
+        for (row in earlierRows) {
+            val c = row.code
             val meta = withUsed(c, getString(R.string.joined, c.label, c.ageText(this, now)))
-            row.findViewById<TextView>(R.id.meta).text = meta
+            if (meta == row.metaText) continue
+            row.metaText = meta
+            row.meta.text = meta
             val spoken = Policy.caution(c)?.let { getString(R.string.joined, meta, Notifier.cautionText(this, it)) } ?: meta
-            row.contentDescription = copyDescription(c, spoken)
+            row.view.contentDescription = copyDescription(c, spoken)
         }
     }
 
@@ -521,9 +604,9 @@ class MainActivity : Activity() {
     private fun cautionColor(c: Caution) = if (c == Caution.SPAM) R.color.error else R.color.warning
 
     /** Empty state: which sources are being watched right now, each with an icon and words for its state. */
-    private fun renderSources(acc: Map<Provider, AccountState>, pc: PcState) {
+    private fun renderSources(acc: Map<Provider, AccountState>, pc: PcState, sys: SystemState) {
         val lines = buildList {
-            if (smsGranted() && hasTelephony()) add(Triple(getString(R.string.source_sms), R.drawable.ic_check, R.color.primary))
+            if (sys.sms && hasTelephony) add(Triple(getString(R.string.source_sms), R.drawable.ic_check, R.color.primary))
             for (p in Provider.entries) {
                 val who = Accounts.email(this@MainActivity, p) ?: getString(R.string.acc_watching)
                 when (acc[p]) {
@@ -564,15 +647,14 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------ Setup checklist
 
-    private fun steps(): List<Step> {
-        val sms = smsGranted()
-        val notifOk = Build.VERSION.SDK_INT < 33 ||
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        val batteryOk = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
-        val autofillOk = getSystemService(AutofillManager::class.java)?.hasEnabledAutofillServices() == true
+    private fun steps(sys: SystemState, codes: List<Code>): List<Step> {
+        val sms = sys.sms
+        val notifOk = sys.notifications
+        val batteryOk = sys.battery
+        val autofillOk = sys.autofill
         return buildList {
-            if (hasTelephony()) {
-                val blocked = !sms && smsBlocked()
+            if (hasTelephony) {
+                val blocked = sys.smsBlocked
                 add(Step("sms", sms, false, R.string.check_sms, R.string.check_sms_reason, R.string.allow) {
                     // A blocked request would return at once without a dialog: go where it can be allowed
                     if (blocked) {
@@ -604,7 +686,7 @@ class MainActivity : Activity() {
                 open(Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:$packageName")))
             })
             // Try the whole path without waiting for a real code: notification, clipboard, keyboard strip, tile
-            val testShown = CodeRepo.recent().any { it.test }
+            val testShown = codes.any { it.test }
             add(
                 Step(
                     "test", testShown, true, R.string.check_test, R.string.check_test_reason, R.string.send_test,
@@ -800,5 +882,11 @@ class MainActivity : Activity() {
 
         /** Alpha of a used code (Material's disabled-content emphasis). */
         const val USED_ALPHA = 0.38f
+
+        /** How often the tick reads permissions and system settings again while the window keeps its focus. */
+        const val SYSTEM_RECHECK_MS = 5_000L
+
+        /** Startup and resume work that must not hold up the first frame; its thread ends when idle. */
+        val background = ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS, LinkedBlockingQueue())
     }
 }

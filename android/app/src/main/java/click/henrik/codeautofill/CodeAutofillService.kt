@@ -86,14 +86,15 @@ class CodeAutofillService : AutofillService() {
         fun visit(n: AssistStructure.ViewNode) {
             val id = n.autofillId
             if (id != null && n.autofillType == View.AUTOFILL_TYPE_TEXT) {
-                val isHinted = otpHints.any { ((n.autofillHints?.joinToString(" ") ?: "") + " " + (n.idEntry ?: "") + " " + (n.hint ?: "") + " " + (n.htmlInfo?.attributes?.joinToString(" ") { "${it.first}=${it.second}" } ?: "")).lowercase().contains(it) }
+                // Built once per field (this runs on the main thread for every autofill request)
+                val hints = ((n.autofillHints?.joinToString(" ") ?: "") + " " + (n.idEntry ?: "") + " " + (n.hint ?: "") +
+                    " " + (n.htmlInfo?.attributes?.joinToString(" ") { "${it.first}=${it.second}" } ?: "")).lowercase()
+                val isHinted = otpHints.any { hints.contains(it) }
                 if (n.isFocused && focused == null) {
                     focused = id
                     focusedHinted = isHinted
                 }
-                val hints = (n.autofillHints?.joinToString(" ") ?: "") + " " + (n.idEntry ?: "") + " " + (n.hint ?: "") +
-                    " " + (n.htmlInfo?.attributes?.joinToString(" ") { "${it.first}=${it.second}" } ?: "")
-                if (hinted == null && otpHints.any { hints.lowercase().contains(it) }) hinted = id
+                if (hinted == null && isHinted) hinted = id
             }
             for (i in 0 until n.childCount) visit(n.getChildAt(i))
         }

@@ -27,6 +27,16 @@ class Prefs(ctx: Context) {
         set(v) = p.edit().putString("lastError", v).apply()
 
     /**
+     * The PC answered: [lastSync] and a cleared [lastError] in one write. Called after every long poll, so the
+     * error is only touched when there was one (each apply wakes the SharedPreferences writer thread).
+     */
+    fun markSynced(now: Long) {
+        val e = p.edit().putLong("lastSync", now)
+        if (lastError.isNotEmpty()) e.putString("lastError", "")
+        e.apply()
+    }
+
+    /**
      * The SMS permission was requested at least once. Not a user setting: it tells "never asked" apart from
      * "blocked" (both report no rationale), so the restricted-settings helper is not shown before the first tap.
      */

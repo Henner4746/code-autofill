@@ -1,8 +1,10 @@
 package click.henrik.codeautofill
 
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.os.Build
@@ -38,15 +40,24 @@ class SyncService : Service() {
     /** One AuthorizationService for the whole lifetime of the service, disposed in [onDestroy]. */
     private lateinit var auth: AuthorizationService
 
+    /** Screen on: idle polling resumes at once, so the mail loop can sleep through the time the screen is off. */
+    private val screenOn = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = wake()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         auth = AuthorizationService(applicationContext)
+        // A protected system broadcast: no export flag needed
+        registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
+        // Paired or saved in the app: the PC loop stops waiting for a pairing
+        pcWakeups.release()
         val n = Notifier.syncNotification(this, shown.ifEmpty { getString(R.string.sync_connecting) })
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(Notifier.SYNC_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -78,13 +89,18 @@ class SyncService : Service() {
             val accounts = Provider.entries.filter { Accounts.isActive(this, it) }
             if (accounts.isEmpty()) {
                 setMail("")
-                pause(PollSchedule.RECHECK_MS)
+                // Nothing to poll until a sign-in, which wakes the loop (see [wake])
+                pause(IDLE_WAIT_MS)
                 continue
             }
             val now = System.currentTimeMillis()
-            val plan = PollSchedule.plan(now, lastPoll, burstUntil, pm.isInteractive)
+            val until = burstUntil
+            val interactive = pm.isInteractive
+            val plan = PollSchedule.plan(now, lastPoll, until, interactive)
             if (!plan.pollNow) {
-                pause(plan.waitMs)
+                // Screen off and no burst: nothing is due until the screen turns on or a burst starts, and both
+                // wake the loop, so it does not need to look again every few seconds
+                pause(if (PollSchedule.interval(now, until, interactive) == null) IDLE_WAIT_MS else plan.waitMs)
                 continue
             }
             lastPoll = now
@@ -211,7 +227,8 @@ class SyncService : Service() {
         while (running) {
             if (!prefs.configured) {
                 setPc("")
-                sleep(10_000)
+                // Pairing or saving a PC address starts the service again, which ends this wait (see onStartCommand)
+                pausePc(IDLE_WAIT_MS)
                 continue
             }
             if (!online()) {
@@ -223,8 +240,7 @@ class SyncService : Service() {
                 if (!connected) {
                     Api(this).recent()
                     connected = true
-                    prefs.lastSync = System.currentTimeMillis()
-                    prefs.lastError = ""
+                    prefs.markSynced(System.currentTimeMillis())
                     setPc(getString(R.string.sync_connected))
                 }
                 val w = Api(this).waitCodes(since)
@@ -232,8 +248,7 @@ class SyncService : Service() {
                 // Used on another device (or echoed back after this phone reported it): grey out, drop the notification
                 for (id in w.used) CodeRepo.markUsed(this, id)
                 since = maxOf(since, w.codes.maxOfOrNull { it.receivedAt } ?: since, w.now - 60_000)
-                prefs.lastSync = System.currentTimeMillis()
-                prefs.lastError = ""
+                prefs.markSynced(System.currentTimeMillis())
                 backoff = 2_000L
                 setPc(getString(R.string.sync_connected))
             } catch (e: Exception) {
@@ -280,11 +295,16 @@ class SyncService : Service() {
         }
     }
 
-    /** Waits up to [ms]; a burst or a sign-in change ends the wait early (see [wake]). */
-    private fun pause(ms: Long) {
+    /** Waits up to [ms]; a burst, a sign-in change or the screen turning on ends the wait early (see [wake]). */
+    private fun pause(ms: Long) = await(wakeups, ms)
+
+    /** Waits up to [ms] for a pairing (see onStartCommand) or a settings change (see [wake]). */
+    private fun pausePc(ms: Long) = await(pcWakeups, ms)
+
+    private fun await(s: Semaphore, ms: Long) {
         try {
-            wakeups.tryAcquire(ms, TimeUnit.MILLISECONDS)
-            wakeups.drainPermits()
+            s.tryAcquire(ms, TimeUnit.MILLISECONDS)
+            s.drainPermits()
         } catch (_: InterruptedException) {
         }
     }
@@ -292,6 +312,7 @@ class SyncService : Service() {
     override fun onDestroy() {
         running = false
         workers.forEach { it.interrupt() }
+        unregisterReceiver(screenOn)
         auth.dispose()
         super.onDestroy()
     }
@@ -300,10 +321,17 @@ class SyncService : Service() {
         private const val CODE_TTL_MS = 10 * 60_000L
         private const val RATE_LIMIT_PAUSE_MS = 60_000L
 
+        /**
+         * Longest wait of a loop that has nothing to do (no account, screen off without a burst, not paired). The
+         * events that give it work end the wait early; this only bounds the delay should one of them be missed.
+         */
+        private const val IDLE_WAIT_MS = 30 * 60_000L
+
         /** At most this many new Gmail mails are fetched per poll (same as the search's maxResults). */
         private const val MAX_NEW_MAILS = 15
 
         private val wakeups = Semaphore(0)
+        private val pcWakeups = Semaphore(0)
 
         /** Accounts whose last mail poll failed (network, rate limit, server error). In memory only, shown in the app. */
         private val failing: MutableSet<Provider> = ConcurrentHashMap.newKeySet()
@@ -327,9 +355,10 @@ class SyncService : Service() {
             if (shouldRun(ctx)) runCatching { start(ctx) }
         }
 
-        /** Lets the mail loop decide again right away, e.g. after a sign-in or sign-out. */
+        /** Lets both loops decide again right away, e.g. after a sign-in, a sign-out or a change of the PC settings. */
         fun wake() {
             wakeups.release()
+            pcWakeups.release()
         }
 
         fun shouldRun(ctx: Context) = Accounts.anyActive(ctx) || Prefs(ctx).configured

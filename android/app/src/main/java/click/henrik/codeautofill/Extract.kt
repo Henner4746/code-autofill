@@ -53,22 +53,31 @@ object Extract {
 
     private val PRIO = mapOf("prefixed" to 4, "split" to 3, "digits" to 2, "alnum" to 1)
 
+    // Compiled once: find() runs for every SMS and mail, score() for every candidate in it
+    private val LINE_BREAK = Regex("\\r\\n?")
+    private val ZERO_WIDTH = Regex("[\\u200b-\\u200d\\ufeff]")
+    private val BLANKS = Regex("[ \\t]+")
+    private val YEAR = Regex("^(19|20)\\d{2}$")
+    private val DATE_CONTEXT = Regex(
+        "[©]|copyright|\\d{1,2}\\.\\s?\\d{1,2}\\.|\\b(jan|feb|mär|mar|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|dez|dec)",
+        RegexOption.IGNORE_CASE,
+    )
+    private val SAME_DIGIT = Regex("^(\\d)\\1+$")
+
     private class Cand(val code: String, val kind: String, val index: Int, val end: Int, val raw: String) {
         var score = 0.0
     }
 
     fun normalize(text: String?): String = (text ?: "")
-        .replace(Regex("\\r\\n?"), "\n")
-        .replace(Regex("[\\u200b-\\u200d\\ufeff]"), "")
-        .replace(Regex("[ \\t]+"), " ")
+        .replace(LINE_BREAK, "\n")
+        .replace(ZERO_WIDTH, "")
+        .replace(BLANKS, " ")
         .trim()
 
     private fun looksLikeYear(code: String, text: String, index: Int): Boolean {
-        if (!Regex("^(19|20)\\d{2}$").matches(code)) return false
+        if (!YEAR.matches(code)) return false
         val around = text.substring(maxOf(0, index - 12), min(text.length, index + code.length + 12))
-        if (Regex("[©]|copyright|\\d{1,2}\\.\\s?\\d{1,2}\\.|\\b(jan|feb|mär|mar|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|dez|dec)", RegexOption.IGNORE_CASE)
-                .containsMatchIn(around)
-        ) return true
+        if (DATE_CONTEXT.containsMatchIn(around)) return true
         return abs(code.toInt() - Calendar.getInstance().get(Calendar.YEAR)) <= 1
     }
 
@@ -101,7 +110,7 @@ object Extract {
         if (c.kind == "prefixed") s += 3
         if (c.kind == "alnum") s -= 1.5
         if (c.kind == "digits" && looksLikeYear(c.code, text, c.index)) s -= 3
-        if (Regex("^(\\d)\\1+$").matches(c.code)) s -= 2
+        if (SAME_DIGIT.matches(c.code)) s -= 2
 
         val lineStart = text.lastIndexOf('\n', c.index - 1) + 1
         var lineEnd = text.indexOf('\n', c.end)

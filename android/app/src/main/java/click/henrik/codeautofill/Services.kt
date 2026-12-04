@@ -66,13 +66,18 @@ class Services(list: List<Service>) {
             }
     }
 
+    /** One compiled pattern per service keyword, in list order; built on the first [byText] (an SMS without a sender name). */
+    private val keywordPatterns: List<Pair<Service, Regex>> by lazy {
+        all.flatMap { svc -> svc.keywords.map { k -> svc to Regex("(^|[^a-z0-9])${Regex.escape(k)}([^a-z0-9]|$)", RegexOption.IGNORE_CASE) } }
+    }
+
     /** Looks for the service name in the text ("G-123456 ist dein Google-Bestätigungscode"); the earliest match wins. */
     fun byText(text: String?): Service? {
         val t = text.orEmpty().lowercase()
         var best: Service? = null
         var bestIdx = Int.MAX_VALUE
-        for (svc in all) for (k in svc.keywords) {
-            val m = Regex("(^|[^a-z0-9])${Regex.escape(k)}([^a-z0-9]|$)", RegexOption.IGNORE_CASE).find(t) ?: continue
+        for ((svc, re) in keywordPatterns) {
+            val m = re.find(t) ?: continue
             if (m.range.first < bestIdx) {
                 best = svc
                 bestIdx = m.range.first

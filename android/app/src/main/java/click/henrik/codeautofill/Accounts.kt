@@ -62,10 +62,30 @@ object Accounts {
 
     private fun parse(json: String?): AuthState? = json?.let { runCatching { AuthState.jsonDeserialize(it) }.getOrNull() }
 
-    fun state(ctx: Context, p: Provider): AuthState? = parse(persist(ctx).read(p.id).json)
+    /**
+     * What the screen and the mail loop ask about an account (signed in, e-mail), parsed once per stored JSON.
+     * The main screen asks every second and the mail loop every few seconds; [AuthPersist] hands out the same
+     * String until the sign-in changes, so an identity check is enough to know the parse is still current.
+     */
+    private class Info(val json: String?) {
+        private val state = parse(json)
+        val signedIn = state?.refreshToken != null
+        val email: String? by lazy {
+            val claims = state?.parsedIdToken?.additionalClaims
+            (claims?.get("email") ?: claims?.get("preferred_username"))?.toString()
+        }
+    }
+
+    private val infos = arrayOfNulls<Info>(Provider.entries.size)
+
+    private fun info(ctx: Context, p: Provider): Info {
+        val json = persist(ctx).json(p.id)
+        infos[p.ordinal]?.takeIf { it.json === json }?.let { return it }
+        return Info(json).also { infos[p.ordinal] = it }
+    }
 
     /** An account is stored for this provider (it may still need a new sign-in, see [needsReauth]). */
-    fun isSignedIn(ctx: Context, p: Provider) = state(ctx, p)?.refreshToken != null
+    fun isSignedIn(ctx: Context, p: Provider) = info(ctx, p).signedIn
 
     /** The sign-in expired or was revoked; mail of this account is not polled until the user signs in again. */
     fun needsReauth(ctx: Context, p: Provider) = isSignedIn(ctx, p) && persist(ctx).needsReauth(p.id)
@@ -75,10 +95,7 @@ object Accounts {
 
     fun generation(ctx: Context, p: Provider): Long = persist(ctx).generation(p.id)
 
-    fun email(ctx: Context, p: Provider): String? {
-        val claims = state(ctx, p)?.parsedIdToken?.additionalClaims ?: return null
-        return (claims["email"] ?: claims["preferred_username"])?.toString()
-    }
+    fun email(ctx: Context, p: Provider): String? = info(ctx, p).email
 
     fun anySignedIn(ctx: Context) = Provider.entries.any { isSignedIn(ctx, it) }
 

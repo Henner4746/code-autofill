@@ -49,6 +49,24 @@ android {
         manifestPlaceholders["appAuthRedirectScheme"] = "click.henrik.codeautofill"
     }
 
+    buildFeatures {
+        // BuildConfig.VERSION_NAME for the version line (instead of a package manager call at startup)
+        buildConfig = true
+    }
+
+    androidResources {
+        // The app speaks English and German only; the libraries' other translations (AppCompat, Core) are never
+        // seen in this app and made up most of resources.arsc
+        localeFilters += listOf("en", "de")
+    }
+
+    packaging {
+        resources {
+            // Kotlin metadata for kotlin-reflect (not used) and library version markers: not needed at runtime
+            excludes += listOf("**/*.kotlin_builtins", "META-INF/*.version")
+        }
+    }
+
     signingConfigs {
         if (signingProps != null) {
             create("release") {

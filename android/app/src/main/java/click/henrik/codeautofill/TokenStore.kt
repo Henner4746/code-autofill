@@ -18,7 +18,12 @@ import javax.crypto.spec.GCMParameterSpec
 class TokenStore(ctx: Context) {
     private val dir = File(ctx.applicationContext.filesDir, "accounts").apply { mkdirs() }
 
-    private fun key(): SecretKey {
+    /** Handle to the Keystore key (the key material stays in the Keystore); looked up once per process. */
+    private var key: SecretKey? = null
+
+    private fun key(): SecretKey = key ?: lookUpKey().also { key = it }
+
+    private fun lookUpKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
