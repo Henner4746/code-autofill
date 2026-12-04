@@ -1,17 +1,19 @@
 # Security Policy
 
-Code Autofill handles one-time codes, the second factor that protects your
-accounts. Security is the product, not a feature. This document describes what
-the design protects against, what it does not, and how to report a problem.
+Codehop (formerly Code Autofill) handles one-time codes, the second factor
+that protects your accounts. Security is the product, not a feature. This
+document describes what the design protects against, what it does not, and
+how to report a problem.
 
 ## Supported versions
 
 | Version | Supported |
 | ------- | --------- |
-| 1.x     | Yes       |
-| < 1.0   | No        |
+| 1.2.x   | Yes       |
+| < 1.2   | No        |
 
-Only the latest release receives fixes.
+Only the latest release receives fixes. The Android app, the Chrome extension
+and the companion share one version number.
 
 ## Reporting a vulnerability
 
@@ -38,13 +40,20 @@ report. Redacted samples are enough.
 
 ## Design summary
 
-- Everything runs on your own devices. No cloud service, no telemetry.
+- Everything runs on your own devices. There is no Codehop server, no
+  Codehop account and no telemetry. The app and the extension talk only to
+  Google and Microsoft; the optional companion runs on your own PC.
 - Codes live **only in RAM** and expire after **10 minutes**. They are never
-  written to disk.
-- Secrets (Gmail app password, Microsoft token cache) are encrypted with
-  **Windows DPAPI**, bound to your Windows user.
-- Gmail is opened **read-only** (IMAP `EXAMINE`); Outlook uses the
-  `Mail.Read` scope only. Nothing is marked as read, moved or deleted.
+  written to disk. In the extension, `chrome.storage.session` counts as RAM.
+- Mail access is **read-only**: direct sign-in requests `gmail.readonly` and
+  `Mail.Read` only; the companion opens Gmail with IMAP `EXAMINE` and uses
+  `Mail.Read` for Outlook. Nothing is marked as read, moved or deleted.
+- Sign-in tokens on the phone are encrypted with **AES-256-GCM** under a key
+  held in the **Android Keystore**. In Chrome, access tokens stay in
+  `chrome.storage.session`; the account and the Microsoft refresh token are
+  kept in `chrome.storage.local`.
+- Companion secrets (Gmail app password, Microsoft token cache) are encrypted
+  with **Windows DPAPI**, bound to your Windows user.
 - Auto-fill **and** auto-submit happen only when every check passes. Anything
   less becomes a suggestion that needs a click.
 
@@ -126,7 +135,7 @@ not use the Android app, set `"host": "127.0.0.1"` in `config.json`.
 *Not protected.* A process with your user rights can decrypt DPAPI secrets,
 read `config.json` including the tokens, connect to the companion over
 loopback, and read your mail directly. No local tool can defend against that.
-Code Autofill does not make this situation worse in any meaningful way: such
+Codehop does not make this situation worse in any meaningful way: such
 malware already has your mailbox and browser.
 
 ### 5. Malicious websites and browser extensions
@@ -142,11 +151,31 @@ malware already has your mailbox and browser.
 
 ### 6. Android device
 
-- Received SMS are forwarded to your companion only, authenticated with the
-  phone token.
+- Codes in received SMS are recognized on the phone. If you pair the app with
+  the companion, SMS are also forwarded to it, authenticated with the phone
+  token, and only to a local, private or Tailscale address that you confirm.
+- Mail sign-in tokens are encrypted with a key that never leaves the Android
+  Keystore. Signing out deletes them; revoke access at Google or Microsoft as
+  well if the phone is lost.
 - Copying a code to the clipboard makes it visible to the keyboard and to
   apps that can read the clipboard (restricted on Android 10+).
-- Pairing data is passed via a local `adb` deep link, not over the network.
+- Pairing data is passed via a local `adb` deep link or typed in by hand, not
+  over the network. The app shows the target address and asks for
+  confirmation before it pairs.
+
+### 7. OAuth client IDs
+
+- The app and the extension use public OAuth clients. A public client ID is
+  not a secret; PKCE (app, Microsoft in Chrome) and the fixed redirect URI
+  tied to the package name or the extension ID protect the sign-in.
+- From version 1.2.0, builds contain the maintainer's client IDs: a Google
+  project "Codehop" (an Android client bound to the package name and the
+  release signing key, and a web client for the extension ID) and a Microsoft
+  Entra app "Codehop" for personal accounts. Google has not yet verified the
+  app for the restricted `gmail.readonly` scope, so Google shows an
+  unverified-app warning. A client ID you enter under **Advanced** takes
+  precedence; it belongs to your own Google or Microsoft project, and you
+  control its consent screen and its revocation.
 
 ## What is out of scope
 
@@ -159,7 +188,10 @@ malware already has your mailbox and browser.
 
 ## Hardening checklist
 
-- [ ] Use `"host": "127.0.0.1"` if you only need the Chrome extension.
+- [ ] Prefer direct sign-in over app passwords where you can; read-only
+      OAuth access is revocable per app.
+- [ ] Use `"host": "127.0.0.1"` if you use the companion only for the Chrome
+      extension.
 - [ ] Use Tailscale instead of port forwarding. Never expose port 47823 to
       the internet.
 - [ ] Set `smsHmacSecret` if you use a third-party SMS forwarder.

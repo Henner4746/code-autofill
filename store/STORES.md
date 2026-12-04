@@ -1,4 +1,8 @@
-# Code Autofill – Wo kann die App veröffentlicht werden?
+# Codehop – Wo kann die App veröffentlicht werden?
+
+> Seit 2026-12-04 heißt die App **Codehop** (früher Code Autofill). Paket-ID und Signatur bleiben gleich.
+> Store-Titel: `Codehop: 2FA Code Autofill`. Ab Version 1.2.0 liest die App nach Anmeldung Gmail und
+> Outlook.com selbst; das betrifft die Einschätzung zu Anti-Features weiter unten.
 
 Stand: **3. Dezember 2026**. Recherche für `click.henrik.codeautofill` (versionName 1.0.0,
 versionCode 1, minSdk 30, targetSdk 36, MIT, keine Google-Dienste, keine Tracker).
@@ -71,7 +75,7 @@ Dieses Programm betrifft **alle** Kanäle, auch GitHub und F-Droid.
 - Für Sideloading und Stores außerhalb der Liste (F-Droid, GitHub) gilt laut FAQ vom
   15.07.2026 im Moment **noch nichts** [3].
 
-**Was das für Code Autofill heißt:**
+**Was das für Codehop heißt:**
 
 | Weg | Folge für Nutzer ab der globalen Pflicht 2027 |
 |---|---|
@@ -130,10 +134,12 @@ Obtainium lädt Updates direkt aus GitHub-Releases. Anmelden musst du nichts.
 
 - Bedingungen: FLOSS-Lizenz (MIT passt), Build aus dem Quellcode mit reiner FOSS-Toolchain,
   keine proprietären Tracker oder Analysedienste, keine nachgeladenen Binärdateien ohne
-  Zustimmung [10]. Code Autofill hat nur `androidx.autofill`, das passt.
+  Zustimmung [10]. Codehop nutzt `androidx.autofill`, `androidx.browser` und AppAuth (Apache-2.0), das passt.
 - SMS-Zugriff und Klartext-HTTP sind **kein** Ausschlussgrund. Anti-Features sind nur
-  Warnhinweise [10]. Weil der Companion selbst gehostet und Open Source ist, ist eher kein
-  Anti-Feature zu erwarten (Ermessen der Prüfer).
+  Warnhinweise [10]. Für den Companion allein wäre eher kein
+  Anti-Feature zu erwarten. Seit 1.2.0 liest die App nach optionaler Anmeldung Gmail und
+  Microsoft Graph; dafür ist `NonFreeNet` wahrscheinlich und im Entwurf der YAML-Datei schon
+  eingetragen (Ermessen der Prüfer).
 - **KI-Code:** Bei F-Droid gibt es keine Verbotsregel. Ein Entwurf (Issue #699) sagt, F-Droid
   „befürwortet und verbietet“ generative KI nicht, und Offenlegung wird empfohlen, nicht
   verlangt. Ob der Entwurf beschlossen ist, ist **unklar** [11].
@@ -173,7 +179,7 @@ Obtainium lädt Updates direkt aus GitHub-Releases. Anmelden musst du nichts.
 
 **Target API** [14]
 
-- Seit **31.08.2026** müssen neue Apps und Updates **API 36** als Ziel haben. Code Autofill
+- Seit **31.08.2026** müssen neue Apps und Updates **API 36** als Ziel haben. Codehop
   (targetSdk 36) erfüllt das. Bis zum **1.11.2026** gab es eine Verlängerung auf Antrag, die
   ist vorbei.
 - **Konflikt in Sicht:** Erfahrungsgemäß kommt jedes Jahr im August die nächste Stufe,

@@ -14,6 +14,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  versions:
+    name: Version consistency
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Compare app, extension, companion, F-Droid and fastlane versions
+        run: node scripts/check-versions.js
+
   companion:
     name: Companion (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}

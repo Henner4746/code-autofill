@@ -123,7 +123,7 @@ Response — `code` is `null` when the text contains no code, or when it is a du
 
 #### Third-party SMS forwarders
 
-You don't need the Code Autofill Android app to feed SMS codes. Any app that can POST an SMS to a URL works.
+You don't need the Codehop Android app to feed SMS codes. Any app that can POST an SMS to a URL works.
 
 **[SMS to URL Forwarder](https://github.com/bogkonstantin/android_income_sms_gateway_webhook)** (open source, F-Droid / Play)
 
@@ -154,7 +154,7 @@ To make sure only your forwarder can post SMS — even if the phone token leaks 
 { "smsHmacSecret": "<long-random-secret>" }
 ```
 
-Restart the companion. From then on, every `POST /api/sms` (from **any** client, including the Code Autofill app) must carry:
+Restart the companion. From then on, every `POST /api/sms` (from **any** client, including the Codehop app) must carry:
 
 ```text
 X-Signature: hex( HMAC-SHA256( smsHmacSecret, <raw request body bytes> ) )

@@ -1,14 +1,37 @@
 # Set up Gmail
 
 > [!TIP]
-> **Kurzfassung (DE):** Bestätigung in zwei Schritten einschalten. Unter [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) ein App-Passwort „Code Autofill“ erzeugen. In Gmail unter *Einstellungen > Labels* bei „Alle Nachrichten“ und „Spam“ **„In IMAP anzeigen“** anhaken. Im Ordner `companion` `npm run setup -- gmail` ausführen. Das App-Passwort wird mit Windows DPAPI verschlüsselt gespeichert. Ändert sich dein Google-Passwort, wird das App-Passwort ungültig – dann ein neues erzeugen und Setup wiederholen.
+> **Kurzfassung (DE):** Am einfachsten in der Android-App oder in der Chrome-Erweiterung **„Mit Google anmelden“** wählen. Dann ist weder ein App-Passwort noch der Companion nötig; gelesen wird nur lesend (`gmail.readonly`). Bis Google die App überprüft hat, warnt Google bei der Anmeldung und begrenzt die Zahl der Konten. Lehnt Google die Anmeldung ab, eine eigene Google-Client-ID unter **Erweitert** eintragen oder den Companion nutzen: Bestätigung in zwei Schritten einschalten, unter [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) ein App-Passwort „Codehop“ erzeugen, in Gmail unter *Einstellungen > Labels* bei „Alle Nachrichten“ und „Spam“ **„In IMAP anzeigen“** anhaken und im Ordner `companion` `npm run setup -- gmail` ausführen. Das App-Passwort wird mit Windows DPAPI verschlüsselt gespeichert. Ändert sich dein Google-Passwort, wird das App-Passwort ungültig – dann ein neues erzeugen und Setup wiederholen.
+
+There are two ways to connect Gmail. Use one of them, not both for the same account.
+
+| | Direct sign-in | Through the companion |
+|---|---|---|
+| **Where** | Android app and Chrome extension | Companion on a Windows PC |
+| **You need** | A Google account | A Google account with 2-Step Verification and an app password, the companion installed |
+| **Access** | Gmail API, `gmail.readonly` | IMAP, folders opened read-only (`EXAMINE`) |
+| **Speed** | App: every 15 s with the screen on, every 3 s while a code field is open. Extension: every 3 s while a code field is open. | IMAP IDLE: new mail is pushed within a second or two |
+| **Status** | From version 1.2.0; Google verification pending, see the note below | Works |
+
+## Option 1: Direct sign-in
+
+**Time:** 1 minute
+
+- **Android app:** open **Accounts** and tap **Sign in with Google**. See [Android setup](setup-android.md#3-sign-in-with-google-or-microsoft).
+- **Chrome extension:** open the options, then under **Konten** click **Mit Google anmelden**. See [Chrome setup](setup-chrome.md#2-sign-in-with-google-or-microsoft).
+
+Both read new mail, including Spam, with the read-only scope `gmail.readonly`. Nothing is marked as read, moved or deleted. Codes found in Spam are only suggested, never auto-submitted. To disconnect, sign out in the app or extension and remove access at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+
+> [!IMPORTANT]
+> From version 1.2.0, the app and the extension use the project's own Google OAuth clients. `gmail.readonly` is a restricted scope, and Google has not yet verified the app. Until it has, Google limits how many accounts can sign in. If Google refuses the sign-in, enter your own Google client ID under **Advanced** (a step-by-step guide follows in a later release), or use Option 2.
+>
+> While the OAuth project used for sign-in has not passed Google's verification, Google shows *"Google hasn't verified this app"*. Tap **Advanced** and then **Go to …** followed by the app name shown there.
+
+## Option 2: Through the companion
 
 **Time:** about 5 minutes · **You need:** a Google account, the companion installed (`npm install` in `companion/`)
 
-> [!NOTE]
-> **Planned for 1.1:** sign in with Google directly in the Android app and the Chrome extension, without an app password. This is not available yet; this guide describes the current setup through the companion.
-
-## How it works
+### How it works
 
 The companion keeps **two read-only IMAP connections** to `imap.gmail.com` open and uses IMAP IDLE, so Gmail pushes new mail within a second or two:
 
@@ -21,23 +44,23 @@ Both folders are opened read-only (`EXAMINE`): nothing is marked as read, moved 
 
 Only the extracted code (plus sender and an 80-character preview) is kept, in RAM, for 10 minutes. Mail content is never written to disk.
 
-## 1. Turn on 2-Step Verification
+### 1. Turn on 2-Step Verification
 
 App passwords only exist when 2-Step Verification is on.
 
 1. Open [myaccount.google.com/security](https://myaccount.google.com/security).
 2. Under **How you sign in to Google**, open **2-Step Verification** and turn it on.
 
-## 2. Create an app password
+### 2. Create an app password
 
 1. Open [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
-2. Enter a name, e.g. `Code Autofill`, and click **Create**.
+2. Enter a name, e.g. `Codehop`, and click **Create**.
 3. Copy the 16-character password (shown as four groups, `abcd efgh ijkl mnop`). Spaces don't matter — the companion strips them.
 
 > [!NOTE]
 > The page is not reachable from the menu on every account; use the direct link. If Google says the setting is not available, see [Troubleshooting](#troubleshooting).
 
-## 3. Show All Mail and Spam in IMAP
+### 3. Show All Mail and Spam in IMAP
 
 IMAP itself is always enabled for personal Gmail accounts. But Gmail hides some system labels from IMAP clients, and the companion needs two of them:
 
@@ -49,7 +72,7 @@ IMAP itself is always enabled for personal Gmail accounts. But Gmail hides some 
 
 The setup in the next step checks this and tells you if a folder is still missing.
 
-## 4. Run the setup
+### 4. Run the setup
 
 ```powershell
 cd companion
@@ -78,7 +101,7 @@ If either folder shows `FEHLT` (missing), repeat step 3. Folder names are locali
 | Gmail address, `enabled` flag | `%USERPROFILE%\.code-autofill\config.json` |
 | App password | `%USERPROFILE%\.code-autofill\secrets.bin`, encrypted with Windows DPAPI (readable only by your Windows user) |
 
-## 5. Start and verify
+### 5. Start and verify
 
 ```powershell
 npm start
@@ -90,6 +113,8 @@ You should see `[gmail/alle] verbunden: …` and `[gmail/spam] verbunden: …` w
 > A test mail from a freemail address (`@gmail.com`, `@outlook.com`, …) is only **suggested**, never auto-filled: freemail sender domains don't identify a website. That's expected. See [How it works](how-it-works.md#auto-submit-decision-table).
 
 ## Troubleshooting
+
+The entries below apply to the companion. For direct sign-in, see the troubleshooting sections of the [Android](setup-android.md#troubleshooting) and [Chrome](setup-chrome.md#troubleshooting) guides.
 
 ### `AUTHENTICATIONFAILED` / `Invalid credentials`
 
@@ -113,7 +138,7 @@ App passwords are unavailable when:
 - the account is enrolled in **Advanced Protection**, or
 - it is a **Google Workspace** account whose admin has disabled app passwords or IMAP.
 
-In these cases Gmail cannot be connected with an app password.
+In these cases Gmail cannot be connected with an app password. Direct sign-in (Option 1) may still work, unless a Workspace admin also blocks third-party app access.
 
 ### `Ordner \All nicht per IMAP sichtbar`
 

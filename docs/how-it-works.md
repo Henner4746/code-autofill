@@ -1,29 +1,41 @@
 # How it works
 
 > [!TIP]
-> **Kurzfassung (DE):** Alle Quellen (SMS, Gmail, Outlook) laufen durch dieselbe Pipeline: Code finden, Dienst bestimmen, Vertrauen prüfen, 10 Minuten im Arbeitsspeicher halten, an Chrome und Handy ausliefern. Automatisch eingefügt und abgeschickt wird **nur**, wenn der Dienst des Codes zur Domain der Hauptseite im Tab passt, eine Mail per DMARC/DKIM echt ist, sie nicht im Spam lag und es kein Bank-/TAN-Code ist. Alles andere landet als Vorschlag in der Leiste; Codes eines **anderen** Dienstes werden maskiert und brauchen zwei Klicks.
+> **Kurzfassung (DE):** Alle Quellen (SMS, Gmail, Outlook) laufen durch dieselbe Pipeline, egal ob App und Erweiterung die Mails nach der Anmeldung selbst lesen oder der optionale Companion auf dem PC: Code finden, Dienst bestimmen, Vertrauen prüfen, 10 Minuten im Arbeitsspeicher halten, an Chrome und Handy ausliefern. Automatisch eingefügt und abgeschickt wird **nur**, wenn der Dienst des Codes zur Domain der Hauptseite im Tab passt, eine Mail per DMARC/DKIM echt ist, sie nicht im Spam lag und es kein Bank-/TAN-Code ist. Alles andere landet als Vorschlag in der Leiste; Codes eines **anderen** Dienstes werden maskiert und brauchen zwei Klicks.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
+  Mail[(Gmail API<br/>Microsoft Graph)]
   subgraph Phone[Android phone]
-    SMS[SMS inbox] --> App[Code Autofill app]
+    SMS[SMS inbox] --> App[Codehop app]
     App -->|clipboard / autofill| KB[Keyboard suggestion strip]
   end
   subgraph PC[Windows PC]
     direction TB
+    Ext[Chrome extension]
+    C[Companion, optional<br/>Node.js · port 47823]
     Gmail[(Gmail<br/>IMAP IDLE)] --> C
     Outlook[(Outlook.com<br/>Graph polling)] --> C
-    C[Companion<br/>Node.js · port 47823]
-    C <-->|WebSocket, loopback only| Ext[Chrome extension]
+    C <-->|WebSocket, loopback only| Ext
   end
-  App -->|POST /api/sms| C
-  C -->|GET /api/wait long-poll| App
-  Ext -->|nudge: code field open| C
+  Mail -->|direct sign-in, read-only| App
+  Mail -->|direct sign-in, read-only| Ext
+  App -.->|POST /api/sms| C
+  C -.->|GET /api/wait long-poll| App
+  Ext -.->|nudge: code field open| C
 ```
 
-There is no server besides the companion on your own PC. It talks to Google (IMAP) and Microsoft (Graph) using your own credentials, and to the extension and phone with per-client tokens.
+There is no Codehop server. Each component works on its own:
+
+- **Android app.** Recognizes codes in incoming SMS on the phone. After you sign in with Google or Microsoft, it reads Gmail (Gmail API, `gmail.readonly`) and Outlook.com (Microsoft Graph, `Mail.Read`) directly: every 15 seconds while the screen is on, every 3 seconds for 3 minutes after the app or a code field opens.
+- **Chrome extension.** After you sign in, it reads Gmail and Outlook.com directly while a page shows a code field: every 3 seconds for up to 3 minutes. It runs the same extraction, origin and trust rules as the companion (`extension/lib/extract.js` and `extension/lib/services.json` are generated from the companion's sources).
+- **Companion (optional, dashed lines).** Runs on your own PC. It receives SMS forwarded by the phone and pushes the codes to Chrome, reads Gmail over IMAP and Outlook.com over Graph with your own credentials, and serves the extension and the phone with per-client tokens.
+
+Direct sign-in uses public OAuth clients registered by the maintainer (from version 1.2.0). Gmail read access is a restricted scope; until Google has verified the app, Google shows an unverified-app warning and limits the number of accounts. Users can enter their own client ID under *Advanced* or read Gmail through the companion.
+
+The pipeline below is described for the companion (`companion/src/`). The extension's `lib/pipeline.js` and `lib/mail.js` implement the same steps for mail it reads itself.
 
 ## The pipeline
 
@@ -151,7 +163,7 @@ Additional rules on the page:
 
 ### On the phone
 
-The phone receives **all** fresh codes (mail and SMS) via `/api/wait` and copies the newest to the clipboard for the keyboard. There is no page to match against, so the anti-phishing logic above applies to Chrome only. You are choosing where to paste.
+The phone gets codes from SMS it receives, from mail it reads after sign-in, and, when paired, from the companion via `/api/wait`. It offers fresh codes in the keyboard suggestion strip, through the clipboard and the optional autofill service. There is no page to match against, so the origin check above applies to Chrome only. You are choosing where to paste.
 
 ## Security model
 
@@ -166,11 +178,15 @@ The phone receives **all** fresh codes (mail and SMS) via `/api/wait` and copies
 | Another device on the LAN | Needs the phone token. Tokens are compared in constant time. |
 | Forged SMS POSTs from a third-party forwarder | Optional HMAC signature (`X-Signature`) via `smsHmacSecret`. |
 | Codes leaking to disk | Codes live in RAM for 10 minutes and are never written. Logs show the code as `******`. |
+| Stolen sign-in tokens on the phone | Tokens are encrypted with AES-256-GCM under a key held in the Android Keystore; the key never leaves the device. Mail scopes are read-only. |
+| Stolen sign-in tokens in Chrome | Access tokens live in `chrome.storage.session` (memory). The Microsoft refresh token and the account are kept in `chrome.storage.local` in your Chrome profile; scopes are read-only. |
 | Stolen config | Gmail app password and Microsoft tokens are encrypted with Windows DPAPI (current user). `config.json` holds the client tokens in plain text — keep your Windows account protected. |
 
-**Not covered:** malware running as your Windows user can read DPAPI secrets and talk to the companion like the extension. Plain-HTTP traffic on your LAN is not encrypted (use Tailscale outside trusted networks).
+**Not covered:** malware running as your Windows user can read DPAPI secrets, the Chrome profile and talk to the companion like the extension. Plain-HTTP traffic on your LAN is not encrypted (use Tailscale outside trusted networks).
 
 ## Configuration reference
+
+This section covers the companion. The app and the extension keep their settings on the device and are configured in their own settings screens.
 
 `%USERPROFILE%\.code-autofill\config.json` (override the folder with the `CODE_AUTOFILL_HOME` environment variable). Created on first start; missing tokens are generated automatically (24 random bytes, base64url).
 

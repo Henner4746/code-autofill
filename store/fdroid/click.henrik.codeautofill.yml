@@ -1,3 +1,10 @@
+# DRAFT - not submitted to fdroiddata yet. See SUBMIT.md.
+# The tag v1.2.0 does not exist yet; the owner creates it with the release.
+# Remove these comment lines before copying the file to fdroiddata.
+AntiFeatures:
+  NonFreeNet:
+    en-US: Optional sign-in reads mail from Gmail (Google) and Outlook.com (Microsoft Graph).
+
 Categories:
   - Password & 2FA
   - Phone & SMS
@@ -7,7 +14,7 @@ SourceCode: https://github.com/Henner4746/code-autofill
 IssueTracker: https://github.com/Henner4746/code-autofill/issues
 Changelog: https://github.com/Henner4746/code-autofill/blob/HEAD/CHANGELOG.md
 
-AutoName: Code Autofill
+AutoName: Codehop
 
 RepoType: git
 Repo: https://github.com/Henner4746/code-autofill.git
@@ -21,9 +28,16 @@ Builds:
     gradle:
       - yes
 
+  - versionName: 1.2.0
+    versionCode: 3
+    commit: v1.2.0
+    subdir: android/app
+    gradle:
+      - yes
+
 AllowedAPKSigningKeys: 8340d8a06e699c7bae96b2b749b75f02560ce2c5d91a1ced2c80b2ddf83dc87d
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$
-CurrentVersion: 1.0.0
-CurrentVersionCode: 1
+CurrentVersion: 1.2.0
+CurrentVersionCode: 3

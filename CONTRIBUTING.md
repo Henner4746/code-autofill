@@ -1,4 +1,4 @@
-# Contributing to Code Autofill
+# Contributing to Codehop
 
 Thank you for contributing. The most valuable contributions are usually
 small: a missing service, a code format the extractor gets wrong, or a login
@@ -13,10 +13,11 @@ Questions about setup or usage belong in
 
 | Path                  | Contents                                                                     |
 | --------------------- | ---------------------------------------------------------------------------- |
-| `companion/`          | Node.js service: receives SMS, reads Gmail and Outlook, extracts codes       |
-| `extension/`          | Chrome MV3 extension: detects code fields, fills and submits, suggestion bar |
-| `android/`            | Kotlin app: forwards SMS, receives mail codes, keyboard suggestions          |
+| `android/`            | Kotlin app: SMS codes, Gmail and Outlook after sign-in, keyboard suggestions |
+| `extension/`          | Chrome MV3 extension: sign-in, code field detection, fill and submit          |
+| `companion/`          | Optional Node.js service: SMS from the phone, Gmail IMAP, Outlook, local API  |
 | `docs/`               | Architecture, setup and troubleshooting guides                               |
+| `scripts/`            | Repository checks, for example `check-versions.js`                           |
 | `store/`, `fastlane/` | Store listings and submission notes for the Android app                      |
 
 ## Development setup
@@ -35,8 +36,15 @@ npm start
 ```
 
 Load the extension: open `chrome://extensions`, enable *Developer mode*,
-click *Load unpacked* and select the `extension/` folder. Paste the extension
-token printed by `npm run setup -- tokens` into the extension options.
+click *Load unpacked* and select the `extension/` folder. Sign in under
+*Konten*, or paste the extension token printed by `npm run setup -- tokens`
+under *Erweitert* to use the companion.
+
+The project's public client IDs live in `android/.../Config.kt` and
+`extension/config.js`. The Google Android client is bound to the release
+signing key, so a debug build may need your own client ID, entered under
+*Advanced* in the app or *Erweitert* in the extension. Never commit a client
+secret; the app and the extension use public clients only.
 
 Your local configuration lives in `%USERPROFILE%\.code-autofill\config.json`.
 It is outside the repository on purpose. Do not move it in.
@@ -54,18 +62,33 @@ Every change to `extract.js`, `services.js`, `services.json`, `mailauth.js` or
 (anonymized) to the `CASES` table in `companion/test/extract.test.js`
 together with the expected code, or `null` if no code should be found.
 
-For the extension, check syntax before you push (`node --check` takes one
-file per call):
+For the extension, run its tests and check that the files it shares with the
+companion are in sync. `extension/lib/extract.js` and
+`extension/lib/services.json` are generated from the companion; never edit
+them by hand, regenerate them with `node extension/scripts/sync-shared.js`.
 
 ```bash
-node --check extension/background.js
-node --check extension/content.js
-node --check extension/options.js
-node --check extension/popup.js
+cd extension
+node --test
+node scripts/sync-shared.js --check
 ```
 
-CI runs the companion tests on Windows and Ubuntu (Node 22 and 24), validates
-the extension manifest and builds the Android app.
+For the Android app (JDK 17, Android SDK):
+
+```powershell
+cd android
+.\gradlew.bat lintDebug testDebugUnitTest assembleDebug
+```
+
+The Android app, the extension and the companion share one version number.
+After a version change, check that all places agree:
+
+```bash
+node scripts/check-versions.js
+```
+
+CI runs the companion tests on Windows and Ubuntu (Node 22 and 24), the
+extension tests, the version check, and builds the Android app.
 
 ## Adding a service
 
@@ -136,6 +159,9 @@ an issue first:
   auto-submit.
 - The extension token is accepted only from loopback with a
   `chrome-extension://` origin.
+- Mail scopes stay read-only (`gmail.readonly`, `Mail.Read`, IMAP `EXAMINE`).
+- No third-party server: the app and the extension talk only to Google and
+  Microsoft, the companion only to the mail providers you configure.
 
 **Kotlin:** official Kotlin style, 4-space indentation.
 

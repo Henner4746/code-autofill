@@ -1,15 +1,17 @@
 <div align="center">
 
-<img src="assets/logo.svg" alt="Code Autofill logo" width="96" height="96">
+<img src="assets/logo.svg" alt="Codehop logo" width="96" height="96">
 
-# Code Autofill
+# Codehop
 
-Self-hosted autofill for one-time codes from SMS, Gmail and Outlook, in Chrome and on Android.
+**2FA code autofill for Android and Chrome.** One-time codes from SMS and mail, filled where they belong, and only on the site that sent them.
+
+<sub>Formerly Code Autofill. Only the display name changed; package ID, extension ID and settings are the same.</sub>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Henner4746/code-autofill/ci.yml?branch=main&label=CI)](https://github.com/Henner4746/code-autofill/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Henner4746/code-autofill?label=release)](https://github.com/Henner4746/code-autofill/releases/latest)
 [![License](https://img.shields.io/github/license/Henner4746/code-autofill)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Chrome%20%7C%20Android-informational)](#requirements)
+[![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20Chrome%20%7C%20Windows-informational)](#requirements)
 
 English | [Deutsch](README.de.md)
 
@@ -38,33 +40,36 @@ English | [Deutsch](README.de.md)
 
 ## Overview
 
-Code Autofill receives one-time codes from SMS, Gmail and Outlook.com as they arrive and offers them where you sign in: in Chrome on a Windows PC, and in the keyboard's suggestion strip on Android. When a code belongs to the site in the active tab, the extension fills it in and submits the form.
+Codehop picks up one-time codes from SMS, Gmail and Outlook.com as they arrive and offers them where you sign in: in the keyboard's suggestion strip on Android, and in Chrome on your PC. When a code belongs to the site in the active tab, the extension fills it in and submits the form.
 
-All processing happens in a companion service on your own PC. There is no cloud service and no account. The companion holds codes in memory only and discards them after 10 minutes.
+Chrome's built-in SMS autofill works only on sites that use the WebOTP format, and password managers do not read email. Codehop handles both, and it binds every code to the service that sent it: a code is filled in automatically only on that service's own login domains.
 
-Chrome's built-in SMS autofill works only on sites that use the WebOTP format, and password managers do not read email. Code Autofill handles both, and it binds every code to the service that sent it: a code is filled in automatically only on that service's own login domains.
+Codehop has no account of its own and no server of its own. To read mail, you sign in with your existing Google or Microsoft account, and the app or extension then reads your mailbox directly from Google or Microsoft with read-only access. Optionally, a companion service on your own Windows PC reads mail and receives SMS from your phone instead. Codes are kept in memory only and discarded after 10 minutes.
 
-The project has three components:
+The project has three components. Each one works on its own; the companion is optional.
 
 | Component | Path | Purpose |
 |---|---|---|
-| Companion | [`companion/`](companion) | Node.js service on the PC. Reads mail, receives SMS from the phone, extracts and classifies codes, serves them over a local HTTP and WebSocket API. |
-| Extension | [`extension/`](extension) | Chrome extension (Manifest V3). Detects code fields, fills and submits codes, shows the suggestion bar. |
-| Android app | [`android/`](android) | Kotlin app. Forwards SMS to the companion, receives mail codes, offers codes through the clipboard and an optional autofill service. |
+| Android app | [`android/`](android) | Kotlin app. Recognizes codes in incoming SMS, reads Gmail and Outlook.com after you sign in, offers codes in the keyboard suggestion strip, through the clipboard and an optional autofill service. Can forward SMS to the companion. |
+| Chrome extension | [`extension/`](extension) | Manifest V3 extension. Detects code fields, reads Gmail and Outlook.com after you sign in, fills and submits codes, shows the suggestion bar. Can also receive codes from the companion. |
+| Companion (optional) | [`companion/`](companion) | Node.js service on a Windows PC. Receives SMS from the phone and brings those codes into Chrome. Can also read Gmail over IMAP and Outlook.com over Microsoft Graph with your own credentials. |
+
+> [!IMPORTANT]
+> **Google verification is pending.** From version 1.2.0, sign-in with Google and Microsoft uses the project's own public OAuth clients. Read access to Gmail is a restricted scope, and Google has not yet verified the app. Until it has, Google warns that the app is unverified and limits how many accounts can sign in. If Google sign-in is refused, you can enter your own Google client ID under **Advanced** in the app or the extension (a step-by-step guide follows in a later release), or read Gmail through the [companion](#add-your-pc-sms-codes-in-chrome-plus-gmail-imap-and-outlook-through-the-companion), which does not depend on the maintainer's registration.
 
 ## Features
 
 | Area | Details |
 |---|---|
-| Sources | SMS from an Android phone, Gmail over IMAP IDLE, Outlook.com and Hotmail over Microsoft Graph. Spam folders are checked as well. |
-| Filling | Codes are pushed to the extension over a WebSocket and filled in immediately. Supports split single-digit inputs, shadow DOM and React, Vue and Angular inputs. A matching submit button is pressed. |
-| Suggestion bar | In Chrome, a suggestion bar above the code field. On Android, fresh codes appear in the Gboard suggestion strip, with optional inline autofill suggestions. |
+| Sources | SMS on the Android phone. Gmail and Outlook.com read directly by the app and the extension after sign-in (Gmail API and Microsoft Graph, read-only). With the companion: Gmail over IMAP IDLE, Outlook.com over Microsoft Graph, SMS forwarded from the phone. Spam folders are checked as well. |
+| Filling | In Chrome, codes are filled in as soon as they arrive. Supports split single-digit inputs, shadow DOM and React, Vue and Angular inputs. A matching submit button is pressed. |
+| Suggestions | In Chrome, a suggestion bar above the code field. On Android, fresh codes appear in the Gboard suggestion strip, with optional inline autofill suggestions. |
 | Origin binding | A code is filled automatically only when it belongs to the same service as the page in the tab. Codes for other services are masked and marked with a warning. |
 | Sender verification | Mail codes are trusted only if the topmost `Authentication-Results` header shows DMARC or aligned DKIM pass. |
 | Financial safeguards | Codes from banks, payment services and crypto exchanges, and any message that mentions a TAN or a payment, are never submitted automatically. |
 | Extraction | Understands the WebOTP format `@domain #code` and code keywords in many languages. Filters out amounts, dates, phone numbers and order numbers. |
-| Storage | Codes stay in memory for 10 minutes. Credentials are encrypted with Windows DPAPI. Logs never contain a code. |
-| Networking | The phone reaches the PC over the local network or through Tailscale. No port forwarding and no third-party relay. |
+| Storage | Codes stay in memory for 10 minutes. Sign-in tokens are encrypted with a key from the Android Keystore on the phone; companion credentials are encrypted with Windows DPAPI. Logs never contain a code. |
+| Networking | The app and the extension talk only to Google and Microsoft. With the companion, the phone reaches the PC over the local network or through Tailscale. No port forwarding and no third-party relay. |
 
 <div align="center">
   <img src="assets/keyboard-strip.png" alt="Android phone: a code from Gmail appears as a notification and as two entries in the keyboard's suggestion strip, one from the autofill service and one from the clipboard." width="720">
@@ -72,11 +77,16 @@ The project has three components:
 
 ## How it works
 
+**Phone and extension on their own.** The Android app recognizes codes in incoming SMS on the phone. After you sign in, it checks Gmail and Outlook.com every 15 seconds while the screen is on, and every 3 seconds for 3 minutes when you open the app or a code field. The Chrome extension checks your mailbox when a page shows a code field and applies the same rules as the companion: it identifies the sending service, verifies the mail sender, and never auto-submits spam, finance or TAN codes. On the phone there is no web page to match against, so codes are offered in the suggestion strip and you choose where to use them.
+
+**With the companion.** The Android app forwards incoming SMS to the companion on your PC, which pushes the code to Chrome over a loopback WebSocket. The companion can also read Gmail over IMAP IDLE and poll Outlook.com every 20 seconds, and it delivers mail codes back to the phone.
+
 <div align="center">
-  <img src="assets/architecture.svg" alt="Architecture: SMS (through the Android app), Gmail (IMAP IDLE) and Outlook.com (Microsoft Graph) feed the companion on the PC. The companion extracts the code, verifies the sender, maps it to login domains, applies the policy and keeps it in memory for 10 minutes. It pushes codes to the Chrome extension over a loopback WebSocket and to the Android app over long polling." width="900">
+  <img src="assets/architecture.svg" alt="Architecture with the companion: SMS (through the Android app), Gmail (IMAP IDLE) and Outlook.com (Microsoft Graph) feed the companion on the PC. The companion extracts the code, verifies the sender, maps it to login domains, applies the policy and keeps it in memory for 10 minutes. It pushes codes to the Chrome extension over a loopback WebSocket and to the Android app over long polling." width="900">
+  <br><sub>The companion path. Without the companion, the app and the extension run the same steps themselves.</sub>
 </div>
 
-The Android app forwards incoming SMS to the companion, Gmail delivers new mail over IMAP IDLE, and Outlook.com is polled every 20 seconds. The companion extracts the code and identifies the sending service from the SMS sender name, the verified mail domain or the WebOTP origin. The [service table](docs/services.md) maps each service to the domains where its codes are valid. If that service matches the site in the active tab, the extension fills in the code and submits the form; otherwise the code is offered as a suggestion only. When a code field gains focus, the extension notifies the companion, which then polls Outlook every 3 seconds for 2 minutes and checks Gmail immediately.
+In every path, the sending service is identified from the SMS sender name, the verified mail domain or the WebOTP origin. The [service table](docs/services.md) maps each service to the domains where its codes are valid. If that service matches the site in the active tab, the extension fills in the code and submits the form; otherwise the code is offered as a suggestion only.
 
 The full pipeline, the scoring rules and the auto-submit decision table are described in [docs/how-it-works.md](docs/how-it-works.md).
 
@@ -84,22 +94,52 @@ The full pipeline, the scoring rules and the auto-submit decision table are desc
 
 | Component | Requirement |
 |---|---|
-| Companion | Windows 10 or 11, [Node.js](https://nodejs.org) 22 or later |
-| Extension | Google Chrome 116 or later |
-| Android app | Android 11 (API level 30) or later. Optional; needed only for SMS codes and keyboard suggestions. |
-| Gmail source | A Google account with 2-Step Verification and an app password |
-| Outlook source | A personal Microsoft account (Outlook.com, Hotmail) and a free app registration in Microsoft Entra |
+| Android app | Android 11 (API level 30) or later |
+| Chrome extension | Google Chrome 116 or later |
+| Mail accounts | A Google account (Gmail) or a personal Microsoft account (Outlook.com, Hotmail, Live). Direct sign-in needs no app password and no app registration of your own. |
+| Companion (optional) | Windows 10 or 11 and [Node.js](https://nodejs.org) 22 or later. Its own mail sources need a Gmail app password or a free Microsoft Entra app registration; see [Gmail](docs/setup-gmail.md) and [Outlook](docs/setup-outlook.md). |
 
-A setup with mail sources and the extension only, without a phone, is fully supported.
+Each component can be used alone: the app without a PC, the extension without a phone, or all three together.
+
+### Android 17 and the target API level
+
+Android 17 holds back SMS that contain one-time codes from SMS-reading apps for up to three hours. For ordinary code SMS this applies only to apps that target API level 37 or higher. Codehop therefore deliberately stays at target API level 36, so ordinary code SMS keep arriving instantly on Android 17. SMS in the WebOTP format (`@example.com #123456`) are held on every Android 17 device, whatever the target API level. Mail codes are not affected. The target will be raised only when store rules require it, and this README will say what changes then. Details: [docs/setup-android.md](docs/setup-android.md#android-17-otp-sms-hold).
 
 ## Installation
 
 Builds of the Android app and the extension are attached to the [latest release](https://github.com/Henner4746/code-autofill/releases/latest).
 
 > [!NOTE]
-> The companion's setup wizard and the extension's interface are currently in German. The Android app is available in English and German.
+> The Android app is available in English and German. The extension's interface and the companion's setup wizard are currently in German.
 
-### 1. Companion
+### Phone only: sign in with Google or Microsoft
+
+1. Install the app in one of these ways:
+   - **GitHub Releases.** Download the APK from the [latest release](https://github.com/Henner4746/code-autofill/releases/latest) and open it on the phone.
+   - **Obtainium.** Add the app in [Obtainium](https://github.com/ImranR98/Obtainium) with the repository URL `https://github.com/Henner4746/code-autofill` to receive updates directly from GitHub Releases.
+   - **From source.** Build `android/` with Android Studio or `gradlew assembleDebug`.
+2. Grant the SMS and notification permissions when the app asks.
+3. Under **Accounts**, tap **Sign in with Google** or **Sign in with Microsoft** and confirm in the browser. The app asks only for read access to your mail.
+
+If Google warns that the app is unverified or refuses the sign-in, see the note in the [Overview](#overview) and the [FAQ](#faq).
+
+> [!NOTE]
+> On Android 13 and later, permissions for sideloaded apps can be blocked as a restricted setting. On Android 15 and later this includes SMS access. Open **Settings > Apps > Codehop**, open the overflow menu and select **Allow restricted settings**, then grant the permission again.
+
+Details, including battery settings and the optional autofill service: [docs/setup-android.md](docs/setup-android.md).
+
+### Add your PC: SMS codes in Chrome, plus Gmail IMAP and Outlook through the companion
+
+**Chrome extension.** The extension is not yet listed in the Chrome Web Store and is loaded as an unpacked extension.
+
+1. Download the extension ZIP from the [latest release](https://github.com/Henner4746/code-autofill/releases/latest) and extract it, or use the `extension/` folder of the repository.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Select **Load unpacked** and choose the extracted folder.
+4. In the options, sign in with Google or Microsoft. Mail codes then reach Chrome without the companion.
+
+Details: [docs/setup-chrome.md](docs/setup-chrome.md).
+
+**Companion (optional).** The companion is needed to get SMS codes from the phone into Chrome. It can also read Gmail over IMAP with an app password and Outlook.com with your own Microsoft Entra app registration, independent of the maintainer's OAuth registrations.
 
 ```powershell
 git clone https://github.com/Henner4746/code-autofill.git
@@ -111,80 +151,51 @@ npm start            # run in the foreground
 
 To start the companion hidden at every Windows sign-in and restart it after a crash, run `npm run autostart`. Remove the task with `npm run autostart -- -Remove`. Individual parts can be set up later with `npm run setup -- gmail`, `-- outlook`, `-- phone` or `-- tokens`.
 
-Source-specific guides: [Gmail](docs/setup-gmail.md), [Outlook.com](docs/setup-outlook.md).
+Connect the extension: open its options, expand the companion section under **Advanced** (German UI: *Erweitert*), paste the extension token printed by `npm run setup -- tokens` and keep the default port `47823`.
 
-### 2. Chrome extension
-
-The extension is not yet listed in the Chrome Web Store and is loaded as an unpacked extension.
-
-1. Download `code-autofill-chrome-extension-<version>.zip` from the [latest release](https://github.com/Henner4746/code-autofill/releases/latest) and extract it, or use the `extension/` folder of the repository.
-2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Select **Load unpacked** and choose the extracted folder.
-4. In the extension options, paste the extension token printed by `npm run setup -- tokens`. Keep the default port `47823`.
-
-Details: [docs/setup-chrome.md](docs/setup-chrome.md).
-
-### 3. Android app
-
-Install the app in one of these ways:
-
-- **GitHub Releases.** Download `code-autofill-<version>.apk` from the [latest release](https://github.com/Henner4746/code-autofill/releases/latest) and open it on the phone.
-- **Obtainium.** Add the app in [Obtainium](https://github.com/ImranR98/Obtainium) with the repository URL `https://github.com/Henner4746/code-autofill` to receive updates directly from GitHub Releases.
-- **From source.** Build `android/` with Android Studio or `gradlew assembleDebug`.
-
-Grant the SMS and notification permissions when the app asks.
-
-> [!NOTE]
-> On Android 13 and later, permissions for sideloaded apps can be blocked as a restricted setting. On Android 15 and later this includes SMS access. Open **Settings > Apps > Code Autofill**, open the overflow menu and select **Allow restricted settings**, then grant the permission again.
-
-Pair the phone with the companion:
+Pair the phone: run `npm run setup -- phone`. If the phone is connected over USB with `adb`, the wizard pairs it automatically. Otherwise it prints the server address and the phone token to enter under **Advanced** in the app. To let the phone reach the PC, allow the port on private networks (PowerShell as administrator):
 
 ```powershell
-npm run setup -- phone
+New-NetFirewallRule -DisplayName "Codehop companion" -Direction Inbound -Protocol TCP -LocalPort 47823 -Profile Private -Action Allow
 ```
 
-If the phone is connected over USB with `adb`, the wizard pairs it automatically. Otherwise it prints the server address and the phone token to enter in the app. To let the phone reach the PC, allow the port on private networks (PowerShell as administrator):
-
-```powershell
-New-NetFirewallRule -DisplayName "Code Autofill" -Direction Inbound -Protocol TCP -LocalPort 47823 -Profile Private -Action Allow
-```
-
-Details, including Tailscale and the optional autofill service: [docs/setup-android.md](docs/setup-android.md).
+Source-specific guides: [Gmail](docs/setup-gmail.md), [Outlook.com](docs/setup-outlook.md). Pairing, firewall and Tailscale: [docs/setup-android.md](docs/setup-android.md#add-your-pc-pair-with-the-companion).
 
 ## Configuration
 
-The companion stores its configuration in `%USERPROFILE%\.code-autofill\config.json`. The folder can be changed with the `CODE_AUTOFILL_HOME` environment variable. Encrypted credentials are stored in the same folder.
+The app and the extension keep their settings on the device. The companion stores its configuration in `%USERPROFILE%\.code-autofill\config.json`. The folder can be changed with the `CODE_AUTOFILL_HOME` environment variable. Encrypted credentials are stored in the same folder.
 
 | Document | Contents |
 |---|---|
-| [docs/setup-gmail.md](docs/setup-gmail.md) | Gmail app password, IMAP folders, troubleshooting |
-| [docs/setup-outlook.md](docs/setup-outlook.md) | Microsoft Entra app registration, device-code sign-in |
-| [docs/setup-chrome.md](docs/setup-chrome.md) | Extension installation, token, badge states, permissions |
-| [docs/setup-android.md](docs/setup-android.md) | App permissions, pairing, firewall, Tailscale, autofill service |
-| [docs/how-it-works.md](docs/how-it-works.md#configuration-reference) | Configuration reference with all keys and defaults |
-| [docs/api.md](docs/api.md) | HTTP and WebSocket API, third-party SMS forwarders, HMAC signatures |
+| [docs/setup-android.md](docs/setup-android.md) | Sign-in, app permissions, autofill service, pairing with the companion, firewall, Tailscale |
+| [docs/setup-chrome.md](docs/setup-chrome.md) | Extension installation, sign-in, companion token, permissions |
+| [docs/setup-gmail.md](docs/setup-gmail.md) | Gmail by direct sign-in or through the companion (app password, IMAP folders) |
+| [docs/setup-outlook.md](docs/setup-outlook.md) | Outlook.com by direct sign-in or through the companion (Entra app registration) |
+| [docs/how-it-works.md](docs/how-it-works.md#configuration-reference) | Pipeline, decision table and the companion's configuration reference |
+| [docs/api.md](docs/api.md) | Companion HTTP and WebSocket API, third-party SMS forwarders, HMAC signatures |
 | [docs/services.md](docs/services.md) | Service table and `services.local.json` overrides |
 
 ## Security model
 
-An autofill tool for one-time codes must not become a tool for phishing them. The companion and the extension enforce these rules:
+An autofill tool for one-time codes must not become a tool for phishing them. The app, the extension and the companion enforce these rules:
 
 - **Origin binding.** A code is filled and submitted automatically only if its service's login domains include the registrable domain of the top-level page. Embedded frames cannot claim a different origin. Only codes younger than 5 minutes are filled automatically.
 - **Mismatch warning.** A code that belongs to a different service than the current page is masked and requires two deliberate clicks to use.
 - **Verified mail senders.** Mail codes are submitted automatically only with DMARC pass or aligned DKIM pass in the topmost `Authentication-Results` header. Freemail sender domains never map to a site.
 - **Restricted categories.** Codes from the spam folder, from financial services, and from messages that mention a TAN, payment or transfer are offered but never submitted automatically.
-- **No persistence.** Codes exist only in memory and expire after 10 minutes. Logs show `******` in place of a code.
-- **Encrypted credentials.** The Gmail app password and Microsoft tokens are encrypted with Windows DPAPI for the current Windows user.
-- **Scoped tokens.** The extension token is accepted only from loopback and only from a `chrome-extension://` origin. Devices on the network need a separate phone token that is valid only for the phone endpoints. Tokens are compared in constant time.
-- **Optional HMAC.** With `smsHmacSecret` set, every SMS submission must carry a valid `X-Signature` header.
+- **Read-only mail access.** Direct sign-in requests only `gmail.readonly` for Google and `Mail.Read` for Microsoft. Nothing is marked as read, moved or deleted.
+- **No persistence of codes.** Codes exist only in memory and expire after 10 minutes. Logs show `******` in place of a code.
+- **Encrypted credentials.** On the phone, sign-in tokens are encrypted with AES-256-GCM using a key held in the Android Keystore. In the companion, the Gmail app password and Microsoft tokens are encrypted with Windows DPAPI for the current Windows user.
+- **Scoped companion tokens.** The extension token is accepted only from loopback and only from a `chrome-extension://` origin. Devices on the network need a separate phone token that is valid only for the phone endpoints. Tokens are compared in constant time.
+- **Optional HMAC.** With `smsHmacSecret` set, every SMS submission to the companion must carry a valid `X-Signature` header.
 
-The threat model and its limits are described in [docs/how-it-works.md](docs/how-it-works.md#security-model). To report a vulnerability, follow [SECURITY.md](SECURITY.md). Do not open a public issue.
+The threat model and its limits are described in [SECURITY.md](SECURITY.md) and [docs/how-it-works.md](docs/how-it-works.md#security-model). To report a vulnerability, follow [SECURITY.md](SECURITY.md). Do not open a public issue.
 
 ## Supported services
 
 The built-in service table covers 78 services, including Microsoft, Google, Apple, Amazon, GitHub, Discord, Steam, PayPal, Cloudflare and many German providers. Each entry maps SMS sender names and mail domains to every domain where the code is valid.
 
-Codes from senders outside the table still work: for verified mail, the sender's own domain is used as the login domain, and all other codes appear in the suggestion bar. Additional services can be defined in `companion/services.local.json`.
+Codes from senders outside the table still work: for verified mail, the sender's own domain is used as the login domain, and all other codes appear as suggestions. With the companion, additional services can be defined in `companion/services.local.json`.
 
 See [docs/services.md](docs/services.md) for the full list.
 
@@ -193,31 +204,31 @@ See [docs/services.md](docs/services.md) for the full list.
 <details>
 <summary><b>How is this different from Chrome's built-in code autofill?</b></summary>
 
-Chrome's WebOTP support fills SMS codes only on sites that send the `@domain #code` format, and on desktop it requires a synced Android phone running Chrome. It does not read email. Code Autofill supports that format as well as plain-text codes, covers Gmail and Outlook, and works on any site with a code field.
+Chrome's WebOTP support fills SMS codes only on sites that send the `@domain #code` format, and on desktop it requires a synced Android phone running Chrome. It does not read email. Codehop supports that format as well as plain-text codes, covers Gmail and Outlook, and works on any site with a code field.
 </details>
 
 <details>
-<summary><b>Do I need an Android phone?</b></summary>
+<summary><b>Do I need a PC, or an Android phone?</b></summary>
 
-No. Mail sources and the Chrome extension work without a phone. The Android app adds SMS codes and keyboard suggestions.
+Neither is required for the other. The Android app works on its own with SMS and, after sign-in, with Gmail and Outlook.com. The Chrome extension works on its own with Gmail and Outlook.com. The companion on a Windows PC is needed only to bring SMS codes from the phone into Chrome, or if you prefer IMAP and your own app registration to direct sign-in.
 </details>
 
 <details>
 <summary><b>Does it work with an iPhone?</b></summary>
 
-There is no iOS app, because iOS does not allow apps to read SMS. Mail sources and the extension work without a phone. Any client that can send a request to `/api/sms` with the phone token can deliver messages to the companion; this is untested on iOS.
+There is no iOS app, because iOS does not allow apps to read SMS. The Chrome extension works without a phone. Any client that can send a request to the companion's `/api/sms` endpoint with the phone token can deliver messages; this is untested on iOS.
 </details>
 
 <details>
 <summary><b>Is any data sent to third parties?</b></summary>
 
-No. The companion connects only to the mail providers you configure, and the phone connects directly to your PC. There is no telemetry, no analytics and no relay server.
+No. The app and the extension connect only to Google and Microsoft to sign you in and read your mail. The companion connects only to the mail providers you configure, and the phone connects directly to your PC. There is no telemetry, no analytics and no relay server.
 </details>
 
 <details>
-<summary><b>Does Android 17 delay code SMS?</b></summary>
+<summary><b>Why does Google warn that the app is unverified?</b></summary>
 
-Android 17 holds back SMS containing one-time codes from SMS-reading apps for up to three hours. For ordinary code SMS this applies only to apps targeting API level 37. The app targets API level 36, so these messages arrive without delay. Messages in the WebOTP format are held on every Android 17 device. See [docs/setup-android.md](docs/setup-android.md#android-17-otp-sms-hold).
+Google shows this warning for apps that request mail access until the app has passed Google's verification. Codehop's Google project has not completed that verification yet. To continue, select **Advanced** and then **Go to …** followed by the app name shown there. If you use your own client ID, the warning names your own project.
 </details>
 
 <details>
@@ -228,14 +239,13 @@ No. Financial services are marked as never auto-submit, and any message that men
 
 ## Roadmap
 
-**Planned for 1.1**
+**Next**
 
-- Sign in with Google and Microsoft directly in the Android app and the extension. App passwords, a separate Microsoft Entra app registration and PC pairing will no longer be required.
-- The companion becomes optional. It will only be needed to bring SMS codes into Chrome on the PC.
+- Google's app verification for Gmail read access, and a guide for using your own client ID
+- English interface for the extension and the setup wizard
 
 **Later**
 
-- English interface for the setup wizard and the extension
 - QR-code pairing as an alternative to `adb` and manual entry
 - Generic IMAP providers (for example GMX, WEB.DE, Yahoo, Proton Mail Bridge)
 - Microsoft 365 work and school accounts
@@ -258,6 +268,6 @@ Never include real codes, phone numbers, email addresses or tokens in issues, te
 
 ## License
 
-Code Autofill is released under the [MIT License](LICENSE).
+Codehop is released under the [MIT License](LICENSE).
 
-Code Autofill is an independent project and is not affiliated with Google, Microsoft or any of the services listed in this repository.
+Codehop is an independent project and is not affiliated with Google, Microsoft or any of the services listed in this repository.

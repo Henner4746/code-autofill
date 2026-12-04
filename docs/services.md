@@ -3,7 +3,7 @@
 > [!TIP]
 > **Kurzfassung (DE):** Diese Tabelle ordnet jedem Dienst seine SMS-Absendernamen, Mail-Absenderdomains und Login-Domains zu. Ein Code wird **nur** auf einer Seite automatisch eingefügt und abgeschickt, deren Domain in der Spalte *Login domains* steht. Banken, Zahlungs- und Krypto-Dienste werden nie automatisch abgeschickt. Eigene Dienste oder Korrekturen kommen in `companion/services.local.json`.
 
-Code Autofill needs to know **which service a code belongs to** before it will fill it anywhere. The service table answers three questions:
+Codehop needs to know **which service a code belongs to** before it will fill it anywhere. The service table answers three questions:
 
 1. **Who sent it?** An SMS sender name (`Microsoft`, `PayPal`, …) or a mail sender domain (`accountprotection.microsoft.com`, …) is mapped to a service.
 2. **Where is it valid?** Each service lists its *login domains*. A code is only auto-filled when the **top-level page** in the Chrome tab is one of these domains or a subdomain of one (`login.live.com` matches `live.com`).
@@ -147,7 +147,7 @@ The source of truth is [`companion/src/services.json`](../companion/src/services
 
 ## Why finance services are never auto-submitted
 
-A code from your bank often does not *log you in* — it *authorizes a transfer*. Auto-submitting it on the wrong screen could approve a payment you did not intend. For the services marked *No* above, Code Autofill still shows the code in the suggestion bar (highlighted when the page matches), but **you** press the button.
+A code from your bank often does not *log you in* — it *authorizes a transfer*. Auto-submitting it on the wrong screen could approve a payment you did not intend. For the services marked *No* above, Codehop still shows the code in the suggestion bar (highlighted when the page matches), but **you** press the button.
 
 Independently of the table, any message that mentions TAN, payment, transfer or transaction wording (`TAN`, `mTAN`, `pushTAN`, `Überweisung`, `Zahlung`, `Transaktion`, `transaction`, `payment`, `Auftrag`, …) is never auto-submitted either — even from a service that is otherwise allowed.
 
@@ -192,7 +192,7 @@ Create **`companion/services.local.json`** (next to `package.json`, not inside `
 | `mailDomains` | no | Additional sender domains for codes sent by mail. |
 | `noAuto` | no | `true` = never auto-submit (suggest only). Defaults to `true` for the built-in finance list, `false` otherwise. |
 
-Restart the companion after editing (`npm start`, or end and restart the *Code Autofill* scheduled task).
+Restart the companion after editing (`npm start`, or end and restart the *Codehop* scheduled task).
 
 > [!WARNING]
 > Be conservative with `domains`. Every domain you list is a place where a code for that service will be filled automatically. Never add a shared hosting or redirect domain.

@@ -1,31 +1,31 @@
 # Set up the Android app
 
 > [!TIP]
-> **Kurzfassung (DE):** APK installieren. SMS- und Benachrichtigungs-Berechtigung erteilen (bei Sideload auf Android 13+/15+ vorher in den App-Infos über das Drei-Punkte-Menü **„Eingeschränkte Einstellungen zulassen“**). Akku auf **„Nicht eingeschränkt“** stellen. In Google Messages die **RCS-Chats ausschalten**. Am PC `npm run setup -- phone` ausführen (koppelt per USB/adb automatisch oder zeigt Adresse und Token zum Eintippen). Eine Firewall-Regel für Port 47823 anlegen. Unterwegs **Tailscale** nutzen. Optional den Autofill-Dienst aktivieren, dann erscheinen Codes direkt in der Gboard-Vorschlagsleiste. Die App ist auf Deutsch und Englisch verfügbar.
+> **Kurzfassung (DE):** APK installieren. SMS- und Benachrichtigungs-Berechtigung erteilen (bei Sideload auf Android 13+/15+ vorher in den App-Infos über das Drei-Punkte-Menü **„Eingeschränkte Einstellungen zulassen“**). Unter **Konten** mit Google oder Microsoft anmelden; die App liest dann Gmail und Outlook.com selbst, nur lesend. Google warnt bis zur abgeschlossenen App-Überprüfung, dass die App nicht überprüft ist (**Erweitert** > **Weiter zu …**). Lehnt Google die Anmeldung ab: eigene Google-Client-ID unter **Erweitert** eintragen oder Gmail über den Companion auf dem PC lesen. Akku auf **„Nicht eingeschränkt“** stellen. In Google Messages die **RCS-Chats ausschalten**. Optional den Autofill-Dienst aktivieren. Der PC ist optional: Nur wer SMS-Codes auch in Chrome am PC haben will, koppelt die App mit dem Companion (`npm run setup -- phone`, Firewall-Regel für Port 47823, unterwegs Tailscale).
 
-**Time:** about 10 minutes · **You need:** Android 11 or newer, the companion running on your PC, phone and PC on the same network (or both on Tailscale)
+**Time:** about 5 minutes, plus 10 minutes if you add the PC companion · **You need:** Android 11 or newer, a Google account or a personal Microsoft account. The companion on a Windows PC is optional.
 
 ## What the app does
 
-| Direction | What happens |
+| Path | What happens |
 |---|---|
-| **Phone to PC** | Incoming SMS are forwarded to the companion (`POST /api/sms`). The companion extracts the code and pushes it to Chrome. |
-| **PC to phone** | The app long-polls the companion (`GET /api/wait`) and receives codes from **Gmail and Outlook** as they arrive. |
+| **SMS** | Incoming SMS are read on the phone and the code is offered right away. |
+| **Mail, direct sign-in** | After you sign in under **Accounts**, the app reads Gmail and Outlook.com itself, read-only: every 15 seconds while the screen is on, and every 3 seconds for 3 minutes after you open the app or a code field. |
 | **On the phone** | A fresh code is copied to the clipboard, so **Gboard shows it in the suggestion strip** above the keyboard. A notification offers a **Copy** action. Optionally, an **Autofill service** shows codes as inline keyboard suggestions in code fields. |
+| **With the PC companion (optional)** | Incoming SMS are also forwarded to the companion, which fills them into Chrome on the PC. The app receives mail codes that the companion reads. |
 
-SMS text is sent to your own PC only. There is no cloud relay.
-
-> [!NOTE]
-> **Planned for 1.1:** sign in with Google or Microsoft directly in the Android app, so mail codes reach the phone without the companion, app passwords or your own Microsoft Entra app registration. The companion will then only be needed to get SMS codes into Chrome on the PC. This is not available yet.
+Mail is read directly from Google or Microsoft; SMS text goes only to your own PC, and only if you pair the app with the companion. There is no Codehop server and no cloud relay.
 
 <p align="center">
-  <img src="../assets/screenshot-gboard.png" width="420" alt="Screenshot: a code delivered from the PC appears as a chip in the Gboard suggestion strip above the keyboard">
-  <br><sub>Screenshot (Android 17 emulator, Gboard): a code that arrived at the PC appears in the suggestion strip within seconds. One tap inserts it.</sub>
+  <img src="../assets/screenshot-gboard.png" width="420" alt="Screenshot: a code appears as a chip in the Gboard suggestion strip above the keyboard">
+  <br><sub>Screenshot (Android 17 emulator, Gboard): a new code appears in the suggestion strip within seconds. One tap inserts it.</sub>
 </p>
 
 ## 1. Install the APK
 
-Download the APK from the project's **Releases** page (or build it from `android/`) and open it on the phone. Allow your browser or file manager to **install unknown apps** when Android asks.
+Download the APK from the project's [Releases](https://github.com/Henner4746/code-autofill/releases/latest) page, or build it from `android/`, and open it on the phone. Allow your browser or file manager to **install unknown apps** when Android asks.
+
+To receive updates automatically, add the repository URL `https://github.com/Henner4746/code-autofill` in [Obtainium](https://github.com/ImranR98/Obtainium).
 
 ## 2. Grant permissions
 
@@ -33,28 +33,49 @@ Open the app and grant what it asks for:
 
 | Permission | Why |
 |---|---|
-| **SMS** (receive) | Forward incoming code SMS to the PC. |
+| **SMS** (receive) | Recognize codes in incoming SMS and, if paired, forward them to the PC. |
 | **Notifications** (Android 13+) | Show the code notification with its *Copy* action. |
 
-### "Restricted setting" — sideloaded apps on Android 13+ / 15+
+### "Restricted setting": sideloaded apps on Android 13+ and 15+
 
 Android blocks sensitive permissions for apps installed outside the Play Store. On **Android 13+** this applies to accessibility and notification access; from **Android 15** it also covers **SMS permissions**. If the permission switch is greyed out or you see *"Restricted setting — for your security, this setting is currently unavailable"*:
 
 1. Try to grant the permission once (so Android registers the attempt).
-2. Open **Settings > Apps > Code Autofill**.
+2. Open **Settings > Apps > Codehop**.
 3. Open the three-dot menu (top right), tap **Allow restricted settings**, and confirm with your PIN or biometrics.
 4. Go back to the app and grant the permission again.
 
 The menu entry only appears after step 1.
 
-## 3. Keep it running
+## 3. Sign in with Google or Microsoft
 
-Long-polling and SMS forwarding must not be killed in the background.
+In the app's **Accounts** section (German UI: *Konten*), tap **Sign in with Google** or **Sign in with Microsoft**. The sign-in page opens in your browser; confirm there and you return to the app.
 
-- **Settings > Apps > Code Autofill > Battery > Unrestricted.**
+| Provider | Accounts | Access requested |
+|---|---|---|
+| Google | Gmail accounts | `gmail.readonly`, plus your email address to show which account is signed in |
+| Microsoft | Personal accounts (Outlook.com, Hotmail, Live, MSN) | `Mail.Read` and `offline_access`, plus your email address |
+
+Sign-in uses OAuth 2.0 with PKCE in the browser (AppAuth). It does not need Google Play Services. The tokens are stored on the phone, encrypted with AES-256-GCM under a key held in the Android Keystore. Nothing is marked as read, moved or deleted. To disconnect, tap **Sign out**, and revoke access in your [Google account](https://myaccount.google.com/permissions) or [Microsoft account](https://account.live.com/consent/Manage).
+
+Spam is checked as well (Gmail *Spam*, Outlook *Junk Email*).
+
+> [!IMPORTANT]
+> **Google verification is pending.** From version 1.2.0, the app uses the project's own public OAuth clients for Google and Microsoft. Read access to Gmail is a restricted scope, and Google has not yet verified the app. Until it has:
+>
+> - Google shows *"Google hasn't verified this app"*. Tap **Advanced** and then **Go to …** followed by the app name shown there.
+> - Google limits how many accounts can sign in. If Google refuses the sign-in, enter your own client ID under **Advanced > Own Google client ID** (a step-by-step guide follows in a later release), or use the [PC companion](#add-your-pc-pair-with-the-companion), which reads Gmail with an app password and delivers the codes to the phone.
+>
+> A client ID entered under **Advanced** takes precedence over the built-in one, for Google and for Microsoft.
+
+## 4. Keep it running
+
+Mail checks and, with the companion, the connection to the PC must not be stopped in the background.
+
+- **Settings > Apps > Codehop > Battery > Unrestricted.**
 - On Samsung, Xiaomi, OnePlus and similar, also remove the app from any "sleeping apps" / auto-optimization lists. [dontkillmyapp.com](https://dontkillmyapp.com) has per-vendor steps.
 
-## 4. Turn off RCS chats
+## 5. Turn off RCS chats
 
 Messages that arrive over **RCS** (Google Messages "chat features") are not delivered to apps as SMS, so the app never sees them. Some services send codes over RCS when it is available.
 
@@ -62,7 +83,22 @@ Messages that arrive over **RCS** (Google Messages "chat features") are not deli
 
 Codes will then arrive as classic SMS. (You lose RCS features such as typing indicators and high-resolution media.)
 
-## 5. Pair with the PC
+## 6. Optional: codes inline in the keyboard (Autofill service)
+
+The clipboard path works with any keyboard that shows recent clipboard items (in Gboard: **Settings > Clipboard > on**). For codes that appear **directly as a keyboard suggestion chip inside code fields**, enable the app's Autofill service:
+
+- **Android 14+:** **Settings > Passwords, passkeys & accounts** (or **Passwords & accounts**) > **Preferred service** / **Autofill service** > **Codehop**.
+- **Android 11–13:** **Settings > System > Languages & input > Autofill service > Codehop**.
+
+Menu names vary by vendor; search Settings for "Autofill".
+
+Inline suggestions need a keyboard that supports them, such as **Gboard**. Android allows only **one** autofill service at a time on most devices — if you rely on your password manager's autofill, skip this step; clipboard suggestions still work.
+
+## Add your PC: pair with the companion
+
+This part is optional. Pair the app with the [companion](../companion) on your Windows PC if you want SMS codes from the phone to be filled in Chrome on the PC, or if you use the companion's own Gmail and Outlook sources instead of direct sign-in. The pairing settings are under **Advanced** in the app.
+
+### 1. Run the pairing setup
 
 On the PC:
 
@@ -80,7 +116,7 @@ Handy-Token: <PHONE_TOKEN>
 
 If the companion was bound to `127.0.0.1`, the setup switches it to `0.0.0.0` so the phone can connect. Every request from the network still needs the phone token.
 
-### Option A — automatic via USB (adb)
+#### Option A — automatic via USB (adb)
 
 With [USB debugging](https://developer.android.com/tools/adb#Enabling) enabled and the phone connected, the setup detects it and asks:
 
@@ -100,23 +136,27 @@ You can send the same link manually:
 adb shell am start -a android.intent.action.VIEW -d "codeautofill://pair?url=http%3A%2F%2F192.168.1.20%3A47823&token=<PHONE_TOKEN>"
 ```
 
-### Option B — manual
+The app shows the address and asks you to confirm before it pairs. It accepts only addresses on your own network: loopback, private LAN ranges, the Tailscale range `100.64.0.0/10` and local or Tailscale host names. A link that points anywhere else is refused, so a link from a web page or another app cannot redirect your SMS codes.
 
-In the app's **Connection to your PC** section (German UI: *Verbindung zum PC*), enter the server address and phone token printed above, then tap **Save & connect**.
+#### Option B — manual
 
-## 6. Open the Windows firewall
+Open **Advanced** in the app. In the **Connection to your PC** section (German UI: *Verbindung zum PC*), enter the server address and phone token printed above, then tap **Save & connect**.
+
+### 2. Open the Windows firewall
 
 Windows blocks inbound connections by default. In an **elevated PowerShell** (Run as administrator):
 
 ```powershell
-New-NetFirewallRule -DisplayName "Code Autofill" -Direction Inbound -Protocol TCP -LocalPort 47823 -Profile Private -Action Allow
+New-NetFirewallRule -DisplayName "Codehop companion" -Direction Inbound -Protocol TCP -LocalPort 47823 -Profile Private -Action Allow
 ```
+
+If you created the rule under its old name `Code Autofill`, `npm run autostart` renames it to `Codehop companion` (and the scheduled task to `Codehop`); you do not need a second rule.
 
 The rule only applies to **private** networks. Make sure your home Wi-Fi is set to *Private* (**Settings > Network & internet > Wi-Fi > your network > Network profile type**).
 
 Test from the phone's browser: `http://<PC-IP>:47823/health` should return `{"ok":true}`.
 
-## 7. Off your home network: Tailscale
+### 3. Off your home network: Tailscale
 
 [Tailscale](https://tailscale.com) puts the PC and the phone on a private, encrypted network that works anywhere.
 
@@ -125,44 +165,36 @@ Test from the phone's browser: `http://<PC-IP>:47823/health` should return `{"ok
 3. If the Tailscale adapter is classified as a *Public* network, the rule above won't cover it. Add one limited to the Tailscale address range:
 
    ```powershell
-   New-NetFirewallRule -DisplayName "Code Autofill (Tailscale)" -Direction Inbound -Protocol TCP -LocalPort 47823 -RemoteAddress 100.64.0.0/10 -Action Allow
+   New-NetFirewallRule -DisplayName "Codehop companion (Tailscale)" -Direction Inbound -Protocol TCP -LocalPort 47823 -RemoteAddress 100.64.0.0/10 -Action Allow
    ```
 
 > [!NOTE]
 > The companion speaks plain HTTP. On Tailscale, traffic is encrypted by WireGuard. On your home Wi-Fi, the phone token and codes travel unencrypted inside your LAN — fine for a trusted home network, not for public Wi-Fi. Use Tailscale whenever you're not at home.
 
-## 8. Optional: codes inline in the keyboard (Autofill service)
-
-The clipboard path works with any keyboard that shows recent clipboard items (in Gboard: **Settings > Clipboard > on**). For codes that appear **directly as a keyboard suggestion chip inside code fields**, enable the app's Autofill service:
-
-- **Android 14+:** **Settings > Passwords, passkeys & accounts** (or **Passwords & accounts**) > **Preferred service** / **Autofill service** > **Code Autofill**.
-- **Android 11–13:** **Settings > System > Languages & input > Autofill service > Code Autofill**.
-
-Menu names vary by vendor; search Settings for "Autofill".
-
-Inline suggestions need a keyboard that supports them, such as **Gboard**. Android allows only **one** autofill service at a time on most devices — if you rely on your password manager's autofill, skip this step; clipboard suggestions still work.
-
 ## Android 17: OTP SMS hold
 
 Android 17 holds back SMS that contain one-time codes from apps that read SMS, to stop OTP hijacking. During the hold (**three hours**), the `SMS_RECEIVED` broadcast is withheld and the SMS database hides the message. Per Google's [Android 17 behavior changes](https://developer.android.com/about/versions/17/behavior-changes-all):
 
-| Message type | Held back from Code Autofill? |
+| Message type | Held back from Codehop? |
 |---|---|
 | **WebOTP-format SMS** (`@example.com #123456` on the last line) | **Yes, on every Android 17 device**, regardless of the app's target SDK — the app is not the domain-verified recipient. |
 | **Ordinary code SMS** | Only for apps that **target API 37** or higher. |
 
-The Code Autofill app deliberately **targets API 36**, so ordinary code SMS keep arriving instantly on Android 17. Only WebOTP-format SMS are delayed. Exempt apps include the default SMS app and connected-device companion apps. If WebOTP-style codes stop reaching the PC after updating to Android 17 while other SMS still arrive, this is the cause. Codes from **Gmail and Outlook are not affected** — they come from the PC.
+The app therefore deliberately **targets API 36**, so ordinary code SMS keep arriving instantly on Android 17. Only WebOTP-format SMS are delayed. Exempt apps include the default SMS app and connected-device companion apps. If WebOTP-style codes stop arriving after updating to Android 17 while other SMS still arrive, this is the cause. Codes from **Gmail and Outlook are not affected**: they are read from the mailbox, not from SMS.
 
 ## Troubleshooting
 
 | Symptom | Check |
 |---|---|
-| App can't connect | `http://<PC-IP>:47823/health` in the phone browser. No answer: check the firewall rule, the network profile and the IP address. The app shows *Wrong token*: re-enter the phone token. |
-| SMS codes don't arrive on the PC | SMS permission granted? Battery *Unrestricted*? RCS off? Android 17 hold (above)? |
-| Mail codes don't arrive on the phone | Is the companion's Gmail/Outlook source running (see the PC log)? Is the app allowed to run in the background? |
-| Worked at home, not outside | Use Tailscale (step 7). |
+| Google warns *Google hasn't verified this app* or refuses the sign-in | Google's verification of the app is pending. Continue with **Advanced > Go to …**, or enter your own client ID under **Advanced**, or use the companion (see [step 3](#3-sign-in-with-google-or-microsoft)). |
+| *Sign in to Google/Microsoft again* notification | The sign-in expired or was revoked. Tap the notification and sign in again. |
+| Mail codes don't arrive on the phone | Signed in under **Accounts**? Battery *Unrestricted*? With the companion: is its Gmail/Outlook source running (see the PC log)? |
+| SMS codes don't arrive | SMS permission granted? Battery *Unrestricted*? RCS off? Android 17 hold (above)? |
+| App can't connect to the PC | `http://<PC-IP>:47823/health` in the phone browser. No answer: check the firewall rule, the network profile and the IP address. The app shows *Wrong token*: re-enter the phone token. |
+| Worked at home, not outside | Use Tailscale (see [above](#3-off-your-home-network-tailscale)). |
+| Pairing link is refused | The address is not on your own network. Use the LAN or Tailscale address that `npm run setup -- phone` prints. |
 | Pairing link does nothing | Is the app installed and opened at least once? Quote the link as shown above. |
 
 ---
 
-Next: [How it works](how-it-works.md) · [API reference](api.md)
+Next: [Chrome extension](setup-chrome.md) · [How it works](how-it-works.md) · [API reference](api.md)

@@ -1,1 +1,1 @@
-2FA-Codes aus SMS, Gmail & Outlook in der Tastatur. Selbst gehostet, ohne Cloud.
+2FA-Codes aus SMS, Gmail und Outlook in der Tastatur. Quelloffen, ohne Tracking.

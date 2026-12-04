@@ -1,0 +1,200 @@
+#!/usr/bin/env node
+'use strict';
+
+// Checks that every place that carries a release version agrees.
+//
+// Reference: versionName and versionCode in android/app/build.gradle.kts.
+// Compared against it:
+//   - extension/manifest.json            "version"
+//   - companion/package.json             "version"
+//   - companion/package-lock.json        "version" and packages[""].version
+//   - store/fdroid/<app id>.yml          CurrentVersion, CurrentVersionCode
+//   - fastlane/metadata/android/*/changelogs/<n>.txt
+//                                        highest <n> per locale must equal versionCode
+//
+// The script only reads files. Exit code 0 when everything matches, 1 on any
+// mismatch or unreadable source, 2 on an internal error.
+//
+// Usage: node scripts/check-versions.js
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '..');
+const FDROID_YML = 'store/fdroid/click.henrik.codeautofill.yml';
+const FASTLANE_DIR = 'fastlane/metadata/android';
+
+function rel(p) {
+  return path.relative(ROOT, p).split(path.sep).join('/');
+}
+
+function read(relPath) {
+  return fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+}
+
+function readJson(relPath) {
+  return JSON.parse(read(relPath));
+}
+
+/** Returns the first capture group of `re` in `text`, or throws with a clear message. */
+function match(text, re, what, file) {
+  const m = re.exec(text);
+  if (!m) throw new Error(`${what} not found in ${file}`);
+  return m[1];
+}
+
+function collect() {
+  const rows = []; // { source, file, field, value }
+  const errors = []; // unreadable or malformed sources
+
+  function add(source, file, field, fn) {
+    try {
+      rows.push({ source, file, field, value: String(fn()) });
+    } catch (e) {
+      errors.push(`${file}: ${e.message}`);
+    }
+  }
+
+  // Android (reference)
+  const gradleFile = 'android/app/build.gradle.kts';
+  let gradle = '';
+  try {
+    gradle = read(gradleFile);
+  } catch (e) {
+    errors.push(`${gradleFile}: ${e.message}`);
+  }
+  add('android', gradleFile, 'versionName', () =>
+    match(gradle, /^\s*versionName\s*=\s*"([^"]+)"/m, 'versionName', gradleFile),
+  );
+  add('android', gradleFile, 'versionCode', () =>
+    match(gradle, /^\s*versionCode\s*=\s*(\d+)/m, 'versionCode', gradleFile),
+  );
+
+  // Chrome extension
+  add('extension', 'extension/manifest.json', 'version', () => {
+    const v = readJson('extension/manifest.json').version;
+    if (typeof v !== 'string') throw new Error('"version" missing');
+    return v;
+  });
+
+  // Companion
+  add('companion', 'companion/package.json', 'version', () => {
+    const v = readJson('companion/package.json').version;
+    if (typeof v !== 'string') throw new Error('"version" missing');
+    return v;
+  });
+  let lock = null;
+  try {
+    lock = readJson('companion/package-lock.json');
+  } catch (e) {
+    errors.push(`companion/package-lock.json: ${e.message}`);
+  }
+  if (lock) {
+    add('companion', 'companion/package-lock.json', 'version', () => {
+      if (typeof lock.version !== 'string') throw new Error('"version" missing');
+      return lock.version;
+    });
+    add('companion', 'companion/package-lock.json', 'packages[""].version', () => {
+      const v = lock.packages && lock.packages[''] && lock.packages[''].version;
+      if (typeof v !== 'string') throw new Error('packages[""].version missing');
+      return v;
+    });
+  }
+
+  // F-Droid metadata
+  let yml = '';
+  try {
+    yml = read(FDROID_YML);
+  } catch (e) {
+    errors.push(`${FDROID_YML}: ${e.message}`);
+  }
+  add('fdroid', FDROID_YML, 'CurrentVersion', () =>
+    match(yml, /^CurrentVersion:\s*['"]?([^'"\s#]+)['"]?\s*(?:#.*)?$/m, 'CurrentVersion', FDROID_YML),
+  );
+  add('fdroid', FDROID_YML, 'CurrentVersionCode', () =>
+    match(yml, /^CurrentVersionCode:\s*['"]?(\d+)['"]?\s*(?:#.*)?$/m, 'CurrentVersionCode', FDROID_YML),
+  );
+
+  // Fastlane changelogs: highest <n>.txt per locale
+  const fastlaneAbs = path.join(ROOT, FASTLANE_DIR);
+  let locales = [];
+  try {
+    locales = fs
+      .readdirSync(fastlaneAbs, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name)
+      .sort();
+    if (locales.length === 0) errors.push(`${FASTLANE_DIR}: no locale folders`);
+  } catch (e) {
+    errors.push(`${FASTLANE_DIR}: ${e.message}`);
+  }
+  for (const locale of locales) {
+    const dir = path.join(fastlaneAbs, locale, 'changelogs');
+    add('fastlane', `${rel(dir)}/`, 'highest changelog', () => {
+      if (!fs.existsSync(dir)) throw new Error('changelogs folder missing');
+      const numbers = fs
+        .readdirSync(dir)
+        .map((f) => /^(\d+)\.txt$/.exec(f))
+        .filter(Boolean)
+        .map((m) => Number(m[1]));
+      if (numbers.length === 0) throw new Error('no <versionCode>.txt files');
+      return Math.max(...numbers);
+    });
+  }
+
+  return { rows, errors };
+}
+
+function main() {
+  const { rows, errors } = collect();
+
+  const ref = (field) => {
+    const r = rows.find((x) => x.source === 'android' && x.field === field);
+    return r ? r.value : null;
+  };
+  const versionName = ref('versionName');
+  const versionCode = ref('versionCode');
+
+  // Which reference each row is compared with
+  const expectedFor = (row) => {
+    if (row.source === 'android') return row.value;
+    if (row.field === 'CurrentVersionCode' || row.field === 'highest changelog') return versionCode;
+    return versionName;
+  };
+
+  const mismatches = [];
+  const width = Math.max(...rows.map((r) => `${r.file} ${r.field}`.length), 20);
+  console.log(`Reference: android versionName ${versionName ?? '?'}, versionCode ${versionCode ?? '?'}\n`);
+  for (const row of rows) {
+    const expected = expectedFor(row);
+    const ok = expected !== null && row.value === expected;
+    const label = `${row.file} ${row.field}`.padEnd(width);
+    console.log(`${ok ? 'ok      ' : 'MISMATCH'}  ${label}  ${row.value}${ok ? '' : `  (expected ${expected ?? '?'})`}`);
+    if (!ok) mismatches.push({ ...row, expected });
+  }
+
+  if (errors.length) {
+    console.log('\nUnreadable sources:');
+    for (const e of errors) console.log(`  - ${e}`);
+  }
+
+  if (mismatches.length || errors.length || versionName === null || versionCode === null) {
+    if (mismatches.length) {
+      console.log('\nDiff (expected -> found):');
+      for (const m of mismatches) {
+        console.log(`  ${m.file} ${m.field}: ${m.expected ?? '?'} -> ${m.value}`);
+      }
+    }
+    console.log(`\nFAILED: ${mismatches.length} mismatch(es), ${errors.length} unreadable source(s).`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`\nOK: all ${rows.length} version fields match ${versionName} (${versionCode}).`);
+}
+
+try {
+  main();
+} catch (e) {
+  console.error(`check-versions: internal error: ${e.stack || e}`);
+  process.exitCode = 2;
+}

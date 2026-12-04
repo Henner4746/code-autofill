@@ -1,0 +1,6 @@
+Code Autofill is now Codehop. Package and settings are unchanged.
+• Sign in with Google or Microsoft: the app reads Gmail and Outlook.com itself, read-only. Google verification is pending, so Google may warn that the app is unverified.
+• The PC companion is optional and moved to Advanced.
+• SMS codes are offered right away.
+• Pairing links must point to your own network and need confirmation.
+• Codes are hidden on the lock screen and cleared from the clipboard when they expire.

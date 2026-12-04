@@ -1,6 +1,8 @@
-# Code Autofill bei F-Droid und IzzyOnDroid einreichen
+# Codehop bei F-Droid und IzzyOnDroid einreichen
 
-Stand: 2026-12-03. Diese Anleitung beschreibt die Schritte, die der Maintainer selbst ausführt.
+Stand: 2026-12-03, aktualisiert 2026-12-04 für Version 1.2.0 (versionCode 3) und den neuen Namen **Codehop** (früher Code Autofill).
+Paket-ID, Dateiname der YAML-Datei und Signaturschlüssel bleiben unverändert (`click.henrik.codeautofill`).
+Diese Anleitung beschreibt die Schritte, die der Maintainer selbst ausführt.
 Konten anlegen, Formulare abschicken und Merge Requests öffnen erledigt nur der Maintainer.
 Die Texte zum Einfügen stehen auf Englisch, weil beide Projekte englischsprachig arbeiten.
 
@@ -8,7 +10,7 @@ Dateien in diesem Ordner:
 
 | Datei | Zweck |
 |---|---|
-| `click.henrik.codeautofill.yml` | Build-Metadaten für das Repo `fdroiddata`. Kommt dort nach `metadata/click.henrik.codeautofill.yml`. Mit `fdroid readmeta`, `fdroid lint` und `fdroid rewritemeta` (fdroidserver 2.4.6) geprüft: keine Fehler, keine Änderungen. |
+| `click.henrik.codeautofill.yml` | Build-Metadaten für das Repo `fdroiddata`. Kommt dort nach `metadata/click.henrik.codeautofill.yml`. **Entwurf:** Die Kommentarzeilen am Anfang vor dem Kopieren entfernen. Enthält Builds für 1.0.0 und 1.2.0; der Tag `v1.2.0` entsteht erst mit dem Release. Der Stand für 1.0.0 wurde mit `fdroid readmeta`, `fdroid lint` und `fdroid rewritemeta` (fdroidserver 2.4.6) geprüft: keine Fehler, keine Änderungen. Für 1.2.0 diese Prüfung wiederholen (Schritt A1). |
 | `SUBMIT.md` | Diese Anleitung |
 
 ---
@@ -27,7 +29,7 @@ Dateien in diesem Ordner:
    Die App Inclusion Policy sagt: "We are strongly opposed to apps which are fully or in part created by generative AI tools." und "Vibe-coded apps will be rejected."
    Das Anfrageformular auf Codeberg hat Pflichtfelder für den Umfang der KI-Nutzung und die verwendeten Werkzeuge (z. B. Claude, ChatGPT).
    Jede Anfrage bekommt automatisch das Label `needs/llm-check`. Laut Policy kann fehlende Transparenz zur Ablehnung führen, auch nachträglich.
-   Wenn der Code von Code Autofill ganz oder größtenteils von KI-Werkzeugen geschrieben wurde, wird die Anfrage sehr wahrscheinlich abgelehnt.
+   Wenn der Code von Codehop ganz oder größtenteils von KI-Werkzeugen geschrieben wurde, wird die Anfrage sehr wahrscheinlich abgelehnt.
    **Empfehlung:** Die Felder ehrlich ausfüllen oder IzzyOnDroid auslassen. Niemals untertreiben.
    F-Droid hat (Stand 2026-12-03) keine solche Regel. Es gibt aber offene Diskussionen über ein AntiFeature für KI und eine Übergangsrichtlinie (gitlab.com/fdroid/admin Issues 641 und 699).
 
@@ -39,8 +41,11 @@ Dateien in diesem Ordner:
    Launcher-Icon und Store-Icon basieren beide auf `assets/logo.svg`.
    Offen: Die Screenshots sind gerenderte Mockups, keine echten Bildschirmfotos.
    IzzyOnDroid verlangt Icon und Screenshots. Die F-Droid-Vorlage verlangt Titel und Beschreibung und empfiehlt Bilder dringend.
-   Grenzen: `short_description.txt` höchstens 80 Zeichen (aktuell 78 auf Englisch, 80 auf Deutsch),
-   `changelogs/<versionCode>.txt` höchstens 500 Zeichen (aktuell 450 bzw. 468).
+   Grenzen: `title.txt` höchstens 30 Zeichen (aktuell `Codehop: 2FA Code Autofill`, 26 Zeichen),
+   `short_description.txt` höchstens 80 Zeichen (aktuell 79 auf Englisch, 80 auf Deutsch),
+   `full_description.txt` höchstens 4000 Zeichen (aktuell etwa 3700 bzw. 3910),
+   `changelogs/<versionCode>.txt` höchstens 500 Zeichen (`3.txt` aktuell etwa 495 bzw. 475).
+   `node scripts/check-versions.js` prüft, dass das höchste Changelog zur versionCode passt.
 
 4. **Signatur-Block: im Tag `v1.0.0` enthalten.**
    Seit Commit `baf212f` signiert `android/app/build.gradle.kts` Release-Builds nur noch, wenn `~/.code-autofill/signing/keystore.properties`
@@ -68,6 +73,18 @@ Dateien in diesem Ordner:
      Passt er nicht, erscheint diese Version gar nicht. Prüfe das deshalb vorher selbst (Schritt A1).
    - Bewahre `~/.code-autofill/signing/release.jks` und das Passwort an zwei sicheren Orten auf (Backup).
      Ohne den Schlüssel kann niemand, der die App über F-Droid oder IzzyOnDroid installiert hat, jemals ein Update bekommen.
+
+7. **Neu ab 1.2.0: direkte Anmeldung bei Google und Microsoft.**
+   - Die App liest Gmail (Gmail-API, `gmail.readonly`) und Outlook.com (Microsoft Graph, `Mail.Read`) selbst, wenn sich der Nutzer anmeldet.
+     Das sind unfreie Netzdienste. F-Droid wird dafür sehr wahrscheinlich das AntiFeature `NonFreeNet` verlangen.
+     Die YAML-Datei trägt es deshalb schon selbst ein (`AntiFeatures: NonFreeNet:` mit kurzer Begründung); das ist ehrlicher, als auf die Rückfrage zu warten.
+     Unsicher: ob die Reviewer es auch dann verlangen, wenn die Anmeldung optional ist. Die Anti-Features-Seite (Quellen) vor dem MR lesen.
+   - Neue Abhängigkeiten: AppAuth (`net.openid:appauth`, Apache-2.0) und `androidx.browser`. Beide sind frei; Google-Play-Dienste werden weiterhin nicht verwendet.
+   - Die öffentlichen Client-IDs stehen ab 1.2.0 in `Config.kt` (Google-Projekt „Codehop“, Entra-App „Codehop“).
+     **Achtung:** Der Google-Android-Client ist an den Release-Signaturschlüssel gebunden. Ein APK, das F-Droid mit eigenem Schlüssel signiert,
+     kann sich deshalb nicht mit diesem Client bei Google anmelden. Mit `AllowedAPKSigningKeys` (Reproducible Builds) veröffentlicht F-Droid
+     dein signiertes APK, dann passt es. Fällt Reproducible Builds weg, braucht es für F-Droid einen zweiten Android-Client mit dem F-Droid-Schlüssel.
+   - Google hat die App für `gmail.readonly` (eingeschränkter Bereich) noch nicht überprüft. Bis dahin zeigt Google eine Warnung und begrenzt die Zahl der Konten.
 
 ---
 
@@ -120,7 +137,8 @@ Dateien in diesem Ordner:
 ### A1. Reproduzierbarkeit lokal prüfen (dringend empfohlen)
 
 Du brauchst Docker Desktop (oder WSL mit Docker).
-Ohne diesen Test riskierst du, dass F-Droid Version 1.0.0 baut, aber nicht veröffentlicht.
+Ohne diesen Test riskierst du, dass F-Droid eine Version baut, aber nicht veröffentlicht.
+Die Befehle unten verwenden 1.2.0 (versionCode 3). Für eine andere Version Tag, Asset-Name und versionCode anpassen.
 
 ```bash
 # in WSL / Linux-Shell
@@ -148,8 +166,8 @@ Danach vergleichen:
 
 ```bash
 pip install apksigcopier   # falls nicht vorhanden
-curl -LO https://github.com/Henner4746/code-autofill/releases/download/v1.0.0/code-autofill-1.0.0.apk
-apksigcopier compare code-autofill-1.0.0.apk --unsigned ~/fdroiddata/unsigned/click.henrik.codeautofill_1.apk && echo REPRODUCIBLE
+curl -LO https://github.com/Henner4746/code-autofill/releases/download/v1.2.0/code-autofill-1.2.0.apk
+apksigcopier compare code-autofill-1.2.0.apk --unsigned ~/fdroiddata/unsigned/click.henrik.codeautofill_3.apk && echo REPRODUCIBLE
 ```
 
 - **Wenn `REPRODUCIBLE` erscheint:** Datei so lassen.
@@ -177,14 +195,17 @@ apksigcopier compare code-autofill-1.0.0.apk --unsigned ~/fdroiddata/unsigned/cl
 ### A3. Commit-Hash eintragen, committen, pushen
 
 ```bash
-HASH=$(git ls-remote https://github.com/Henner4746/code-autofill.git 'refs/tags/v1.0.0^{}' | cut -f1)
-[ -z "$HASH" ] && HASH=$(git ls-remote https://github.com/Henner4746/code-autofill.git refs/tags/v1.0.0 | cut -f1)
-echo "$HASH"     # muss 40 Hex-Zeichen sein
-sed -i "s/    commit: v1.0.0/    commit: $HASH/" metadata/click.henrik.codeautofill.yml
+sed -i '/^#/d' metadata/click.henrik.codeautofill.yml   # Entwurfs-Kommentare entfernen
+for TAG in v1.0.0 v1.2.0; do
+  HASH=$(git ls-remote https://github.com/Henner4746/code-autofill.git "refs/tags/$TAG^{}" | cut -f1)
+  [ -z "$HASH" ] && HASH=$(git ls-remote https://github.com/Henner4746/code-autofill.git "refs/tags/$TAG" | cut -f1)
+  echo "$TAG $HASH"     # muss 40 Hex-Zeichen sein
+  sed -i "s/    commit: $TAG\$/    commit: $HASH/" metadata/click.henrik.codeautofill.yml
+done
 grep commit metadata/click.henrik.codeautofill.yml
 
 git add metadata/click.henrik.codeautofill.yml
-git commit -m "New app: Code Autofill"
+git commit -m "New app: Codehop"
 git push -u origin click.henrik.codeautofill
 ```
 
@@ -196,24 +217,25 @@ Auf GitLab in deinem Fork **Create merge request** wählen.
 Ziel ist `fdroid/fdroiddata` auf dem Branch `master`.
 Als Vorlage **Default** nehmen, den Inhalt der Vorlage behalten und die Platzhalter so füllen:
 
-**Titel:** `New app: Code Autofill`
+**Titel:** `New app: Codehop`
 
 **Abstract (unter "Please introduce the functions …"):**
 
 ```
-Code Autofill puts one-time codes (2FA/OTP) from SMS, Gmail and Outlook into the keyboard suggestion strip.
-It forwards incoming SMS to a self-hosted, open-source companion service on the user's own PC (MIT, same repository, `companion/`).
-It receives codes from the user's own mailboxes from that companion (long-poll over LAN or Tailscale).
+Codehop (formerly Code Autofill) puts one-time codes (2FA/OTP) from SMS, Gmail and Outlook into the keyboard suggestion strip.
+It recognizes codes in incoming SMS on the phone.
+Optionally, the user signs in with Google or Microsoft (OAuth 2.0 + PKCE via AppAuth in the browser); the app then reads Gmail (gmail.readonly) or Outlook.com (Microsoft Graph, Mail.Read) directly and read-only.
+Optionally, it pairs with a self-hosted, open-source companion on the user's own PC (MIT, same repository, `companion/`) to get SMS codes into Chrome on the PC.
 Fresh codes go to the clipboard, so Gboard shows them as a suggestion chip.
 It also shows a notification with a Copy action.
 An optional Android Autofill service offers codes as inline keyboard suggestions.
 
-There is no developer-run server, no account, no cloud.
-The only network peer is the user's own companion, paired via a token (deep link codeautofill://pair?url=…&token=…).
-Cleartext HTTP is allowed only because the companion runs on the user's LAN/tailnet.
-Without the companion the app still offers codes from SMS received on the phone itself.
+There is no developer-run server and no Codehop account.
+Network peers: Google and Microsoft APIs (only after the user signs in), and the user's own companion, paired via a token (deep link codeautofill://pair?url=…&token=…, restricted to local, private and Tailscale addresses, confirmed by the user).
+Cleartext HTTP is allowed only for the companion on the user's LAN/tailnet.
+The public OAuth client IDs are in the source. Google's verification for gmail.readonly is pending, so Google shows an unverified-app warning; users can also enter their own client ID under Advanced.
 
-Dependencies: androidx.autofill only. No Google Play Services, no Firebase, no trackers.
+Dependencies: androidx.autofill, androidx.browser, AppAuth (Apache-2.0). No Google Play Services, no Firebase, no trackers.
 Screenshots: see fastlane/metadata/android/en-US/images/phoneScreenshots in the upstream repo.
 ```
 
@@ -221,9 +243,9 @@ Screenshots: see fastlane/metadata/android/en-US/images/phoneScreenshots in the 
 
 ```
 Android's own SMS code autofill depends on Google Play Services and does not cover codes that arrive by e-mail or that are needed on a PC.
-Code Autofill is fully self-hosted: one phone and one PC share codes in both directions without any third-party service.
+Codehop needs no developer-run service: the app reads mail directly from the user's provider, and an optional self-hosted companion lets one phone and one PC share codes in both directions.
 SMS codes can be filled on the PC, and mail codes appear in the phone keyboard.
-I am not aware of an app in F-Droid that combines SMS forwarding to a self-hosted companion with mail-code delivery and inline autofill suggestions.
+I am not aware of an app in F-Droid that combines on-device SMS and mail code detection with inline autofill suggestions and an optional self-hosted PC companion.
 ```
 
 **Checkliste:** Hake nur ab, was wirklich stimmt. Danach ergänzen:
@@ -233,8 +255,8 @@ Notes for reviewers:
 - I am the upstream author (GitHub: Henner4746).
 - Reproducible builds enabled: Binaries + AllowedAPKSigningKeys (cert CN=Code Autofill, O=Henner4746).
   Verified locally with `fdroid build` + `apksigcopier compare`: <YES/NO – fill in>.
-- AntiFeatures: none. The app only talks to the user's own self-hosted FOSS companion.
-  Gmail/Outlook are optional sources of the companion, not of the app.
+- AntiFeatures: NonFreeNet declared, because the optional direct sign-in reads mail from Gmail and Microsoft Graph.
+  Without sign-in, the app talks only to the user's own self-hosted FOSS companion.
 - Quality point 6: the repository went public on 2026-12-03. <If opened before 2027-03: say so honestly; mention any users/feedback if available.>
 - targetSdk is intentionally 36: Android 17 holds OTP SMS for apps targeting 37.
 - Generative AI: <describe truthfully how AI tools were used and that you reviewed and tested the code>.
@@ -256,7 +278,7 @@ Die Zeile `Closes rfp#<RFP issue number>` löschen, weil es kein RFP-Issue gibt.
 ### Kurzfakten (recherchiert 2026-12-03)
 
 - **Weg:** Ein Issue im Repo `repodata` auf **Codeberg**: <https://codeberg.org/IzzyOnDroid/repodata/issues>
-  Vorlage **"App Inclusion Request"**, Titel `[AppRequest] Code Autofill`. Dafür brauchst du ein Codeberg-Konto (legst du selbst an).
+  Vorlage **"App Inclusion Request"**, Titel `[AppRequest] Codehop`. Dafür brauchst du ein Codeberg-Konto (legst du selbst an).
   Der alte Tracker auf GitLab wird nicht mehr genutzt.
 - **IzzyOnDroid baut nicht selbst.** Es lädt dein signiertes APK aus den GitHub-Releases.
   Anfragen ohne APK im Release werden nicht aufgenommen.
@@ -270,7 +292,7 @@ Die Zeile `Closes rfp#<RFP issue number>` löschen, weil es kein RFP-Issue gibt.
   - `usesCleartextTraffic` möglichst vermeiden. Falls nötig, wird eine Network Security Config empfohlen.
     Die App nutzt eine (`network_security_config.xml`), erlaubt darin aber Klartext global.
     Rechne mit einer Rückfrage und erkläre den Grund (Companion im eigenen LAN).
-  - Tags müssen zu versionName oder versionCode passen (`v1.0.0` und `1.0.0`, passt).
+  - Tags müssen zu versionName oder versionCode passen (`v1.2.0` und `1.2.0`, passt).
   - **KI-Regel:** siehe Abschnitt 0, Punkt 2. Das ist der wahrscheinlichste Ablehnungsgrund.
 - Im Repo bleiben bis zu 3 Versionen. Updates kommen automatisch, sobald ein neues Release mit APK erscheint und der Schlüssel gleich bleibt.
 
@@ -294,25 +316,25 @@ MIT
 
 **Summary:**
 ```
-Puts 2FA/OTP codes from SMS, Gmail and Outlook into the keyboard suggestion strip, via a self-hosted open-source companion on your own PC. No cloud, no account, no trackers.
+Puts 2FA/OTP codes from SMS, Gmail and Outlook into the keyboard suggestion strip. Reads mail directly after sign-in; optional self-hosted PC companion. No developer server, no trackers.
 ```
 
 **Description:**
 ```
-Code Autofill forwards incoming SMS to a self-hosted, open-source companion service on the user's own Windows PC.
-The companion (MIT, same repository, folder companion/) extracts the code and can fill it in Chrome.
-In the other direction, the app receives codes from the user's own Gmail/Outlook mailboxes through the companion (long-poll over LAN or Tailscale).
+Codehop (formerly Code Autofill) recognizes one-time codes in incoming SMS on the phone.
+After the user signs in with Google or Microsoft (OAuth 2.0 + PKCE via AppAuth), it also reads Gmail and Outlook.com directly, read-only (gmail.readonly, Mail.Read).
+Optionally, it pairs with a self-hosted, open-source companion on the user's own Windows PC (MIT, same repository, folder companion/), which fills SMS codes in Chrome and can deliver mail codes back to the phone.
 
 On the phone, a fresh code is copied to the clipboard so Gboard shows it as a suggestion chip.
 A notification with a "Copy" action is shown.
 An optional Android Autofill service offers codes as inline keyboard suggestions.
-Without the companion, the app still offers codes from SMS received on the phone.
 
-Privacy: the only network peer is the user's own companion, paired with a random token.
-Codes are kept in memory only and expire after 10 minutes.
-Dependencies: androidx.autofill only. No Google Play Services, no Firebase, no analytics.
+Privacy: no developer-run server. Network peers are Google and Microsoft (only after sign-in) and the user's own companion, paired with a random token.
+Sign-in tokens are encrypted with an Android Keystore key. Codes are kept in memory only and expire after 10 minutes.
+Dependencies: androidx.autofill, androidx.browser, AppAuth. No Google Play Services, no Firebase, no analytics.
+The public OAuth client IDs are included. Google's verification for gmail.readonly is pending; users can also enter their own client ID under Advanced or use the companion.
 
-Permissions: RECEIVE_SMS (read code SMS), INTERNET/ACCESS_NETWORK_STATE (talk to own PC), POST_NOTIFICATIONS, FOREGROUND_SERVICE_SPECIAL_USE (keep the connection to the own PC open for mail codes), RECEIVE_BOOT_COMPLETED, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, optional AutofillService.
+Permissions: RECEIVE_SMS (read code SMS), INTERNET/ACCESS_NETWORK_STATE (mail APIs, own PC), POST_NOTIFICATIONS, FOREGROUND_SERVICE_SPECIAL_USE (keep mail checks and the optional PC connection running), RECEIVE_BOOT_COMPLETED, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, optional AutofillService.
 Cleartext HTTP is permitted via network security config because the companion runs on the user's LAN/tailnet; Tailscale is recommended outside the home network.
 
 Signed APKs are attached to GitHub releases (tag vX.Y.Z), signed with the developer release key (cert CN=Code Autofill, O=Henner4746, SHA-256 8340d8a06e699c7bae96b2b749b75f02560ce2c5d91a1ced2c80b2ddf83dc87d).
@@ -322,7 +344,7 @@ Signed APKs are attached to GitHub releases (tag vX.Y.Z), signed with the develo
 ```
 git clone https://github.com/Henner4746/code-autofill.git
 cd code-autofill/android
-git checkout v1.0.0
+git checkout v1.2.0
 ./gradlew assembleRelease
 # JDK 17+ (tested target: JDK 21), Android SDK 36. Output: app/build/outputs/apk/release/ (unsigned unless ~/.code-autofill/signing/keystore.properties exists)
 ```
@@ -336,7 +358,7 @@ Die beiden Checkboxen "reviewed and edited all AI-generated outputs" und "ran ma
 **Further Notices:**
 ```
 I am the developer. targetSdk is intentionally 36 (Android 17 holds OTP SMS for apps targeting 37).
-The app is only useful together with the self-hosted companion from the same repository; there is no developer-run service.
+The app works on its own (SMS, and mail after sign-in); the self-hosted companion from the same repository is optional. There is no developer-run service.
 ```
 
 ---

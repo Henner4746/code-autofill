@@ -1,42 +1,45 @@
-Code Autofill bringt Einmal-Codes (2FA / OTP) aus SMS, Gmail und Outlook genau dorthin, wo du sie brauchst: in die Vorschlagsleiste über der Tastatur und am PC direkt in Chrome.
+Codehop (früher Code Autofill) bringt Einmalcodes (2FA / OTP) aus SMS, Gmail und Outlook dorthin, wo du sie brauchst: in die Vorschlagsleiste über der Tastatur und, mit dem optionalen PC-Begleitdienst, direkt in Chrome am PC.
 
-WICHTIG: Die App braucht den kostenlosen, quelloffenen Code-Autofill-Begleitdienst auf deinem eigenen Windows-PC. Ohne ihn kann die App nur Codes aus SMS anbieten, die auf dem Handy selbst ankommen. Es gibt keinen Cloud-Dienst und kein Konto.
+Die App funktioniert für sich allein. SMS-Codes erkennt sie auf dem Handy. Nach der Anmeldung mit Google oder Microsoft liest sie neue Mails selbst, nur lesend, direkt bei Gmail oder Outlook.com. Es gibt keinen Codehop-Server und kein Codehop-Konto.
 
 WAS DIE APP MACHT
-• Leitet eingehende SMS an den Begleitdienst auf deinem PC weiter. Der findet den Code und füllt ihn in Chrome ein.
-• Empfängt Codes aus deinen Gmail- und Outlook-Postfächern über deinen PC, meist innerhalb von Sekunden.
-• Legt einen frischen Code in die Zwischenablage, damit Gboard ihn als Chip über der Tastatur zeigt. Ein Tipp fügt ihn ein.
-• Zeigt eine Benachrichtigung mit der Aktion „Kopieren“.
-• Optionaler Android-Autofill-Dienst: Codes erscheinen als Vorschlag direkt in der Tastaturleiste.
-• Listet die Codes der letzten 10 Minuten. Antippen kopiert sie.
+• Erkennt den Code in eingehenden SMS und bietet ihn sofort an.
+• Liest nach der Anmeldung Gmail und Outlook.com: alle 15 Sekunden bei eingeschaltetem Bildschirm, 3 Minuten lang alle 3 Sekunden, wenn du die App oder ein Code-Feld öffnest. Auch Spam wird geprüft.
+• Legt frische Codes in die Zwischenablage, damit Gboard sie über der Tastatur zeigt. Ein Tipp fügt ein.
+• Benachrichtigung mit „Kopieren“ und Liste der Codes der letzten 10 Minuten.
+• Optionaler Autofill-Dienst: Codes als Vorschlag direkt in der Tastaturleiste.
+• Optional: Kopplung mit dem quelloffenen Begleitdienst auf deinem Windows-PC, damit SMS-Codes auch in Chrome ankommen.
 
 DATENSCHUTZ
-• SMS gehen nur an deinen eigenen PC, im Heimnetz oder über dein eigenes Tailscale-Netz. Keine fremden Server.
+• Mails werden direkt bei Google oder Microsoft gelesen, nur lesend (gmail.readonly, Mail.Read). Nichts wird markiert, verschoben oder gelöscht.
+• Anmelde-Tokens sind mit einem Schlüssel aus dem Android-Keystore verschlüsselt.
+• Codes liegen nur im Arbeitsspeicher und verfallen nach 10 Minuten.
 • Keine Werbung, keine Analyse, keine Tracker, keine Google-Play-Dienste, kein Firebase.
-• Codes liegen nur im Arbeitsspeicher und verfallen nach 10 Minuten. Sie werden nie gespeichert.
-• Jede Anfrage an den PC braucht ein zufälliges Handy-Token. Gekoppelt wird per USB oder durch Eintippen von Adresse und Token.
+• SMS gehen nur an deinen eigenen PC, und nur nach Kopplung mit dem Begleitdienst.
 
 SCHUTZ VOR PHISHING
-Begleitdienst und Chrome-Erweiterung füllen einen Code nur dann automatisch ein und senden ihn ab, wenn er zur geöffneten Website gehört, der Mail-Absender per DMARC/DKIM bestätigt ist und die Mail nicht im Spam lag. Codes eines anderen Dienstes werden maskiert und brauchen zwei bewusste Klicks. Bank-, Zahlungs- und TAN-Codes werden nie automatisch abgeschickt.
+In Chrome wird ein Code nur automatisch eingefüllt und abgeschickt, wenn er zur geöffneten Website gehört, der Mail-Absender per DMARC/DKIM bestätigt ist und die Mail nicht im Spam lag. Codes eines anderen Dienstes werden maskiert und brauchen zwei Klicks. Bank-, Zahlungs- und TAN-Codes werden nie automatisch abgeschickt.
 
-BERECHTIGUNGEN UND WOFÜR SIE NÖTIG SIND
-• SMS empfangen: um eingehende Code-SMS zu lesen und an deinen PC weiterzuleiten.
-• Internet und Netzwerkstatus: für die Verbindung zum Begleitdienst auf deinem PC (Heimnetz oder Tailscale). Unverschlüsseltes HTTP ist erlaubt, weil der PC in deinem eigenen Netz steht; unterwegs Tailscale nutzen.
-• Benachrichtigungen: um den Code mit der Aktion „Kopieren“ anzuzeigen.
-• Vordergrunddienst (besondere Verwendung): hält die Verbindung zum PC offen, damit Mail-Codes sofort ankommen. Eine stille Daueranzeige zeigt den Status.
-• Beim Start ausführen: verbindet sich nach einem Neustart oder Update wieder.
-• Akku-Optimierung ignorieren: bittet dich, die App auszunehmen, damit Android die Verbindung im Hintergrund nicht beendet.
-• Autofill-Dienst (optional, aktivierst du in den Einstellungen): zeigt Codes als Tastaturvorschlag.
+BERECHTIGUNGEN
+• SMS empfangen: Codes erkennen und bei Kopplung an den PC weiterleiten.
+• Internet und Netzwerkstatus: Mails bei Google oder Microsoft lesen; optional den Begleitdienst im eigenen Netz erreichen (nur dort ist unverschlüsseltes HTTP erlaubt; unterwegs Tailscale nutzen).
+• Benachrichtigungen: Code mit „Kopieren“ anzeigen.
+• Vordergrunddienst (besondere Verwendung): hält Mail-Abfrage und optionale PC-Verbindung aktiv. Eine stille Anzeige zeigt den Status.
+• Beim Start ausführen: läuft nach Neustart oder Update weiter.
+• Akku-Optimierung ignorieren: bittet um Ausnahme, damit Android die App nicht beendet.
+• Autofill-Dienst (optional): Codes als Tastaturvorschlag.
 
 GUT ZU WISSEN
-• Ab Android 11.
-• Auf Android 13+ und 15+ musst du bei nicht über einen Store installierten Apps evtl. zuerst in den App-Infos „Eingeschränkte Einstellungen zulassen“ antippen, bevor sich die SMS-Berechtigung erteilen lässt.
-• Codes, die per RCS-Chat kommen, erhalten Apps nicht als SMS. Fehlen Codes, in Google Messages die RCS-Chats ausschalten.
-• Android erlaubt nur einen Autofill-Dienst. Nutzt du das Autofill deines Passwort-Managers, lass diesen Schritt aus; die Vorschläge aus der Zwischenablage funktionieren trotzdem.
+• Google hat die App für den Gmail-Lesezugriff noch nicht überprüft. Bis dahin warnt Google bei der Anmeldung und begrenzt die Zahl der Konten. Lehnt Google ab, unter „Erweitert“ eine eigene Client-ID eintragen oder Gmail über den PC-Begleitdienst lesen.
+• Die Microsoft-Anmeldung unterstützt nur persönliche Konten (Outlook.com, Hotmail, Live).
+• Ab Android 11. Die App zielt bewusst auf API 36, damit normale Code-SMS auch unter Android 17 sofort ankommen.
+• Ohne Store installiert, ab Android 13 evtl. erst in den App-Infos „Eingeschränkte Einstellungen zulassen“ antippen.
+• RCS-Chats erreichen Apps nicht als SMS. Fehlen Codes, in Google Messages RCS ausschalten.
+• Android erlaubt nur einen Autofill-Dienst. Nutzt du den deines Passwort-Managers, lass ihn weg; die Zwischenablage funktioniert trotzdem.
+• Die App gibt es auf Deutsch und Englisch; Chrome-Erweiterung und PC-Einrichtung sind derzeit nur auf Deutsch.
 
-EINRICHTUNG
-Begleitdienst auf dem PC installieren, dann mit „npm run setup -- phone“ koppeln. Anleitung Schritt für Schritt:
+Anleitung (Englisch, mit deutscher Kurzfassung):
 https://github.com/Henner4746/code-autofill/blob/main/docs/setup-android.md
 
-Quellcode und Begleitdienst (MIT-Lizenz):
+Quellcode, Chrome-Erweiterung und Begleitdienst (MIT-Lizenz):
 https://github.com/Henner4746/code-autofill

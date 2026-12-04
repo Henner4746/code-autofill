@@ -1,0 +1,6 @@
+Code Autofill heißt jetzt Codehop. Paket und Einstellungen bleiben.
+• Anmeldung mit Google oder Microsoft: Die App liest Gmail und Outlook.com selbst, nur lesend. Googles Überprüfung steht noch aus, daher zeigt Google evtl. eine Warnung.
+• PC-Begleitdienst optional, unter „Erweitert“.
+• SMS-Codes werden sofort angeboten.
+• Kopplungslinks nur ins eigene Netz, mit Bestätigung.
+• Codes auf dem Sperrbildschirm verdeckt, Zwischenablage wird bei Ablauf geleert.
