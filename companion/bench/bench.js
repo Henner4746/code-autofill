@@ -7,9 +7,12 @@
 //   npm run bench -- --json out.json    also write the results as JSON
 //   npm run bench -- --root <dir>       benchmark another checkout of companion/ (needs its node_modules)
 //   npm run bench -- --install          also time "npm ci" in a temporary directory (uses the npm cache)
+//   npm run bench -- --only gmail,throughput   run only these sections (require, startup, memory, throughput,
+//                                       gmail, latency, modules, idle)
 //
 // Nothing here touches the user's configuration: the real companion is started with CODE_AUTOFILL_HOME set to
-// a temporary directory, on an ephemeral port bound to 127.0.0.1, without Gmail or Outlook.
+// a temporary directory, on an ephemeral port bound to 127.0.0.1, without Gmail or Outlook. The Gmail section runs
+// src/sources/gmail.js against a fake IMAP server in a child process (bench/gmail.js); nothing goes to the network.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -28,6 +31,8 @@ const QUICK = flag('--quick');
 const ROOT = path.resolve(option('--root', path.join(__dirname, '..')));
 const IDLE_S = Number(option('--idle', QUICK ? 5 : 60));
 const REPS = QUICK ? 3 : 7;
+const GMAIL_N = QUICK ? 5 : 50;
+const ONLY = option('--only', '').split(',').filter(Boolean);
 const LAT_N = QUICK ? 50 : 200;
 const results = { root: ROOT, node: process.version, platform: `${process.platform}-${process.arch}`, date: new Date().toISOString() };
 
@@ -326,6 +331,31 @@ function throughput() {
   for (const [k, v] of Object.entries(out)) row(k, `${Math.round(v.perSec).toLocaleString('en-US').padStart(9)} msg/s   (found: ${v.found})`);
 }
 
+// ----------------------------------------------------------------------------------------------------- Gmail
+function gmail() {
+  section(`Gmail: mails through src/sources/gmail.js, fake IMAP server, ${GMAIL_N} mails each, one process per kind`);
+  const { SCENARIOS } = require('./gmail');
+  const out = {};
+  const kb = (b) => `${(b / 1024).toFixed(1)} KB`;
+  const RTT_MS = 30;
+  const MBIT = 50;
+  for (const name of Object.keys(SCENARIOS)) {
+    const r = spawnSync(process.execPath, ['--expose-gc', path.join(__dirname, 'gmail.js'), ROOT, name, String(GMAIL_N)], { cwd: ROOT, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`gmail bench ${name} failed: ${r.stderr}`);
+    const m = JSON.parse(r.stdout.trim().split('\n').pop());
+    // Modelled time to the code over a real connection: CPU work + one round trip per FETCH + transfer
+    m.modelledMs = m.wallMs + m.fetchesPerMail * RTT_MS + (m.bytesPerMail * 8) / (MBIT * 1e3);
+    out[name] = m;
+    const unit = m.unit || 'mail';
+    console.log(`  ${name} (${kb(m.mailBytes)})`);
+    row(`    per ${unit}: wall / CPU (no network)`, `${ms(m.wallMs)} ms / ${ms(m.cpuMs)} ms${m.found ? '' : '   CODE NOT FOUND'}`);
+    row(`    per ${unit}: fetched from the server`, `${kb(m.bytesPerMail)} in ${m.fetchesPerMail} FETCH`);
+    row(`    per ${unit}: with ${RTT_MS} ms RTT, ${MBIT} Mbit/s`, `${ms(m.modelledMs)} ms`);
+    row(`    peak RSS increase / heap after a ${unit}`, `${mb(m.peakRssIncrease)} MB / ${mb(m.heapAfterMail)} MB`);
+  }
+  results.gmail = out;
+}
+
 // ------------------------------------------------------------------------------------------------ node_modules
 function dirSize(dir) {
   let bytes = 0;
@@ -366,13 +396,15 @@ function modules() {
 
 async function main() {
   console.log(`Codehop companion benchmark - ${ROOT}\nNode ${process.version}, ${os.cpus()[0].model}, ${results.platform}`);
-  requireTimes();
-  await startup();
-  await memory();
-  throughput();
-  await latency();
-  modules();
-  await idle();
+  const run = (name) => !ONLY.length || ONLY.includes(name);
+  if (run('require')) requireTimes();
+  if (run('startup')) await startup();
+  if (run('memory')) await memory();
+  if (run('throughput')) throughput();
+  if (run('gmail')) gmail();
+  if (run('latency')) await latency();
+  if (run('modules')) modules();
+  if (run('idle')) await idle();
   const json = option('--json');
   if (json) fs.writeFileSync(json, JSON.stringify(results, null, 2));
 }

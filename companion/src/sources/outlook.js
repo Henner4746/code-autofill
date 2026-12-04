@@ -4,6 +4,7 @@ const { PublicClientApplication } = require('@azure/msal-node');
 const { PersistenceCachePlugin } = require('@azure/msal-node-extensions');
 const { persistence } = require('../secrets');
 const { extractCode } = require('../extract');
+const { messageText } = require('../ingest');
 const { t } = require('../i18n');
 
 // Persönliches Microsoft-Konto (outlook.com / hotmail / live): nur über OAuth + Microsoft Graph.
@@ -82,8 +83,23 @@ function startOutlook({ clientId, pollSeconds = 20, burst = { seconds: 120, inte
         if (seen.has(m.id)) continue;
         seen.add(m.id);
         const from = m.from && m.from.emailAddress;
-        // Kopfzeilen (für die Absender-Echtheitsprüfung) nur für Mails holen, in denen überhaupt ein Code steckt
-        if (extractCode(`${m.subject || ''}\n${(m.body && m.body.content) || ''}`)) {
+        const msg = {
+          source: 'outlook',
+          id: m.id,
+          from: from ? from.address : '',
+          fromName: from ? from.name : '',
+          subject: m.subject || '',
+          text: (m.body && m.body.content) || '',
+          receivedAt: Date.parse(m.receivedDateTime) || Date.now(),
+          authResults: [],
+          spam: m._folder === 'junkemail',
+        };
+        // Kopfzeilen (für die Absender-Echtheitsprüfung) nur für Mails holen, in denen überhaupt ein Code steckt.
+        // ingest() reuses this result instead of searching the same text a second time.
+        const text = messageText(msg);
+        const found = extractCode(text);
+        msg.extracted = { text, found };
+        if (found) {
           try {
             const r = await fetch(`${GRAPH}/me/messages/${encodeURIComponent(m.id)}?$select=internetMessageHeaders`, {
               headers: { authorization: `Bearer ${token}` },
@@ -93,17 +109,8 @@ function startOutlook({ clientId, pollSeconds = 20, burst = { seconds: 120, inte
             log.warn(t('outlook.headersError'), e.message);
           }
         }
-        onMessage({
-          source: 'outlook',
-          id: m.id,
-          from: from ? from.address : '',
-          fromName: from ? from.name : '',
-          subject: m.subject || '',
-          text: (m.body && m.body.content) || '',
-          receivedAt: Date.parse(m.receivedDateTime) || Date.now(),
-          authResults: headerList(m, 'authentication-results'),
-          spam: m._folder === 'junkemail',
-        });
+        msg.authResults = headerList(m, 'authentication-results');
+        onMessage(msg);
       }
       if (seen.size > 1000) seen.clear();
       since = pollStart < since ? since : pollStart;

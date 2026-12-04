@@ -1,17 +1,23 @@
 'use strict';
 
 const { ImapFlow } = require('imapflow');
-const { simpleParser } = require('mailparser');
 const { t } = require('../i18n');
+const { META_QUERY, readMail } = require('./gmail-body');
+
+/** Gesendete Mails und Entwürfe liegen auch in "Alle Nachrichten" – die enthalten keine Codes für uns. */
+const isOwn = (m) => !!(m.labels && (m.labels.has('\\Sent') || m.labels.has('\\Draft')));
+
+/** Highest UID IMAP allows (RFC 3501 nz-number). */
+const MAX_UID = 4294967295;
 
 /**
  * Gmail per IMAP + App-Passwort, Push über IDLE.
  * Zwei Verbindungen: "Alle Nachrichten" (\All – auch Mails, die Filter am Posteingang vorbeischicken)
  * und Spam (\Junk – ist nicht in "Alle Nachrichten" enthalten). Nur lesend (EXAMINE), nichts wird als gelesen markiert.
  */
-function startGmail({ user, appPassword, onMessage, log = console }) {
+function startGmail({ user, appPassword, onMessage, log = console, ImapClient = ImapFlow }) {
   const watchers = ['\\All', '\\Junk'].map((specialUse) =>
-    watchFolder({ user, pass: appPassword.replace(/\s+/g, ''), specialUse, onMessage, log })
+    watchFolder({ user, pass: appPassword.replace(/\s+/g, ''), specialUse, onMessage, log, ImapClient })
   );
   return {
     nudge: () => watchers.forEach((w) => w.poll()),
@@ -20,7 +26,7 @@ function startGmail({ user, appPassword, onMessage, log = console }) {
   };
 }
 
-function watchFolder({ user, pass, specialUse, onMessage, log }) {
+function watchFolder({ user, pass, specialUse, onMessage, log, ImapClient }) {
   let lastUid = null;
   let uidValidity = null;
   let backoff = 2000;
@@ -35,24 +41,28 @@ function watchFolder({ user, pass, specialUse, onMessage, log }) {
 
   async function processNew() {
     if (!client || !client.usable) return;
-    const lock = await client.getMailboxLock(client.mailbox.path, { readOnly: true });
-    let msgs;
+    const c = client;
+    // The lock stays held while the text parts of the new mails are loaded: they need the mailbox open
+    const lock = await c.getMailboxLock(c.mailbox.path, { readOnly: true });
     try {
       if (lastUid == null) return;
-      msgs = await client.fetchAll(`${lastUid + 1}:*`, { uid: true, source: true, labels: true, internalDate: true }, { uid: true });
+      // Not "n:*": that always matches the newest message too (RFC 3501), which every nudge and every EXISTS without
+      // a new mail then loaded again. A UID range with an upper bound matches only what is there.
+      const msgs = await c.fetchAll(`${lastUid + 1}:${MAX_UID}`, META_QUERY, { uid: true });
+      for (const m of msgs) {
+        if (m.uid <= lastUid) continue;
+        lastUid = m.uid;
+        if (isOwn(m)) continue;
+        await handle(c, m);
+      }
     } finally {
       lock.release();
     }
-    for (const m of msgs) {
-      if (m.uid <= lastUid) continue; // "n:*" liefert immer die höchste Nachricht mit
-      lastUid = m.uid;
-      if (m.labels && (m.labels.has('\\Sent') || m.labels.has('\\Draft'))) continue;
-      await handle(m);
-    }
   }
 
-  async function handle(m) {
-    const mail = await simpleParser(m.source, { skipImageLinks: true, skipTextToHtml: true });
+  // Kleine Mails kommen ganz, von großen nur Kopfzeilen und Textteile (je höchstens 256 KB) – siehe gmail-body.js
+  async function handle(c, m) {
+    const mail = await readMail(c, m);
     const fromAddr = mail.from && mail.from.value && mail.from.value[0];
     const authResults = [].concat(mail.headers.get('authentication-results') || []).map(String);
     let text = mail.text || '';
@@ -73,7 +83,7 @@ function watchFolder({ user, pass, specialUse, onMessage, log }) {
   async function start() {
     if (stopped) return;
     state = t('state.connecting');
-    client = new ImapFlow({
+    client = new ImapClient({
       host: 'imap.gmail.com',
       port: 993,
       secure: true,
@@ -120,8 +130,8 @@ function watchFolder({ user, pass, specialUse, onMessage, log }) {
         const uids = (await client.search({ gmraw: `after:${since}` }, { uid: true })) || [];
         lastUid = Math.max(0, (box.uidNext || 1) - 1);
         if (uids.length) {
-          const msgs = await client.fetchAll(uids, { uid: true, source: true, labels: true, internalDate: true }, { uid: true });
-          for (const m of msgs) if (!(m.labels && (m.labels.has('\\Sent') || m.labels.has('\\Draft')))) await handle(m);
+          const msgs = await client.fetchAll(uids, META_QUERY, { uid: true });
+          for (const m of msgs) if (!isOwn(m)) await handle(client, m);
         }
       }
       backoff = 2000;

@@ -10,15 +10,23 @@ function redactCode(code) {
   return `${String(code || '').slice(0, 2)}••••`;
 }
 
+/** The text a code is searched in: subject and body, as ingest() reads them. */
+function messageText(msg) {
+  return [msg.subject, msg.text].filter(Boolean).join('\n');
+}
+
 /**
  * Gemeinsamer Weg für alle Quellen: Nachricht -> Code + Herkunft -> Speicher.
  * @param {import('./store').CodeStore} store
  * @param {{source:'sms'|'gmail'|'outlook', from:string, fromName?:string, subject?:string,
- *          text:string, receivedAt?:number, id?:string, authResults?:string[], spam?:boolean}} msg
+ *          text:string, receivedAt?:number, id?:string, authResults?:string[], spam?:boolean,
+ *          extracted?:{text:string, found:object|null}}} msg
+ *   extracted: what extractCode() returned for messageText(msg), when the source already ran it (Outlook does, to
+ *   decide whether to load the headers). Used only if its text is exactly this message's text.
  */
 function ingest(store, msg, log = console) {
-  const fullText = [msg.subject, msg.text].filter(Boolean).join('\n');
-  const found = extractCode(fullText);
+  const fullText = messageText(msg);
+  const found = msg.extracted && msg.extracted.text === fullText ? msg.extracted.found : extractCode(fullText);
   if (!found) return null;
 
   const origin = resolveOrigin({
@@ -76,4 +84,4 @@ function ingest(store, msg, log = console) {
   return item;
 }
 
-module.exports = { ingest, redactCode };
+module.exports = { ingest, redactCode, messageText };
