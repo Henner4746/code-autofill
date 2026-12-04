@@ -1,0 +1,15 @@
+{
+  "rust": "1.95.0",
+  "wasmBindgen": "0.2.130",
+  "inputs": "e2069d034c799c8b9a69acce2c2c064299f8732718772cf4e6d5ed5040a6fff3",
+  "files": {
+    "codehop_wasm_bg.wasm": {
+      "bytes": 438988,
+      "sha256": "86837ba8f715302588313d1867bef195fc779502d2f616a501242de09f291782"
+    },
+    "codehop_wasm.js": {
+      "bytes": 35064,
+      "sha256": "33729d1abaf067ff644c2e5e3dcce2b6193d7f250657338b42cbfe7aca2fc3b8"
+    }
+  }
+}

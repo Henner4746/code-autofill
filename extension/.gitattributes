@@ -1,0 +1,2 @@
+# Build output of scripts/build-wasm.js, compared byte for byte with a fresh build (--check): never convert line endings
+wasm/** -text
