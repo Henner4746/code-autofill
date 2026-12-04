@@ -10,7 +10,7 @@
 //! companion's stricter check is kept: an empty port ("host:") and port 0 are refused (`java.net.URI` accepted
 //! them), host labels are ASCII `[a-z0-9-]` and do not start or end with '-' (the app accepted any Unicode letter
 //! or digit and leading hyphens). [`check`] keeps the app's result shape (reason and display text).
-//! `companion/test/fixtures/pairing-hosts.json` holds the shared cases.
+//! `shared/fixtures/pairing-hosts.json` holds the shared cases.
 
 use serde::{Deserialize, Serialize};
 
@@ -362,7 +362,7 @@ mod tests {
 
     fn fixture() -> Fixture {
         serde_json::from_str(include_str!(
-            "../../../../companion/test/fixtures/pairing-hosts.json"
+            "../../../../shared/fixtures/pairing-hosts.json"
         ))
         .unwrap()
     }

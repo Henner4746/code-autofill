@@ -2,11 +2,11 @@
 
 // Consistency of the extension with the shared code, without a Rust toolchain (CI "Consistency" job, release).
 //
-// Since 2.0 the extension holds no copies of the companion's files any more (extract.js, mailauth.js,
+// Since 2.0 the extension holds no copies of the shared rules any more (extract.js, mailauth.js,
 // services.json): code extraction, the sender check, the service list and the other rules come from codehop-core,
 // compiled to extension/wasm/ by scripts/build-wasm.js. This checks that the committed module is current:
 //   - wasm/BUILD.json names the inputs it was built from (hash of codehop-core, codehop-wasm, their Cargo.lock
-//     entries, the release profile and companion/src/services.json); they must equal the sources now,
+//     entries, the release profile and shared/services.json); they must equal the sources now,
 //   - the module and its glue are the files BUILD.json describes,
 //   - none of the old generated copies is back in lib/.
 // Whether a fresh build gives the same bytes is checked by "node scripts/build-wasm.js --check" (needs Rust).

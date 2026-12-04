@@ -1,4 +1,4 @@
-//! The shared fixtures of `companion/test/fixtures/`: the contract between codehop-core and the JavaScript and
+//! The shared fixtures of `shared/fixtures/`: the contract between codehop-core and the JavaScript and
 //! Kotlin implementations it replaces. Every case must give exactly the expected result.
 
 use std::collections::HashSet;
@@ -24,7 +24,7 @@ struct Cases<T> {
 }
 
 fn extract_cases() -> Vec<ExtractCase> {
-    let text = include_str!("../../../../companion/test/fixtures/extract-cases.json");
+    let text = include_str!("../../../../shared/fixtures/extract-cases.json");
     serde_json::from_str::<Cases<ExtractCase>>(text)
         .unwrap()
         .cases
@@ -106,7 +106,7 @@ struct AuthCase {
 
 #[test]
 fn mailauth_fixture_every_case() {
-    let text = include_str!("../../../../companion/test/fixtures/mailauth-cases.json");
+    let text = include_str!("../../../../shared/fixtures/mailauth-cases.json");
     let cases = serde_json::from_str::<Cases<AuthCase>>(text).unwrap().cases;
     let ids: Vec<&str> = cases.iter().map(|c| c.id.as_str()).collect();
     for id in [
@@ -155,7 +155,7 @@ struct Hosts {
 
 #[test]
 fn pairing_fixture_every_case() {
-    let text = include_str!("../../../../companion/test/fixtures/pairing-hosts.json");
+    let text = include_str!("../../../../shared/fixtures/pairing-hosts.json");
     let hosts: Hosts = serde_json::from_str(text).unwrap();
     assert!(hosts.allow.len() >= 10 && hosts.deny.len() >= 30);
     let token = "abcdefghijklmnop0123";

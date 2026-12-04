@@ -3,7 +3,7 @@
 //!  - deciding on which websites a code may be filled in and submitted automatically
 //!
 //! Every entry in `domains` is a registrable domain (eTLD+1), never a subdomain. The built-in list is
-//! `companion/src/services.json`, embedded at build time; a `services.local.json` the user keeps next to the
+//! `shared/services.json`, embedded at build time; a `services.local.json` the user keeps next to the
 //! companion is merged in front of it at run time ([`Services::with_local`]).
 //!
 //! Port of `companion/src/services.js`. Behaviour kept from it where the other ports differed:
@@ -23,7 +23,7 @@ use crate::Source;
 use crate::js;
 pub use crate::origin::registrable;
 
-const BUILTIN_JSON: &str = include_str!("../../../../companion/src/services.json");
+const BUILTIN_JSON: &str = include_str!("../../../../shared/services.json");
 
 /// Banks and payment services: their codes often confirm transfers, so they are never submitted automatically.
 pub const FINANCE: &[&str] = &[
@@ -225,7 +225,7 @@ fn unique(list: impl IntoIterator<Item = Option<String>>) -> Vec<String> {
 }
 
 impl Services {
-    /// The built-in list (`companion/src/services.json`).
+    /// The built-in list (`shared/services.json`).
     pub fn builtin() -> Services {
         Services::from_entries(&[])
     }

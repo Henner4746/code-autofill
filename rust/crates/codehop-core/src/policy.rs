@@ -619,7 +619,7 @@ mod tests {
     }
 
     fn extraction_cases() -> Vec<serde_json::Value> {
-        let text = include_str!("../../../../companion/test/fixtures/extract-cases.json");
+        let text = include_str!("../../../../shared/fixtures/extract-cases.json");
         let v: serde_json::Value = serde_json::from_str(text).unwrap();
         v["cases"].as_array().unwrap().clone()
     }

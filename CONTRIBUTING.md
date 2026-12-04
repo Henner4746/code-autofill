@@ -60,7 +60,7 @@ node --test --test-name-pattern="Steam"    # a subset
 
 Every change to `extract.js`, `services.js`, `services.json`, `mailauth.js` or
 `ingest.js` needs a test. For extraction bugs, add the offending message
-(anonymized) to `companion/test/fixtures/extract-cases.json` together with
+(anonymized) to `shared/fixtures/extract-cases.json` together with
 the expected code, or `null` if no code should be found.
 
 For the extension, run its tests and check that the files it shares with the
@@ -68,7 +68,7 @@ companion are in sync. `extension/lib/extract.js`, `extension/lib/mailauth.js`
 and `extension/lib/services.json` are generated from the companion; never edit
 them by hand, regenerate them with `node extension/scripts/sync-shared.js`.
 
-The shared test cases in `companion/test/fixtures/` are run by more than one
+The shared test cases in `shared/fixtures/` are run by more than one
 component: `extract-cases.json` by the companion and the Android unit tests,
 `mailauth-cases.json` by the companion, the extension and the Android unit
 tests, and `pairing-hosts.json` by the companion (its cases mirror the
@@ -97,7 +97,7 @@ node scripts/check-versions.js
 All three components are in English with a German translation. Add or change
 user-facing text in both languages: `android/app/src/main/res/values/` and
 `values-de/`, `extension/_locales/en/` and `de/`, and the string table in
-`companion/src/i18n.js`. The extension and companion tests fail when a key or
+`rust/crates/codehop-companion/src/i18n/tables.rs`. The extension and companion tests fail when a key or
 placeholder exists in only one language.
 
 `PRIVACY.md` (linked from Google's OAuth consent screen) and `docs/privacy.md`
@@ -128,7 +128,7 @@ on pull requests and on main, OpenSSF Scorecard on main.
 
 ## Adding a service
 
-Services live in `companion/src/services.json`. A service tells the companion
+Services live in `shared/services.json`. A service tells the companion
 which SMS senders and mail domains belong to it, and on which websites its
 codes may be filled automatically. The full matching rules and the current
 table are in [docs/services.md](docs/services.md).
@@ -163,7 +163,7 @@ Rules for a good entry:
   companion ignores that name for both. Prefer the exact ID that shows up on
   the phone.
 - **Banks, brokers, crypto and payment providers** are never auto-submitted.
-  Add the `id` to the `FINANCE` set in `services.js` or set `"noAuto": true`.
+  Add the `id` to the `FINANCE` set in `rust/crates/codehop-core/src/services.rs` or set `"noAuto": true`.
 - **Add a test** in `companion/test/extract.test.js` that resolves a sample
   message from the new service to its domain.
 

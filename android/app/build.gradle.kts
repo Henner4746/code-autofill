@@ -225,7 +225,7 @@ val cargoNdkBuild = tasks.register<CargoNdkBuild>("cargoNdkBuild") {
         fileTree(rustDir.dir("crates/codehop-android")) { include("Cargo.toml", "uniffi.toml", "src/**") },
         fileTree(rustDir.dir("crates/codehop-core")) { include("Cargo.toml", "src/**", "data/**") },
         // Embedded by codehop-core at compile time
-        repoDir.file("companion/src/services.json"),
+        repoDir.file("shared/services.json"),
     )
     abis.set(android.defaultConfig.ndk.abiFilters.sorted())
     minSdk.set(30)

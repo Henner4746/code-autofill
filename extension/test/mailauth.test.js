@@ -1,7 +1,7 @@
 'use strict';
 
 // The extension checks mail senders with codehop-core's parser (wasm/, through lib/core.js), the same one the
-// companion uses. Every shared case in companion/test/fixtures/mailauth-cases.json must give the same answer here,
+// companion uses. Every shared case in shared/fixtures/mailauth-cases.json must give the same answer here,
 // through the binding directly, through the code it builds, and in a service-worker-like context where the module
 // is loaded as the worker loads it (classic scripts, asynchronous instantiation, no require).
 
@@ -12,7 +12,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const EXT = path.join(__dirname, '..');
-const FIXTURES = path.join(EXT, '..', 'companion', 'test', 'fixtures', 'mailauth-cases.json');
+const FIXTURES = path.join(EXT, '..', 'shared', 'fixtures', 'mailauth-cases.json');
 const { cases } = JSON.parse(fs.readFileSync(FIXTURES, 'utf8'));
 
 const { loadCore, GLUE, WASM } = require('./core-node.js');

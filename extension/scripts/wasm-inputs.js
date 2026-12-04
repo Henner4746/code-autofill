@@ -3,7 +3,7 @@
 // The inputs of extension/wasm/ and one hash over them. build-wasm.js writes it into wasm/BUILD.json;
 // sync-shared.js --check compares it with the sources, so a change to codehop-core, codehop-wasm, the crates they
 // use (their Cargo.lock entries), the release profile or the service list that was not followed by a rebuild is
-// caught without a Rust toolchain. Changes elsewhere in the workspace (the companion's or the app's crates and
+// caught without a Rust toolchain. Changes elsewhere in the workspace (codehop-companion's or the app's crates and
 // dependencies) leave the hash alone.
 
 const fs = require('node:fs');
@@ -12,8 +12,8 @@ const crypto = require('node:crypto');
 
 const RUST = path.join(__dirname, '..', '..', 'rust');
 
-// Folders and files hashed whole (relative to rust/). codehop-core embeds companion/src/services.json.
-const SOURCES = ['crates/codehop-core', 'crates/codehop-wasm', '../companion/src/services.json'];
+// Folders and files hashed whole (relative to rust/). codehop-core embeds shared/services.json.
+const SOURCES = ['crates/codehop-core', 'crates/codehop-wasm', '../shared/services.json'];
 
 const read = (f) => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 

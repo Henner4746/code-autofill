@@ -9,7 +9,7 @@ Codehop needs to know **which service a code belongs to** before it will fill it
 2. **Where is it valid?** Each service lists its *login domains*. A code is only auto-filled when the **top-level page** in the Chrome tab is one of these domains or a subdomain of one (`login.live.com` matches `live.com`).
 3. **May it be submitted automatically?** Banking, payment and crypto services are flagged and only ever *offered*, never auto-submitted.
 
-The source of truth is [`companion/src/services.json`](https://github.com/Henner4746/code-autofill/blob/main/companion/src/services.json). The tables below were generated from that file (78 services). See [How it works](how-it-works.md) for the full decision logic.
+The source of truth is [`shared/services.json`](https://github.com/Henner4746/code-autofill/blob/main/shared/services.json). The tables below were generated from that file (78 services). See [How it works](how-it-works.md) for the full decision logic.
 
 ## How a message is matched to a service
 

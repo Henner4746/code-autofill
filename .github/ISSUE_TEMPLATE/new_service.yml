@@ -60,7 +60,7 @@ body:
     attributes:
       label: Checklist
       options:
-        - label: I checked `companion/src/services.json` and the service is not listed (or its domains are incomplete).
+        - label: I checked `shared/services.json` and the service is not listed (or its domains are incomplete).
           required: true
         - label: The sample contains no real code or personal data.
           required: true
