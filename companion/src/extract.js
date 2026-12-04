@@ -47,7 +47,8 @@ function normalize(text) {
   return String(text || '')
     .replace(/\r\n?/g, '\n')
     .replace(/[\u200b-\u200d\ufeff]/g, '')
-    .replace(/[ \t]+/g, ' ')
+    // Only runs of two or more and single tabs: replacing every single space by itself was the costly part
+    .replace(/[ \t]{2,}|\t/g, ' ')
     .trim();
 }
 
@@ -71,6 +72,8 @@ function keywordPositions(text) {
   return out;
 }
 
+const PRIO = { prefixed: 4, split: 3, digits: 2, alnum: 1 };
+
 function collectCandidates(text) {
   const cands = [];
   for (const { re, kind } of CANDIDATE_RES) {
@@ -82,22 +85,34 @@ function collectCandidates(text) {
       else code = m[1];
       if (kind === 'split' && code.length > 8) continue;
       const index = m.index;
-      cands.push({ code, kind, index, end: index + m[0].length, raw: m[0] });
+      cands.push({ code, kind, index, end: index + m[0].length });
     }
   }
   // Überlappende Kandidaten: spezifischere Art bevorzugen (prefixed > split > digits > alnum)
-  const prio = { prefixed: 4, split: 3, digits: 2, alnum: 1 };
-  cands.sort((a, b) => a.index - b.index || prio[b.kind] - prio[a.kind]);
+  cands.sort((a, b) => a.index - b.index || PRIO[b.kind] - PRIO[a.kind]);
   const result = [];
   for (const c of cands) {
-    const overlap = result.find((r) => c.index < r.end && r.index < c.end);
-    if (overlap) {
-      if (prio[c.kind] > prio[overlap.kind]) result.splice(result.indexOf(overlap), 1, c);
+    // result stays sorted and free of overlaps and no kept candidate starts after c, so only the last one can
+    // overlap c: one comparison instead of a search through all of them (linear instead of quadratic)
+    const last = result[result.length - 1];
+    if (last && c.index < last.end) {
+      if (PRIO[c.kind] > PRIO[last.kind]) result[result.length - 1] = c;
       continue;
     }
     result.push(c);
   }
   return result;
+}
+
+/**
+ * True when only whitespace (as String.prototype.trim sees it) stands between the candidate and the line breaks
+ * around it, i.e. the trimmed line is the candidate itself. Stops at the first other character, so a long line
+ * costs nothing (cutting out and trimming the whole line per candidate made long one-line mails quadratic).
+ */
+function aloneOnLine(text, start, end) {
+  for (let i = start - 1; i >= 0 && text[i] !== '\n'; i--) if (!/\s/.test(text[i])) return false;
+  for (let i = end; i < text.length && text[i] !== '\n'; i++) if (!/\s/.test(text[i])) return false;
+  return true;
 }
 
 function scoreCandidate(c, text, keywords) {
@@ -115,19 +130,23 @@ function scoreCandidate(c, text, keywords) {
   if (/^(\d)\1+$/.test(code)) score -= 2; // 000000 / 111111
 
   // Steht der Code alleine in einer Zeile?
-  const lineStart = text.lastIndexOf('\n', c.index - 1) + 1;
-  let lineEnd = text.indexOf('\n', c.end);
-  if (lineEnd === -1) lineEnd = text.length;
-  const line = text.slice(lineStart, lineEnd).trim();
-  if (line === c.raw.trim() || line === code) score += 3;
+  if (aloneOnLine(text, c.index, c.end)) score += 3;
 
-  // Nähe zu Schlüsselwörtern
+  // Nähe zu Schlüsselwörtern. keywords are sorted and never overlap, so only two can be nearest: the last one
+  // ending at or before the candidate and the one after it (binary search instead of a scan of all of them)
+  let lo = 0;
+  let hi = keywords.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (keywords[mid].end <= c.index) lo = mid + 1;
+    else hi = mid;
+  }
   let best = Infinity;
-  for (const k of keywords) {
-    let dist;
-    if (k.end <= c.index) dist = c.index - k.end; // Schlüsselwort davor (typisch: "Code: 123456")
-    else if (c.end <= k.index) dist = (k.index - c.end) * 1.5; // dahinter ("123456 ist dein Code")
-    else dist = 0;
+  if (lo > 0) best = c.index - keywords[lo - 1].end; // Schlüsselwort davor (typisch: "Code: 123456")
+  if (lo < keywords.length) {
+    const k = keywords[lo];
+    // dahinter ("123456 ist dein Code"), sonst überlappt es den Kandidaten
+    const dist = c.end <= k.index ? (k.index - c.end) * 1.5 : 0;
     if (dist < best) best = dist;
   }
   if (best <= 5) score += 6;
@@ -155,8 +174,8 @@ function extractCode(text) {
   if (!t) return null;
 
   // 1) WebOTP-Format in der letzten Zeile
-  const lines = t.split('\n').map((l) => l.trim()).filter(Boolean);
-  const last = lines[lines.length - 1] || '';
+  // t is trimmed, so its last line is never blank: no need to split the whole text into lines
+  const last = t.slice(t.lastIndexOf('\n') + 1).trim();
   const web = WEBOTP_RE.exec(last);
   if (web) {
     return { code: web[2], confidence: 1, originDomain: web[1].toLowerCase(), kind: 'webotp' };

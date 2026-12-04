@@ -11,6 +11,7 @@
     "setup": "node src/setup.js",
     "doctor": "node src/doctor.js",
     "test": "node --test",
+    "bench": "node bench/bench.js",
     "autostart": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/autostart.ps1"
   },
   "dependencies": {

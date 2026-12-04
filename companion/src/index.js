@@ -1,7 +1,6 @@
 'use strict';
 
 const config = require('./config');
-const { readSecrets } = require('./secrets');
 const { CodeStore } = require('./store');
 const { startServer } = require('./server');
 const { ingest } = require('./ingest');
@@ -16,7 +15,9 @@ const log = {
 
 async function main() {
   const cfg = config.load();
-  const secrets = await readSecrets();
+  // The DPAPI secrets (and the native modules behind them) are loaded only when Gmail needs its app password
+  const gmailWanted = cfg.gmail.enabled && cfg.gmail.user;
+  const secrets = gmailWanted ? await require('./secrets').readSecrets() : {};
   const store = new CodeStore();
   store.setMaxListeners(100);
 
@@ -30,7 +31,7 @@ async function main() {
   };
 
   const sources = [];
-  if (cfg.gmail.enabled && cfg.gmail.user && secrets.gmailAppPassword) {
+  if (gmailWanted && secrets.gmailAppPassword) {
     const { startGmail } = require('./sources/gmail');
     sources.push(startGmail({ user: cfg.gmail.user, appPassword: secrets.gmailAppPassword, onMessage, log }));
   } else log.info(t('index.gmailNotSetUp'));

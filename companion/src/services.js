@@ -46,6 +46,18 @@ const ALL = [...loadLocal(), ...SERVICES].map((s) => ({
   for (const s of ALL) s.smsSenders = s.smsSenders.filter((x) => owners.get(x.replace(/[^a-z0-9]/g, '')) === s.id);
 }
 
+// Lookup tables built once instead of per message. Each keeps the first service in ALL order, as ALL.find() did.
+/** listed domain or mail domain -> first service that lists it */
+const DOMAIN_OWNER = new Map();
+for (const s of ALL) for (const d of [...s.domains, ...s.mailDomains]) if (!DOMAIN_OWNER.has(d)) DOMAIN_OWNER.set(d, s);
+/** per service, same order as ALL: its SMS sender names reduced to [a-z0-9] */
+const SENDER_KEYS = ALL.map((s) => s.smsSenders.map((x) => x.replace(/[^a-z0-9]/g, '')));
+/** reduced SMS sender name -> first service that has it */
+const SENDER_OWNER = new Map();
+ALL.forEach((s, i) => {
+  for (const k of SENDER_KEYS[i]) if (!SENDER_OWNER.has(k)) SENDER_OWNER.set(k, s);
+});
+
 function registrable(hostOrDomain) {
   if (!hostOrDomain) return null;
   return getDomain(String(hostOrDomain).toLowerCase().replace(/^\.+|\.+$/g, ''), { allowPrivateDomains: true }) || null;
@@ -62,7 +74,7 @@ function byDomain(domain) {
   const labels = host.endsWith(`.${d}`) ? host.slice(0, -d.length - 1).split('.') : [];
   for (let i = 0; i <= labels.length; i++) {
     const candidate = [...labels.slice(i), d].join('.');
-    const svc = ALL.find((s) => s.domains.includes(candidate) || s.mailDomains.includes(candidate));
+    const svc = DOMAIN_OWNER.get(candidate);
     if (svc) return svc;
   }
   return null;
@@ -72,11 +84,8 @@ function bySmsSender(sender) {
   const s = String(sender || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
   if (!s || /^\d+$/.test(s)) return null; // Nummern/Kurzwahlen verraten den Dienst nicht
   return (
-    ALL.find((svc) => svc.smsSenders.some((x) => x.replace(/[^a-z0-9]/g, '') === s)) ||
-    ALL.find((svc) => svc.smsSenders.some((x) => {
-      const n = x.replace(/[^a-z0-9]/g, '');
-      return n.length >= 4 && (s.startsWith(n) || n.startsWith(s) && s.length >= 4);
-    })) ||
+    SENDER_OWNER.get(s) ||
+    ALL.find((svc, i) => SENDER_KEYS[i].some((n) => n.length >= 4 && (s.startsWith(n) || n.startsWith(s) && s.length >= 4))) ||
     null
   );
 }
@@ -85,14 +94,17 @@ function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** per service, same order as ALL: one compiled pattern per keyword, built once instead of per message */
+const KEYWORD_RES = ALL.map((s) => s.keywords.map((k) => new RegExp(`(^|[^a-z0-9])${escapeRe(k)}([^a-z0-9]|$)`, 'i')));
+
 /** Sucht den Dienstnamen im Text ("G-123456 ist dein Google-Bestätigungscode"). */
 function byText(text) {
   const t = String(text || '').toLowerCase();
   let best = null;
   let bestIdx = Infinity;
-  for (const svc of ALL) {
-    for (const k of svc.keywords) {
-      const re = new RegExp(`(^|[^a-z0-9])${escapeRe(k)}([^a-z0-9]|$)`, 'i');
+  for (let i = 0; i < ALL.length; i++) {
+    const svc = ALL[i];
+    for (const re of KEYWORD_RES[i]) {
       const m = re.exec(t);
       if (m && m.index < bestIdx) {
         best = svc;
