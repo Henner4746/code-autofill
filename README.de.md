@@ -288,6 +288,12 @@ Google zeigt diese Warnung bei Apps, die Mailzugriff anfordern, bis die App Goog
 </details>
 
 <details>
+<summary><b>Kostet es viel Akku?</b></summary>
+
+Sie ruht, solange kein Code zu erwarten ist. Bei ausgeschaltetem Bildschirm fragt die Android-App keine Mails ab; SMS kommen ohne Abfrage über das System. Wenn bald ein Code gebraucht wird (ein Codefeld fragt nach Autofill, die App oder ihre Benachrichtigung wird geöffnet), prüft sie 2 Minuten lang alle 3 Sekunden, sonst bei eingeschaltetem Bildschirm alle 20 Sekunden. Die Chrome-Erweiterung prüft Mails nur, solange eine Seite ein Codefeld zeigt, und ruht sonst. Änderungen werden vorher und nachher auf einem Emulator und mit den Benchmarks im Repository gemessen; siehe [Changelog](CHANGELOG.md).
+</details>
+
+<details>
 <summary><b>Schickt es jemals eine Bank-TAN automatisch ab?</b></summary>
 
 Nein. Finanzdienste sind als „nie automatisch abschicken“ markiert, und jede Nachricht, die eine TAN, Zahlung oder Überweisung erwähnt, wird nur als Vorschlag angeboten.

@@ -286,6 +286,12 @@ Google shows this warning for apps that request mail access until the app has pa
 </details>
 
 <details>
+<summary><b>Does it drain the battery?</b></summary>
+
+It stays idle when no code is expected. With the screen off the Android app does not poll mail at all; SMS arrive through the system without polling. When a code is likely to be needed (a code field asks for autofill, the app or its notification is opened) it checks mail every 3 seconds for 2 minutes, otherwise every 20 seconds while the screen is on. The Chrome extension checks mail only while a page shows a code field and is otherwise idle. Changes are measured before and after on an emulator and with the benchmarks in the repository; see the [changelog](CHANGELOG.md).
+</details>
+
+<details>
 <summary><b>Will it ever submit a bank TAN automatically?</b></summary>
 
 No. Financial services are marked as never auto-submit, and any message that mentions a TAN, payment or transfer is offered as a suggestion only.
