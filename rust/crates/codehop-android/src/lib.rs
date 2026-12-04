@@ -3,8 +3,8 @@
 //! Holds everything of the app that is not Android user interface or system service: the decisions of
 //! `codehop-core` (code extraction, sender verification, services, trust policy, pairing rules, polling schedule),
 //! the in-memory code list with its twin and used rules, the bookkeeping of what is written to the settings, the
-//! Gmail and Microsoft Graph clients, the client of the PC companion, and the two background loops of the sync
-//! service ([`engine::Engine`]).
+//! Gmail and Microsoft Graph clients, the client of the PC companion, the two background loops of the sync
+//! service ([`engine::Engine`]), and the updater of the APK distributed on GitHub ([`update::Updater`]).
 //!
 //! Kotlin keeps the activity, notifications, the clipboard, the autofill service, the Quick Settings tile, the SMS
 //! receiver, the foreground service lifecycle, the AppAuth sign-in and the Keystore token store. It calls in
@@ -21,6 +21,7 @@ pub mod http;
 pub mod mailclients;
 pub mod pc;
 mod types;
+pub mod update;
 
 pub use types::*;
 

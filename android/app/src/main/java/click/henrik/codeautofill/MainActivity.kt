@@ -47,6 +47,7 @@ import click.henrik.codeautofill.core.pcConnectedUntil
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * The main screen (layout in res/layout/activity_main.xml): the latest code first, then earlier codes, setup,
@@ -92,6 +93,11 @@ class MainActivity : Activity() {
     private lateinit var urlField: EditText
     private lateinit var tokenField: EditText
     private lateinit var clientFields: Map<Provider, EditText>
+    private lateinit var updateStatus: TextView
+    private lateinit var updateCheck: Button
+
+    /** The APK from GitHub with the release signature: the Updates block in Advanced is shown (see [Updates]). */
+    private var updatesShown = false
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -415,9 +421,73 @@ class MainActivity : Activity() {
             })
         }
 
+        bindUpdates()
+
         findViewById<View>(R.id.privacy).setOnClickListener { showPrivacy() }
         // From the build instead of the package manager: no binder call while the screen starts
         findViewById<TextView>(R.id.version).text = getString(R.string.version, BuildConfig.VERSION_NAME)
+    }
+
+    /** Updates in Advanced: only when this build updates itself from GitHub ([Updates.enabled]). */
+    private fun bindUpdates() {
+        updateStatus = findViewById(R.id.update_status)
+        updateCheck = findViewById(R.id.update_check)
+        updatesShown = Updates.enabled(this)
+        if (!updatesShown) return
+        findViewById<View>(R.id.updates).visibility = View.VISIBLE
+        val app = applicationContext
+        // Named here: inside the Switch's apply block, "background" would be the view's background drawable
+        val executor = background
+        findViewById<Switch>(R.id.update_auto).apply {
+            isChecked = prefs.updateAuto
+            setOnCheckedChangeListener { _, v ->
+                prefs.updateAuto = v
+                executor.execute { if (v) Updates.ensureScheduled(app) else Updates.cancelJobs(app) }
+            }
+        }
+        updateCheck.setOnClickListener {
+            val ready = Updates.readyVersion(this)
+            if (ready != null && Updates.result(this) == UpdateResult.READY) {
+                startActivity(Intent(this, UpdateActivity::class.java))
+            } else if (!Updates.checking) {
+                // Seconds over a slow network: a thread of its own, not the startup executor
+                thread(name = "update-check") { Updates.updater().use { Updates.check(app, null, it) } }
+            }
+        }
+    }
+
+    /** Version, last check and its result, and what the button does: check, wait, or install the ready update. */
+    private fun renderUpdates() {
+        if (!updatesShown) return
+        val version = BuildConfig.VERSION_NAME
+        val result = Updates.result(this)
+        val detail = Updates.detail(this)
+        val ready = Updates.readyVersion(this)?.takeIf { result == UpdateResult.READY }
+        val last = Updates.lastCheck(this)
+        val text = when {
+            Updates.checking -> getString(R.string.update_checking)
+            ready != null -> getString(R.string.update_result_ready, ready)
+            last <= 0 || result == UpdateResult.NONE -> getString(R.string.update_never, version)
+            else -> {
+                val what = when (result) {
+                    UpdateResult.UP_TO_DATE, UpdateResult.NONE, UpdateResult.READY -> getString(R.string.update_result_up_to_date)
+                    UpdateResult.NO_APK -> getString(R.string.update_result_no_apk, detail)
+                    UpdateResult.RATE_LIMITED -> getString(R.string.update_result_rate_limited)
+                    UpdateResult.OFFLINE -> getString(R.string.update_result_offline)
+                    UpdateResult.FAILED -> getString(R.string.update_result_failed, detail)
+                }
+                val ago = DateUtils.getRelativeTimeSpanString(last, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+                getString(R.string.update_last, version, ago, what)
+            }
+        }
+        if (updateStatus.text.toString() != text) updateStatus.text = text
+        val button = when {
+            Updates.checking -> getString(R.string.update_checking)
+            ready != null -> getString(R.string.update_install, ready)
+            else -> getString(R.string.update_check)
+        }
+        if (updateCheck.text.toString() != button) updateCheck.text = button
+        updateCheck.isEnabled = !Updates.checking
     }
 
     /** Advanced section open or closed; while open, its live PC status is shown inside instead of in the header. */
@@ -474,6 +544,7 @@ class MainActivity : Activity() {
         renderSetup(steps)
         renderAccounts(acc)
         renderPc(pc)
+        renderUpdates()
         if (codes.isEmpty()) renderSources(acc, pc, sys)
         scheduleTick(codes.isNotEmpty())
     }

@@ -22,6 +22,11 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("clipboard", true)
         set(v) = p.edit().putBoolean("clipboard", v).apply()
 
+    /** Look for a new version on GitHub once a day (only builds signed with the release key, see [Updates]). */
+    var updateAuto: Boolean
+        get() = p.getBoolean("updateAuto", true)
+        set(v) = p.edit().putBoolean("updateAuto", v).apply()
+
     /** Time of the last answer of the paired PC as last written; current in memory: [PcLink]. */
     val lastSync: Long get() = p.getLong("lastSync", 0)
 

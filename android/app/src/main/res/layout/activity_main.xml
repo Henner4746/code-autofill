@@ -484,6 +484,57 @@
                     android:hint="@string/client_id_microsoft"
                     android:importantForAutofill="no"
                     android:inputType="text|textNoSuggestions" />
+
+                <!-- Updates: only in the APK from GitHub (signed with the release key), see Updates.kt -->
+                <LinearLayout
+                    android:id="@+id/updates"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        style="@style/Text.Section"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="24dp"
+                        android:accessibilityHeading="true"
+                        android:text="@string/section_updates" />
+
+                    <TextView
+                        android:id="@+id/update_status"
+                        style="@style/Text.Body"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:textColor="@color/on_surface" />
+
+                    <Button
+                        android:id="@+id/update_check"
+                        style="@style/Button.Tonal"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/update_check" />
+
+                    <Switch
+                        android:id="@+id/update_auto"
+                        style="@style/Text.Title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:minHeight="@dimen/touch_target"
+                        android:switchPadding="16dp"
+                        android:text="@string/update_auto_title" />
+
+                    <TextView
+                        style="@style/Text.Body"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="64dp"
+                        android:text="@string/update_auto_summary" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 

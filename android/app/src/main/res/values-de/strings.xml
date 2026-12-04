@@ -97,6 +97,22 @@
     <string name="status_connected">Verbunden mit %1$s</string>
     <string name="status_connecting">Verbinde mit %1$s …</string>
 
+    <!-- Updates (nur in der APK von GitHub, signiert mit dem Release-Schlüssel) -->
+    <string name="section_updates">Updates</string>
+    <string name="update_auto_title">Automatisch nach Updates suchen</string>
+    <string name="update_auto_summary">Einmal am Tag, bevorzugt über WLAN, fragt Codehop bei GitHub nach einer neueren signierten Version und lädt sie herunter. Installiert wird immer erst nach deinem Tippen.</string>
+    <string name="update_check">Nach Updates suchen</string>
+    <string name="update_checking">Suche …</string>
+    <string name="update_install">%1$s installieren</string>
+    <string name="update_never">Version %1$s · noch nicht gesucht</string>
+    <string name="update_last">Version %1$s · gesucht %2$s: %3$s</string>
+    <string name="update_result_up_to_date">aktuell</string>
+    <string name="update_result_ready">Codehop %1$s ist bereit zur Installation</string>
+    <string name="update_result_no_apk">Version %1$s hat noch kein App-Update</string>
+    <string name="update_result_rate_limited">GitHub ist ausgelastet, später noch einmal versuchen</string>
+    <string name="update_result_offline">keine Verbindung zu GitHub</string>
+    <string name="update_result_failed">fehlgeschlagen (%1$s)</string>
+
     <!-- Kopplungslink -->
     <string name="pair_invalid">Der Kopplungslink enthält keine gültige http- oder https-Adresse. Starte die Kopplung am PC noch einmal.</string>
     <string name="pair_confirm_title">Mit %1$s koppeln?</string>
@@ -139,6 +155,19 @@
     <string name="sync_idle">Bereit</string>
     <string name="reauth_title">Bei %1$s neu anmelden</string>
     <string name="reauth_text">Die Anmeldung ist abgelaufen. Antippen, um dich neu anzumelden.</string>
+    <string name="ch_updates_name">Updates</string>
+    <string name="ch_updates_desc">Eine neue Version von Codehop ist heruntergeladen und bereit zur Installation</string>
+    <string name="update_ready_title">Codehop %1$s ist bereit – tippen zum Installieren</string>
+    <string name="update_ready_text">Deine Codes, Anmeldungen und Einstellungen bleiben erhalten.</string>
+
+    <!-- Update installieren -->
+    <string name="update_permission_title">Codehop seine Updates installieren lassen</string>
+    <string name="update_permission_text">Android fragt einmal, ob Codehop Apps installieren darf. Codehop installiert nur seine eigenen Updates, und Android prüft, dass sie mit demselben Schlüssel signiert sind wie die installierte App. Schalte auf der nächsten Seite „Dieser Quelle vertrauen“ ein und geh dann zurück.</string>
+    <string name="update_open_settings">Einstellungen öffnen</string>
+    <string name="update_not_allowed">Das Update wurde nicht installiert: Codehop darf keine Apps installieren.</string>
+    <string name="update_none">Es ist kein Update zur Installation bereit.</string>
+    <string name="update_damaged">Das heruntergeladene Update war beschädigt und wurde gelöscht. Codehop lädt es bei der nächsten Suche neu.</string>
+    <string name="update_install_failed">Das Update wurde nicht installiert: %1$s</string>
 
     <!-- Schnelleinstellungen-Kachel -->
     <string name="tile_check_mail">Tippen, um Mails zu prüfen</string>

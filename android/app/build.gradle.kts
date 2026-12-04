@@ -132,6 +132,16 @@ val signingProps: Properties? = (findProperty("signingProps") as String?
     .takeIf { it.exists() }
     ?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
 
+// The updater of the APK distributed on GitHub (Updates.kt, src/updater/AndroidManifest.xml). On by default; the
+// F-Droid recipe builds with -Pcodehop.updater=false, which leaves out the install permission and the update
+// components. At run time it also needs the release signature (UpdateGate), so debug builds never update themselves.
+val updaterBuild = (findProperty("codehop.updater") as String?)?.toBooleanStrictOrNull() ?: true
+
+// End-to-end test of the updater only (rust/crates/codehop-android/README.md): -Pcodehop.updateTestApi=<url> adds the
+// build type "updateTest", a release build that asks this fake GitHub API instead of api.github.com. Without the
+// property the build type does not exist, and every other build talks to api.github.com only.
+val updateTestApi = findProperty("codehop.updateTestApi") as String?
+
 android {
     namespace = "click.henrik.codeautofill"
     compileSdk = 36
@@ -152,6 +162,8 @@ android {
         }
         // AppAuth catches the return from the browser through this scheme (Google and Microsoft)
         manifestPlaceholders["appAuthRedirectScheme"] = "click.henrik.codeautofill"
+        buildConfigField("boolean", "UPDATER", updaterBuild.toString())
+        buildConfigField("String", "UPDATE_API", "\"https://api.github.com\"")
     }
 
     buildFeatures {
@@ -194,6 +206,13 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (signingProps != null) signingConfig = signingConfigs.getByName("release")
+        }
+        if (updateTestApi != null) {
+            create("updateTest") {
+                initWith(getByName("release"))
+                matchingFallbacks += "release"
+                buildConfigField("String", "UPDATE_API", "\"$updateTestApi\"")
+            }
         }
     }
 
@@ -256,6 +275,7 @@ val skipRust = (findProperty("codehop.skipRust") as String?).toBoolean()
 androidComponents {
     onVariants { variant ->
         if (!skipRust) variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoNdkBuild, CargoNdkBuild::outputDir)
+        if (updaterBuild) variant.sources.manifests.addStaticManifestFile("src/updater/AndroidManifest.xml")
     }
 }
 

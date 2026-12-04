@@ -889,6 +889,14 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_codehop_android_checksum_func_test_code(
     ): Int
+    external fun uniffi_codehop_android_checksum_func_clear_update_downloads(
+    ): Int
+    external fun uniffi_codehop_android_checksum_func_update_job_due(
+    ): Int
+    external fun uniffi_codehop_android_checksum_func_update_schedule(
+    ): Int
+    external fun uniffi_codehop_android_checksum_func_verify_update_file(
+    ): Int
     external fun uniffi_codehop_android_checksum_method_pclinkbook_connected(
     ): Int
     external fun uniffi_codehop_android_checksum_method_pclinkbook_failed(
@@ -921,11 +929,17 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_codehop_android_checksum_method_engine_stop(
     ): Int
+    external fun uniffi_codehop_android_checksum_method_updater_cancel(
+    ): Int
+    external fun uniffi_codehop_android_checksum_method_updater_check(
+    ): Int
     external fun uniffi_codehop_android_checksum_constructor_pclinkbook_new(
     ): Int
     external fun uniffi_codehop_android_checksum_constructor_codebook_new(
     ): Int
     external fun uniffi_codehop_android_checksum_constructor_engine_new(
+    ): Int
+    external fun uniffi_codehop_android_checksum_constructor_updater_new(
     ): Int
     external fun uniffi_codehop_android_checksum_method_enginehost_should_run(
     ): Int
@@ -1037,6 +1051,16 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_codehop_android_fn_method_engine_stop(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_codehop_android_fn_clone_updater(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_codehop_android_fn_free_updater(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_codehop_android_fn_constructor_updater_new(`api`: RustBuffer.ByValue,`version`: RustBuffer.ByValue,`versionCode`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_codehop_android_fn_method_updater_cancel(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_codehop_android_fn_method_updater_check(`ptr`: Long,`dir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_codehop_android_fn_init_callback_vtable_enginehost(`vtable`: UniffiVTableCallbackInterfaceEngineHost,
     ): Unit
     external fun uniffi_codehop_android_fn_func_pc_connected(`lastSync`: Long,`now`: Long,uniffi_out_err: Pointer, 
@@ -1063,6 +1087,14 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_codehop_android_fn_func_test_code(`service`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_codehop_android_fn_func_clear_update_downloads(`dir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_codehop_android_fn_func_update_job_due(`job`: RustBuffer.ByValue,`nowMs`: Long,`lastCheckMs`: Long,`lastSuccessMs`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_codehop_android_fn_func_update_schedule(`seed`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_codehop_android_fn_func_verify_update_file(`path`: RustBuffer.ByValue,`sha256`: RustBuffer.ByValue,`size`: Long,uniffi_out_err: Pointer, 
+    ): Byte
     external fun ffi_codehop_android_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_codehop_android_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -1218,6 +1250,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_codehop_android_checksum_func_test_code() and 0xFFFF) != 32202) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_codehop_android_checksum_func_clear_update_downloads() and 0xFFFF) != 23284) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_codehop_android_checksum_func_update_job_due() and 0xFFFF) != 40327) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_codehop_android_checksum_func_update_schedule() and 0xFFFF) != 7489) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_codehop_android_checksum_func_verify_update_file() and 0xFFFF) != 27615) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_codehop_android_checksum_method_pclinkbook_connected() and 0xFFFF) != 4480) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1266,6 +1310,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_codehop_android_checksum_method_engine_stop() and 0xFFFF) != 47740) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_codehop_android_checksum_method_updater_cancel() and 0xFFFF) != 64723) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_codehop_android_checksum_method_updater_check() and 0xFFFF) != 54111) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_codehop_android_checksum_constructor_pclinkbook_new() and 0xFFFF) != 23335) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1273,6 +1323,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_codehop_android_checksum_constructor_engine_new() and 0xFFFF) != 55666) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_codehop_android_checksum_constructor_updater_new() and 0xFFFF) != 17697) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_codehop_android_checksum_method_enginehost_should_run() and 0xFFFF) != 32556) {
@@ -2802,6 +2855,324 @@ public object FfiConverterTypePcLinkBook: FfiConverter<PcLinkBook, Long> {
 }
 
 
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * Checks GitHub for a newer signed APK and downloads it. Created by the app only in the release-key build from
+ * GitHub; one per check (the background job, or "Check for updates" on the main screen).
+ */
+public interface UpdaterInterface {
+    
+    /**
+     * Stops a running check at its next chunk (the job was stopped by the system). The check then fails with
+     * [`UpdateCheckError::Cancelled`] and deletes its partial download.
+     */
+    fun `cancel`()
+    
+    /**
+     * Looks for a newer release and, if there is one with an APK, downloads and verifies it into `dir` (created if
+     * missing; the app passes a folder in its cache). Blocking: call it on a background thread. Waits while another
+     * check of the process runs.
+     */
+    fun `check`(`dir`: kotlin.String): UpdateOutcome
+    
+    companion object
+}
+
+/**
+ * Checks GitHub for a newer signed APK and downloads it. Created by the app only in the release-key build from
+ * GitHub; one per check (the background job, or "Check for updates" on the main screen).
+ */
+open class Updater: Disposable, AutoCloseable, UpdaterInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    /**
+     * An updater for the installed `version` (`BuildConfig.VERSION_NAME`) and `version_code`
+     * (`BuildConfig.VERSION_CODE`) that asks the API at `api` ([`GITHUB_API`] in the release build). Manifests must
+     * be signed by a key of `codehop_core::update::TRUSTED_KEYS`.
+     */
+    constructor(`api`: kotlin.String, `version`: kotlin.String, `versionCode`: kotlin.Long) :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_codehop_android_fn_constructor_updater_new(
+    
+        
+        FfiConverterString.lower(`api`),
+        FfiConverterString.lower(`version`),
+        FfiConverterLong.lower(`versionCode`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_codehop_android_fn_free_updater(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_codehop_android_fn_clone_updater(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * Stops a running check at its next chunk (the job was stopped by the system). The check then fails with
+     * [`UpdateCheckError::Cancelled`] and deletes its partial download.
+     */override fun `cancel`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_codehop_android_fn_method_updater_cancel(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Looks for a newer release and, if there is one with an APK, downloads and verifies it into `dir` (created if
+     * missing; the app passes a folder in its cache). Blocking: call it on a background thread. Waits while another
+     * check of the process runs.
+     */
+    @Throws(UpdateCheckException::class)override fun `check`(`dir`: kotlin.String): UpdateOutcome {
+            return FfiConverterTypeUpdateOutcome.lift(
+    callWithHandle {
+    uniffiRustCallWithError(UpdateCheckException) { _status ->
+    UniffiLib.uniffi_codehop_android_fn_method_updater_check(
+        it,
+        
+        FfiConverterString.lower(`dir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUpdater: FfiConverter<Updater, Long> {
+    override fun lower(value: Updater): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): Updater {
+        return Updater(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): Updater {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: Updater) = 8UL
+
+    override fun write(value: Updater, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
 
 /**
  * A received one-time code as the app keeps it (in memory only, until `expires_at`).
@@ -3007,6 +3378,157 @@ public object FfiConverterTypePcAddress: FfiConverterRustBuffer<PcAddress> {
     override fun write(value: PcAddress, buf: ByteBuffer) {
             FfiConverterString.write(value.`url`, buf)
             FfiConverterString.write(value.`token`, buf)
+    }
+}
+
+
+
+/**
+ * The APK of a newer release, downloaded and verified.
+ */
+data class ReadyUpdate (
+    /**
+     * The release version (`"2.0.1"`).
+     */
+    val `version`: kotlin.String
+    , 
+    /**
+     * The APK's `versionCode` as the signed manifest gives it.
+     */
+    val `versionCode`: kotlin.Long
+    , 
+    /**
+     * Absolute path of the verified APK in the download folder.
+     */
+    val `path`: kotlin.String
+    , 
+    /**
+     * Size in bytes, as signed.
+     */
+    val `size`: kotlin.Long
+    , 
+    /**
+     * SHA-256 (lower-case hex), as signed; [`verify_update_file`] checks the file against it again before install.
+     */
+    val `sha256`: kotlin.String
+    , 
+    /**
+     * False when a verified file from an earlier check was used again.
+     */
+    val `downloaded`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReadyUpdate: FfiConverterRustBuffer<ReadyUpdate> {
+    override fun read(buf: ByteBuffer): ReadyUpdate {
+        return ReadyUpdate(
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ReadyUpdate) = (
+            FfiConverterString.allocationSize(value.`version`) +
+            FfiConverterLong.allocationSize(value.`versionCode`) +
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterLong.allocationSize(value.`size`) +
+            FfiConverterString.allocationSize(value.`sha256`) +
+            FfiConverterBoolean.allocationSize(value.`downloaded`)
+    )
+
+    override fun write(value: ReadyUpdate, buf: ByteBuffer) {
+            FfiConverterString.write(value.`version`, buf)
+            FfiConverterLong.write(value.`versionCode`, buf)
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterLong.write(value.`size`, buf)
+            FfiConverterString.write(value.`sha256`, buf)
+            FfiConverterBoolean.write(value.`downloaded`, buf)
+    }
+}
+
+
+
+/**
+ * The timing of the update jobs for one install.
+ */
+data class UpdateSchedule (
+    /**
+     * Minimum latency of [`UpdateJob::First`]: [`FIRST_CHECK_DELAY_MS`] plus up to [`FIRST_CHECK_JITTER_MS`].
+     */
+    val `firstDelayMs`: kotlin.Long
+    , 
+    /**
+     * Period of [`UpdateJob::Daily`]: `codehop_core::update::CHECK_INTERVAL_MS` (one day).
+     */
+    val `dailyPeriodMs`: kotlin.Long
+    , 
+    /**
+     * Flex window of [`UpdateJob::Daily`] (Android runs a periodic job anywhere in the last `flex` of its period):
+     * `codehop_core::update::CHECK_JITTER_MS` (two hours).
+     */
+    val `dailyFlexMs`: kotlin.Long
+    , 
+    /**
+     * Period of [`UpdateJob::Fallback`]: [`FALLBACK_PERIOD_MS`].
+     */
+    val `fallbackPeriodMs`: kotlin.Long
+    , 
+    /**
+     * Flex window of [`UpdateJob::Fallback`].
+     */
+    val `fallbackFlexMs`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUpdateSchedule: FfiConverterRustBuffer<UpdateSchedule> {
+    override fun read(buf: ByteBuffer): UpdateSchedule {
+        return UpdateSchedule(
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: UpdateSchedule) = (
+            FfiConverterLong.allocationSize(value.`firstDelayMs`) +
+            FfiConverterLong.allocationSize(value.`dailyPeriodMs`) +
+            FfiConverterLong.allocationSize(value.`dailyFlexMs`) +
+            FfiConverterLong.allocationSize(value.`fallbackPeriodMs`) +
+            FfiConverterLong.allocationSize(value.`fallbackFlexMs`)
+    )
+
+    override fun write(value: UpdateSchedule, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`firstDelayMs`, buf)
+            FfiConverterLong.write(value.`dailyPeriodMs`, buf)
+            FfiConverterLong.write(value.`dailyFlexMs`, buf)
+            FfiConverterLong.write(value.`fallbackPeriodMs`, buf)
+            FfiConverterLong.write(value.`fallbackFlexMs`, buf)
     }
 }
 
@@ -3642,6 +4164,450 @@ public object FfiConverterTypeTrust: FfiConverterRustBuffer<Trust> {
 
     override fun write(value: Trust, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+
+/**
+ * Why a check failed. Nothing is installed and no partial file is left behind.
+ */
+sealed class UpdateCheckException: kotlin.Exception() {
+    
+    /**
+     * GitHub's rate limit for requests without sign-in is used up (60 an hour per address). `reset_at` is when it
+     * resets (epoch milliseconds), when GitHub said so.
+     */
+    class RateLimited(
+        
+        val `resetAt`: kotlin.Long?
+        ) : UpdateCheckException() {
+        override val message
+            get() = "resetAt=${ `resetAt` }"
+    }
+    
+    /**
+     * The repository has no published release.
+     */
+    class NoRelease(
+        ) : UpdateCheckException() {
+        override val message
+            get() = ""
+    }
+    
+    /**
+     * The latest release carries no signed `update.json` (it was published without the update signing key).
+     */
+    class NoManifest(
+        
+        val `tag`: kotlin.String
+        ) : UpdateCheckException() {
+        override val message
+            get() = "tag=${ `tag` }"
+    }
+    
+    /**
+     * GitHub answered with another status.
+     */
+    class Http(
+        
+        val `status`: kotlin.UShort
+        ) : UpdateCheckException() {
+        override val message
+            get() = "status=${ `status` }"
+    }
+    
+    /**
+     * No answer (no network, DNS, TLS, timeout) or an answer that could not be read.
+     */
+    class Network(
+        
+        val `reason`: kotlin.String
+        ) : UpdateCheckException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+    /**
+     * `update.json` is not signed by a trusted key or is malformed.
+     */
+    class Untrusted(
+        
+        val `reason`: kotlin.String
+        ) : UpdateCheckException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+    /**
+     * The signed manifest offers a newer version whose `versionCode` is not above the installed one.
+     */
+    class VersionCode(
+        
+        val `offered`: kotlin.Long, 
+        
+        val `installed`: kotlin.Long
+        ) : UpdateCheckException() {
+        override val message
+            get() = "offered=${ `offered` }, installed=${ `installed` }"
+    }
+    
+    /**
+     * The APK is missing from the release or does not match the signed size and SHA-256.
+     */
+    class Download(
+        
+        val `reason`: kotlin.String
+        ) : UpdateCheckException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+    /**
+     * The download folder could not be written.
+     */
+    class Storage(
+        
+        val `reason`: kotlin.String
+        ) : UpdateCheckException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+    /**
+     * [`Updater::cancel`] was called.
+     */
+    class Cancelled(
+        ) : UpdateCheckException() {
+        override val message
+            get() = ""
+    }
+    
+
+    
+
+
+    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<UpdateCheckException> {
+        override fun lift(error_buf: RustBuffer.ByValue): UpdateCheckException = FfiConverterTypeUpdateCheckError.lift(error_buf)
+    }
+
+    
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUpdateCheckError : FfiConverterRustBuffer<UpdateCheckException> {
+    override fun read(buf: ByteBuffer): UpdateCheckException {
+        
+
+        return when(buf.getInt()) {
+            1 -> UpdateCheckException.RateLimited(
+                FfiConverterOptionalLong.read(buf),
+                )
+            2 -> UpdateCheckException.NoRelease()
+            3 -> UpdateCheckException.NoManifest(
+                FfiConverterString.read(buf),
+                )
+            4 -> UpdateCheckException.Http(
+                FfiConverterUShort.read(buf),
+                )
+            5 -> UpdateCheckException.Network(
+                FfiConverterString.read(buf),
+                )
+            6 -> UpdateCheckException.Untrusted(
+                FfiConverterString.read(buf),
+                )
+            7 -> UpdateCheckException.VersionCode(
+                FfiConverterLong.read(buf),
+                FfiConverterLong.read(buf),
+                )
+            8 -> UpdateCheckException.Download(
+                FfiConverterString.read(buf),
+                )
+            9 -> UpdateCheckException.Storage(
+                FfiConverterString.read(buf),
+                )
+            10 -> UpdateCheckException.Cancelled()
+            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: UpdateCheckException): ULong {
+        return when(value) {
+            is UpdateCheckException.RateLimited -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterOptionalLong.allocationSize(value.`resetAt`)
+            )
+            is UpdateCheckException.NoRelease -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is UpdateCheckException.NoManifest -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`tag`)
+            )
+            is UpdateCheckException.Http -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterUShort.allocationSize(value.`status`)
+            )
+            is UpdateCheckException.Network -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is UpdateCheckException.Untrusted -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is UpdateCheckException.VersionCode -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterLong.allocationSize(value.`offered`)
+                + FfiConverterLong.allocationSize(value.`installed`)
+            )
+            is UpdateCheckException.Download -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is UpdateCheckException.Storage -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is UpdateCheckException.Cancelled -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: UpdateCheckException, buf: ByteBuffer) {
+        when(value) {
+            is UpdateCheckException.RateLimited -> {
+                buf.putInt(1)
+                FfiConverterOptionalLong.write(value.`resetAt`, buf)
+                Unit
+            }
+            is UpdateCheckException.NoRelease -> {
+                buf.putInt(2)
+                Unit
+            }
+            is UpdateCheckException.NoManifest -> {
+                buf.putInt(3)
+                FfiConverterString.write(value.`tag`, buf)
+                Unit
+            }
+            is UpdateCheckException.Http -> {
+                buf.putInt(4)
+                FfiConverterUShort.write(value.`status`, buf)
+                Unit
+            }
+            is UpdateCheckException.Network -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is UpdateCheckException.Untrusted -> {
+                buf.putInt(6)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is UpdateCheckException.VersionCode -> {
+                buf.putInt(7)
+                FfiConverterLong.write(value.`offered`, buf)
+                FfiConverterLong.write(value.`installed`, buf)
+                Unit
+            }
+            is UpdateCheckException.Download -> {
+                buf.putInt(8)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is UpdateCheckException.Storage -> {
+                buf.putInt(9)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is UpdateCheckException.Cancelled -> {
+                buf.putInt(10)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+
+}
+
+
+
+/**
+ * The app's three update jobs (Android JobScheduler).
+ */
+
+enum class UpdateJob {
+    
+    /**
+     * One check about an hour after an install or update.
+     */
+    FIRST,
+    /**
+     * The daily check, on an unmetered network.
+     */
+    DAILY,
+    /**
+     * Every three days on any network, for phones that are rarely on Wi-Fi.
+     */
+    FALLBACK;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUpdateJob: FfiConverterRustBuffer<UpdateJob> {
+    override fun read(buf: ByteBuffer) = try {
+        UpdateJob.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: UpdateJob) = 4UL
+
+    override fun write(value: UpdateJob, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * The result of a check that worked.
+ */
+sealed class UpdateOutcome {
+    
+    /**
+     * The installed version is the latest release (or newer than it).
+     */
+    data class UpToDate(
+        val `latest`: kotlin.String) : UpdateOutcome()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A newer release exists, but its manifest lists no APK (it is listed only when signed with the release key).
+     */
+    data class NoApk(
+        val `version`: kotlin.String) : UpdateOutcome()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A newer APK is downloaded and verified.
+     */
+    data class Ready(
+        val `update`: click.henrik.codeautofill.core.ReadyUpdate) : UpdateOutcome()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUpdateOutcome : FfiConverterRustBuffer<UpdateOutcome>{
+    override fun read(buf: ByteBuffer): UpdateOutcome {
+        return when(buf.getInt()) {
+            1 -> UpdateOutcome.UpToDate(
+                FfiConverterString.read(buf),
+                )
+            2 -> UpdateOutcome.NoApk(
+                FfiConverterString.read(buf),
+                )
+            3 -> UpdateOutcome.Ready(
+                FfiConverterTypeReadyUpdate.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: UpdateOutcome): ULong = when(value) {
+        is UpdateOutcome.UpToDate -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`latest`)
+            )
+        }
+        is UpdateOutcome.NoApk -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`version`)
+            )
+        }
+        is UpdateOutcome.Ready -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeReadyUpdate.allocationSize(value.`update`)
+            )
+        }
+    }
+
+    override fun write(value: UpdateOutcome, buf: ByteBuffer) {
+        when(value) {
+            is UpdateOutcome.UpToDate -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`latest`, buf)
+                Unit
+            }
+            is UpdateOutcome.NoApk -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`version`, buf)
+                Unit
+            }
+            is UpdateOutcome.Ready -> {
+                buf.putInt(3)
+                FfiConverterTypeReadyUpdate.write(value.`update`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -4509,6 +5475,78 @@ public object FfiConverterSequenceTypeMailProvider: FfiConverterRustBuffer<List<
         
         FfiConverterString.lower(`service`),
         FfiConverterLong.lower(`now`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Deletes every downloaded update in `dir` (after the app was updated, or when the download is no longer wanted).
+         */ fun `clearUpdateDownloads`(`dir`: kotlin.String)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_codehop_android_fn_func_clear_update_downloads(
+    
+        
+        FfiConverterString.lower(`dir`),_status)
+}
+    
+    
+
+        /**
+         * Whether a job that Android started should really ask GitHub, given the last check (successful or not) and the
+         * last successful one (epoch milliseconds, 0 = never). A check through the button counts too, so the jobs never
+         * add a request shortly after one:
+         *
+         * - [`UpdateJob::First`]: unless a check ran in the last half hour.
+         * - [`UpdateJob::Daily`]: unless a check ran in the last 22 hours (the period minus the flex window, so a run early
+         * in its window still counts as due).
+         * - [`UpdateJob::Fallback`]: only when no check succeeded in the last three days minus the flex window; otherwise
+         * the daily job on Wi-Fi did the work.
+         *
+         * A last check in the future (the clock was set back) makes every job due (`codehop_core::update::check_due`).
+         */ fun `updateJobDue`(`job`: UpdateJob, `nowMs`: kotlin.Long, `lastCheckMs`: kotlin.Long, `lastSuccessMs`: kotlin.Long): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_codehop_android_fn_func_update_job_due(
+    
+        
+        FfiConverterTypeUpdateJob.lower(`job`),
+        FfiConverterLong.lower(`nowMs`),
+        FfiConverterLong.lower(`lastCheckMs`),
+        FfiConverterLong.lower(`lastSuccessMs`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The timing of the update jobs. `seed` is a random number the app saves once per install, so installs spread
+         * their first check (`codehop_core::update::jitter_ms`).
+         */ fun `updateSchedule`(`seed`: kotlin.Long): UpdateSchedule {
+            return FfiConverterTypeUpdateSchedule.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_codehop_android_fn_func_update_schedule(
+    
+        
+        FfiConverterLong.lower(`seed`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Checks the downloaded APK once more right before it is handed to the package installer: `path` must still have
+         * the size and SHA-256 the signed manifest gave.
+         */ fun `verifyUpdateFile`(`path`: kotlin.String, `sha256`: kotlin.String, `size`: kotlin.Long): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_codehop_android_fn_func_verify_update_file(
+    
+        
+        FfiConverterString.lower(`path`),
+        FfiConverterString.lower(`sha256`),
+        FfiConverterLong.lower(`size`),_status)
 }
     )
     }

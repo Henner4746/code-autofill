@@ -14,6 +14,7 @@ import click.henrik.codeautofill.core.smsCode
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * Incoming SMS: the code is found on the phone and offered right away (notification, clipboard,
@@ -77,6 +78,18 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         if (SyncService.shouldRun(ctx)) SyncService.start(ctx)
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            // The downloaded update is installed now: delete it, and check again in about an hour
+            val app = ctx.applicationContext
+            val pending = goAsync()
+            thread(name = "update-replaced") {
+                try {
+                    Updates.packageReplaced(app)
+                } finally {
+                    pending.finish()
+                }
+            }
+        }
     }
 }
 
