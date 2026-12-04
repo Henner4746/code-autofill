@@ -1,12 +1,22 @@
 [package]
 name = "codehop-wasm"
+description = "WebAssembly bindings of codehop-core for the Chrome extension: extraction, sender check, origin decisions, mail normalisation and the mail burst."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
 
 [lints]
 workspace = true
 
 [dependencies]
+codehop-core = { path = "../codehop-core" }
+serde = "1"
+serde_json = "1"
+# Pinned: extension/scripts/build-wasm.js runs wasm-bindgen-cli of exactly this version
+wasm-bindgen = "=0.2.130"
