@@ -21,6 +21,21 @@ class BookkeepingTest {
     }
 
     @Test
+    fun mailCursorIsWrittenAgainOnceTheOverlapHasPassedAfterNewMail() {
+        val overlap = PersistPolicy.MAIL_OVERLAP_MS
+        // Poll at t0 reads a code mail: written at once
+        assertTrue(PersistPolicy.mailCursorDue(t0, t0 - 3_000, readMail = true, lastMailAt = t0))
+        // Polls every 3 s without new mail: not written while a restart's search would still start before t0 ...
+        assertFalse(PersistPolicy.mailCursorDue(t0 + 30_000, t0, readMail = false, lastMailAt = t0))
+        assertFalse(PersistPolicy.mailCursorDue(t0 + overlap - 1, t0, readMail = false, lastMailAt = t0))
+        // ... then once, so a restarted search (cursor minus the overlap) no longer covers that mail
+        assertTrue(PersistPolicy.mailCursorDue(t0 + overlap, t0, readMail = false, lastMailAt = t0))
+        assertFalse(PersistPolicy.mailCursorDue(t0 + overlap + 3_000, t0 + overlap, readMail = false, lastMailAt = t0))
+        // No mail read since the last write: the plain five-minute rule
+        assertFalse(PersistPolicy.mailCursorDue(t0 + overlap, t0, readMail = false, lastMailAt = 0))
+    }
+
+    @Test
     fun longPollsAreKeptInMemoryAndWrittenEveryFiveMinutes() {
         val book = PcLinkBook(lastSync = 0, lastError = "")
         var writes = 0

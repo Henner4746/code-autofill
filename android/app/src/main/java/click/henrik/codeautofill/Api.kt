@@ -73,8 +73,12 @@ class Api(private val ctx: Context) {
     class Wait(val codes: List<Code>, val used: List<String>, val now: Long)
 
     /** Long poll: waits up to 45 s for new codes (Gmail/Outlook/SMS) or `used` events. */
-    fun waitCodes(since: Long): Wait {
-        val c = open("/api/wait?since=$since", 60_000)
+    /**
+     * [after] is the `now` of the previous answer (server clock); the companion compares it with the time a code reached
+     * it. [since] is the older cursor on the codes' own times, still sent for companions that do not know `after`.
+     */
+    fun waitCodes(since: Long, after: Long): Wait {
+        val c = open("/api/wait?since=$since&after=$after", 60_000)
         try {
             val o = JSONObject(c.body())
             val arr = o.optJSONArray("codes")

@@ -44,7 +44,8 @@ class SyncService : Service() {
      * or after new mail was read (see [PersistPolicy]). [written] is the value in the settings, so a reset there
      * (sign-out, new sign-in) is noticed.
      */
-    private class MailCursor(val generation: Long, var value: Long, var written: Long)
+    /** [lastMailAt]: the last poll that read new mail, see [PersistPolicy.mailCursorDue]. */
+    private class MailCursor(val generation: Long, var value: Long, var written: Long, var lastMailAt: Long = 0)
     private val cursors = HashMap<Provider, MailCursor>()
 
     /** One AuthorizationService for the whole lifetime of the service, disposed in [onDestroy]. */
@@ -61,6 +62,9 @@ class SyncService : Service() {
      */
     @Volatile private var defaultNetwork: Network? = null
     @Volatile private var networkBlocked = false
+    /** Guards the start-up read of the network against callbacks that already reported (see [onCreate]). */
+    private val networkLock = Any()
+    private var networkReported = false
 
     /**
      * Keeps [defaultNetwork] and [networkBlocked] current. When the network comes back (or the app may use it again)
@@ -70,12 +74,18 @@ class SyncService : Service() {
         override fun onAvailable(network: Network) {
             // Always followed right away by onBlockedStatusChanged, which wakes the PC loop once the blocked state of
             // this network is known (waking it here could let it try a network it may not use)
-            defaultNetwork = network
+            synchronized(networkLock) {
+                networkReported = true
+                defaultNetwork = network
+            }
         }
 
         override fun onLost(network: Network) {
             // A switch to another network reports that one in onAvailable; only the current one going away counts
-            if (defaultNetwork == network) defaultNetwork = null
+            synchronized(networkLock) {
+                networkReported = true
+                if (defaultNetwork == network) defaultNetwork = null
+            }
         }
 
         override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
@@ -92,9 +102,12 @@ class SyncService : Service() {
         // A protected system broadcast: no export flag needed
         registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON))
         val cm = getSystemService(ConnectivityManager::class.java)
-        // Read once (null also when the network is blocked for this app); the callback keeps it current from here on
-        defaultNetwork = cm.activeNetwork
+        // Registered first, then read once (null also when the network is blocked for this app): read the other way
+        // round, a network lost in between would stay "current" with no callback left to correct it. A callback that
+        // already reported wins over the read.
         cm.registerDefaultNetworkCallback(network)
+        val current = cm.activeNetwork
+        synchronized(networkLock) { if (!networkReported) defaultNetwork = current }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -182,7 +195,7 @@ class SyncService : Service() {
         val mem = cursors[p]?.takeIf { it.generation == generation && it.written == stored }
             ?: MailCursor(generation, stored, stored).also { cursors[p] = it }
         val cursor = mem.value
-        val since = maxOf(cursor, now - CODE_TTL_MS) - 60_000 // 1 min overlap
+        val since = maxOf(cursor, now - CODE_TTL_MS) - PersistPolicy.MAIL_OVERLAP_MS
         var historyId: String? = null
         val messages = withFreshToken(p, generation) { token ->
             when (p) {
@@ -217,8 +230,10 @@ class SyncService : Service() {
         }
         if (Accounts.generation(this, p) != generation) return
         mem.value = now
-        // New mail was read: written at once, so a restarted service does not offer its codes a second time
-        if (PersistPolicy.due(now, mem.written, changed = messages.isNotEmpty())) {
+        if (messages.isNotEmpty()) mem.lastMailAt = now
+        // New mail was read: written at once and again once the search overlap has passed, so a restarted service
+        // does not read that mail and offer its codes a second time
+        if (PersistPolicy.mailCursorDue(now, mem.written, readMail = messages.isNotEmpty(), lastMailAt = mem.lastMailAt)) {
             prefs.setMailCursor(p, now)
             mem.written = now
         }
@@ -276,6 +291,7 @@ class SyncService : Service() {
     private fun pcLoop() {
         val prefs = Prefs(this)
         var since = System.currentTimeMillis() - 5 * 60_000
+        var after = since
         var backoff = 2_000L
         var connected = false
         while (running) {
@@ -298,11 +314,12 @@ class SyncService : Service() {
                     PcLink.synced(this)
                     setPc(getString(R.string.sync_connected))
                 }
-                val w = Api(this).waitCodes(since)
+                val w = Api(this).waitCodes(since, after)
                 for (c in w.codes) CodeRepo.add(this, c)
                 // Used on another device (or echoed back after this phone reported it): grey out, drop the notification
                 for (id in w.used) CodeRepo.markUsed(this, id)
                 since = maxOf(since, w.codes.maxOfOrNull { it.receivedAt } ?: since, w.now - 60_000)
+                after = w.now
                 // In memory after every long poll; the settings only when the link came back or every few minutes
                 PcLink.synced(this)
                 backoff = 2_000L

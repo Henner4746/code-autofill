@@ -16,6 +16,19 @@ object PersistPolicy {
      */
     fun due(now: Long, writtenAt: Long, changed: Boolean): Boolean =
         changed || writtenAt <= 0 || now < writtenAt || now - writtenAt >= MAX_AGE_MS
+
+    /** How far before the stored mail cursor a mail search starts (SyncService), so nothing at the edge is missed. */
+    const val MAIL_OVERLAP_MS = 60_000L
+
+    /**
+     * Whether the mail cursor must be written now. Besides [due]: once more as soon as the search overlap has passed
+     * since the last poll that read new mail. Otherwise a restart within [MAX_AGE_MS] would search from a cursor that
+     * still covers that mail and offer its codes again (the list of mails already read is kept in memory only).
+     * @param lastMailAt the last poll that read new mail, 0 if none
+     */
+    fun mailCursorDue(now: Long, writtenAt: Long, readMail: Boolean, lastMailAt: Long): Boolean =
+        due(now, writtenAt, readMail) ||
+            (lastMailAt > 0 && writtenAt < lastMailAt + MAIL_OVERLAP_MS && now >= lastMailAt + MAIL_OVERLAP_MS)
 }
 
 /**

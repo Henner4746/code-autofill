@@ -48,8 +48,11 @@ class TokenStore(ctx: Context) {
     }
 
     @Synchronized
-    fun load(name: String): String? {
-        val f = File(dir, "$name.bin")
+    fun load(name: String): String? =
+        // The .tmp copy only exists after a crash during the in-place fallback of [replaceFile]; it is then complete
+        decrypt(File(dir, "$name.bin")) ?: decrypt(File(dir, "$name.tmp"))
+
+    private fun decrypt(f: File): String? {
         if (!f.exists()) return null
         return try {
             val (iv, enc) = f.readText().split(":", limit = 2)
@@ -64,6 +67,7 @@ class TokenStore(ctx: Context) {
     @Synchronized
     fun delete(name: String) {
         File(dir, "$name.bin").delete()
+        File(dir, "$name.tmp").delete()
     }
 
     private companion object {
