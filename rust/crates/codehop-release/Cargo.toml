@@ -16,5 +16,5 @@ codehop-core = { path = "../codehop-core", features = ["update"] }
 ed25519-dalek = { version = "3", default-features = false, features = ["rand_core", "zeroize"] }
 # The operating system's random source for keygen
 getrandom = { version = "0.4", features = ["sys_rng"] }
-base64 = "0.22"
+base64 = "0.23"
 serde_json = "1"
