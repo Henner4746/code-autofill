@@ -42,7 +42,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 ring = "0.17"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-if-addrs = "0.13"
+if-addrs = "0.15"
 rpassword = "7"
 sys-locale = "0.3"
 
