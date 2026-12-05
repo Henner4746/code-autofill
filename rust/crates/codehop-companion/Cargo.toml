@@ -47,7 +47,7 @@ rpassword = "7"
 sys-locale = "0.3"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+windows = { version = "0.101", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [dev-dependencies]
 codehop-core = { path = "../codehop-core", features = ["full-encoding", "update"] }
