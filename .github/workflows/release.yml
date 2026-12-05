@@ -173,7 +173,8 @@ jobs:
           apksigner="$ANDROID_HOME/build-tools/$build_tools/apksigner"
           if [ "$SIGNED" = "true" ]; then
             "$apksigner" verify --verbose --print-certs "$out/app-release.apk" | tee "$RUNNER_TEMP/apksigner.txt"
-            got=$(sed -n 's/^Signer #1 certificate SHA-256 digest: *//p' "$RUNNER_TEMP/apksigner.txt")
+            # Older apksigner prints "Signer #1 certificate ...", newer ones name the scheme ("V2 Signer: certificate ...").
+            got=$(sed -n -E 's/^(Signer #1|V[0-9.]+ Signer:) certificate SHA-256 digest: *//p' "$RUNNER_TEMP/apksigner.txt" | head -n 1)
             # The F-Droid metadata pins the release key; a different key would break every update.
             want=$(sed -n 's/^AllowedAPKSigningKeys: *//p' ../store/fdroid/click.henrik.codeautofill.yml | tr -d "\"' \r")
             if [ -z "$want" ] || [ "$got" != "$want" ]; then
