@@ -31,6 +31,7 @@ object Format {
 /** Notification IDs. Code notifications use their own range so they never replace another notification. */
 object NotificationIds {
     const val SYNC = 1
+    const val UPDATE = 3
     const val REAUTH_BASE = 2000 // + Provider.ordinal (2000 Google, 2001 Microsoft)
     const val CODE_BASE = 10_000
     const val CODE_RANGE = 0x10000

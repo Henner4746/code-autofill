@@ -1,7 +1,7 @@
 # Set up the Chrome extension
 
 > [!TIP]
-> **Kurzfassung (DE):** `chrome://extensions` öffnen, **Entwicklermodus** einschalten, **Entpackte Erweiterung laden** wählen und den Ordner `extension/` auswählen. Die Einstellungsseite öffnet sich automatisch (auf Deutsch, wenn der Browser Deutsch spricht): dort unter **Konten** mit Google oder Microsoft anmelden. Die Erweiterung liest dann selbst neue Mails, sobald eine Seite ein Code-Feld zeigt. Bis Google die App überprüft hat, warnt Google bei der Anmeldung, dass die App nicht überprüft ist. Lehnt Google die Anmeldung ab: unter **Erweitert** eine eigene Google-Client-ID eintragen oder Gmail über den Companion lesen. Der Companion auf dem PC ist optional und nur für SMS-Codes vom Handy nötig (oder für Gmail per App-Passwort und Outlook mit eigener App-Registrierung): unter **Erweitert** den Erweiterungs-Token aus `npm run setup -- tokens` eintragen. Brave und Microsoft Edge sind getestet und funktionieren wie Chrome (Abschnitt [Brave and Microsoft Edge](#brave-and-microsoft-edge)).
+> **Kurzfassung (DE):** `chrome://extensions` öffnen, **Entwicklermodus** einschalten, **Entpackte Erweiterung laden** wählen und den Ordner `extension/` auswählen. Die Einstellungsseite öffnet sich automatisch (auf Deutsch, wenn der Browser Deutsch spricht): dort unter **Konten** mit Google oder Microsoft anmelden. Die Erweiterung liest dann selbst neue Mails, sobald eine Seite ein Code-Feld zeigt. Bis Google die App überprüft hat, warnt Google bei der Anmeldung, dass die App nicht überprüft ist. Lehnt Google die Anmeldung ab: unter **Erweitert** eine eigene Google-Client-ID eintragen oder Gmail über den Companion lesen. Der Companion auf dem PC ist optional und nur für SMS-Codes vom Handy nötig (oder für Gmail per App-Passwort und Outlook mit eigener App-Registrierung): unter **Erweitert** den Erweiterungs-Token aus `codehop-companion setup tokens` eintragen. Brave und Microsoft Edge sind getestet und funktionieren wie Chrome (Abschnitt [Brave and Microsoft Edge](#brave-and-microsoft-edge)).
 
 **Time:** 2 minutes · **You need:** Chrome 116 or newer (or [Brave or Microsoft Edge](#brave-and-microsoft-edge)), and a Google account or a personal Microsoft account. The companion on the same PC is optional.
 
@@ -29,6 +29,8 @@ The options page opens automatically on first install.
 > [!NOTE]
 > Chrome may show a banner about developer-mode extensions on startup. That is normal for unpacked extensions.
 
+The folder already contains the compiled WebAssembly module (`wasm/`) with the extension's decision rules, so loading it needs no build step and no Rust toolchain.
+
 The extension has a fixed ID (`ejmfiboikpnhbgfejgecdomlmmckoemb`), set by the public key in its manifest. Sign-in depends on it, so it stays the same however the extension is installed.
 
 ## 2. Sign in with Google or Microsoft
@@ -52,8 +54,7 @@ Skip this step if you only use direct sign-in. You need the companion for SMS co
 The extension authenticates to the companion with its own token. Print it with:
 
 ```powershell
-cd companion
-npm run setup -- tokens
+codehop-companion setup tokens
 ```
 
 ```text
@@ -125,12 +126,13 @@ Matching always uses the **top-level page** of the tab. A Microsoft login embedd
 | `https://gmail.googleapis.com/*`, `https://graph.microsoft.com/*`, `https://login.microsoftonline.com/*` | Read mail after sign-in and renew Microsoft tokens. |
 | `http://127.0.0.1/*`, `http://localhost/*` | Talk to the optional companion on this PC. |
 | Content script on all `http(s)` pages | Detect code fields. It reads form-field attributes only; nothing is sent from the page. |
+| `'wasm-unsafe-eval'` in the extension pages' content security policy | Not a permission, but listed in the manifest: Chrome needs it to run the extension's own WebAssembly module (`wasm/codehop_wasm_bg.wasm`), which makes the code, sender and origin decisions. It allows no `eval` of JavaScript and loads no code from outside the extension. |
 
 ## Troubleshooting
 
 - **Google warns that the app is unverified or refuses the sign-in.** Google's verification of the app is pending. See the note in [step 2](#2-sign-in-with-google-or-microsoft).
 - **Red ! on the icon.** A sign-in expired. Click the notification or open Options and sign in again.
-- **Companion shown as not reachable.** Compare the port in Options with `port` in `%USERPROFILE%\.code-autofill\config.json`. If the config was recreated, the token changed — run `npm run setup -- tokens` again.
+- **Companion shown as not reachable.** Compare the port in Options with `port` in `%USERPROFILE%\.code-autofill\config.json`. If the config was recreated, the token changed — run `codehop-companion setup tokens` again. `codehop-companion doctor` checks whether the companion is running and on which port.
 - **Field not detected.** The code still shows in the popup; click to copy. If a common site isn't detected, please open an issue with the field's HTML (no codes).
 - **Wrong button pressed after fill.** Turn off auto-submit in Options and report the site.
 - **After updating the repo** click the reload icon on the extension card in `chrome://extensions`.

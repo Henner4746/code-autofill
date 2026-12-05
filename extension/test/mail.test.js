@@ -1,15 +1,16 @@
 'use strict';
 
-// Tests for the extension's mail polling (handling Gmail/Graph responses) and the pipeline's decisions.
-// Run without a browser: node --test (in the extension folder).
+// Tests for the extension's mail polling (lib/mail.js: requests to Gmail and Graph) and, through lib/core.js, the
+// core's parsing of their answers and its decisions on the mails. Run without a browser: node --test.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-require('../lib/extract.js'); // sets globalThis.CAExtract
-const P = require('../lib/pipeline.js');
+const core = require('./core-node.js').loadCore();
+
+globalThis.CACore = core; // lib/mail.js finds the core like in the service worker
 const M = require('../lib/mail.js');
-const services = P.prepareServices(require('../lib/services.json'));
+const P = core;
 
 const b64url = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -52,7 +53,7 @@ const gmailMsg = (over = {}) => ({
 });
 
 test('Gmail: Nachricht wird zerlegt (Absender, Betreff, Text, Kopfzeilen in Reihenfolge)', () => {
-  const m = M.parseGmailMessage(gmailMsg());
+  const m = core.parseGmail(gmailMsg());
   assert.equal(m.from, 'account-security-noreply@accountprotection.microsoft.com');
   assert.equal(m.fromName, 'Microsoft-Kontoteam');
   assert.match(m.text, /482913/);
@@ -64,7 +65,7 @@ test('Gmail: Nachricht wird zerlegt (Absender, Betreff, Text, Kopfzeilen in Reih
 test('Gmail: nur HTML -> Text ohne Tags', () => {
   const g = gmailMsg();
   g.payload.parts = [{ mimeType: 'text/html', body: { data: b64url('<html><style>.x{}</style><p>Dein Code lautet&nbsp;<b>771045</b></p></html>') } }];
-  const m = M.parseGmailMessage(g);
+  const m = core.parseGmail(g);
   assert.equal(m.text, 'Dein Code lautet 771045');
 });
 
@@ -124,7 +125,7 @@ test('Graph: Authentication-Results aus internetMessageHeaders', async () => {
 });
 
 test('Pipeline: echte Microsoft-Mail -> automatisch absenden, Microsoft-Login-Domains', () => {
-  const c = P.buildCode(services, M.parseGmailMessage(gmailMsg()));
+  const c = P.buildCode(core.parseGmail(gmailMsg()));
   assert.equal(c.code, '482913');
   assert.equal(c.serviceId, 'microsoft');
   assert.equal(c.autoSubmit, true);
@@ -140,11 +141,11 @@ test('Pipeline: nur ein gefälschter Header weiter unten -> kein automatisches A
   g.payload.headers = g.payload.headers.filter((h) => h.name !== 'Authentication-Results');
   g.payload.headers.unshift({ name: 'Authentication-Results', value: 'mx.google.com; dmarc=fail header.from=accountprotection.microsoft.com' });
   g.payload.headers.push({ name: 'Authentication-Results', value: 'x; dmarc=pass header.from=accountprotection.microsoft.com' });
-  assert.equal(P.buildCode(services, M.parseGmailMessage(g)).autoSubmit, false);
+  assert.equal(P.buildCode(core.parseGmail(g)).autoSubmit, false);
 });
 
 test('Pipeline: Spam -> kein automatisches Absenden', () => {
-  const c = P.buildCode(services, M.parseGmailMessage(gmailMsg({ labelIds: ['SPAM'] })));
+  const c = P.buildCode(core.parseGmail(gmailMsg({ labelIds: ['SPAM'] })));
   assert.equal(c.code, '482913');
   assert.equal(c.autoSubmit, false);
   assert.equal(c.spam, true); // masked in the OS notification
@@ -153,33 +154,33 @@ test('Pipeline: Spam -> kein automatisches Absenden', () => {
 
 test('Pipeline: TAN/Überweisung -> kein automatisches Absenden', () => {
   const msg = { source: 'outlook', id: 't1', from: 'noreply@meinebank.de', subject: 'Ihre TAN', text: 'Ihre TAN für die Überweisung: 135790', receivedAt: Date.now(), authResults: ['x; dmarc=pass header.from=meinebank.de'] };
-  const c = P.buildCode(services, msg);
+  const c = P.buildCode(msg);
   assert.equal(c.code, '135790');
   assert.equal(c.autoSubmit, false);
 });
 
 test('Pipeline: Finanzdienst (PayPal) -> nie automatisch', () => {
   const msg = { source: 'gmail', id: 'p1', from: 'service@paypal.de', subject: 'Sicherheitscode', text: 'Ihr PayPal-Sicherheitscode: 445566', receivedAt: Date.now(), authResults: ['mx.google.com; dmarc=pass header.from=paypal.de'] };
-  const c = P.buildCode(services, msg);
+  const c = P.buildCode(msg);
   assert.equal(c.serviceId, 'paypal');
   assert.equal(c.autoSubmit, false);
 });
 
 test('Pipeline: unbekannter Absender -> Absenderdomain (registrierbar) als Login-Domain', () => {
   const msg = { source: 'outlook', id: 'u1', from: 'noreply@login.meinshop.co.uk', subject: 'Code', text: 'Dein Bestätigungscode: 246810', receivedAt: Date.now(), authResults: ['x; dkim=pass header.d=mail.meinshop.co.uk'] };
-  const c = P.buildCode(services, msg);
+  const c = P.buildCode(msg);
   assert.deepEqual(c.domains, ['meinshop.co.uk']);
   assert.equal(c.autoSubmit, true);
 });
 
 test('Pipeline: Outlook-interne Microsoft-Mail ohne Kopfzeile gilt als echt', () => {
   const msg = { source: 'outlook', id: 'm1', from: 'account-security-noreply@accountprotection.microsoft.com', subject: 'Microsoft-Kontosicherheitscode', text: 'Sicherheitscode: 739204', receivedAt: Date.now(), authResults: [] };
-  assert.equal(P.buildCode(services, msg).autoSubmit, true);
+  assert.equal(P.buildCode(msg).autoSubmit, true);
 });
 
 test('Pipeline: Freemailer-Absender -> keine Domains, nur Vorschlag', () => {
   const msg = { source: 'gmail', id: 'f1', from: 'freund@gmail.com', subject: 'Code', text: 'Hier dein Code: 112233', receivedAt: Date.now(), authResults: ['mx.google.com; dmarc=pass header.from=gmail.com'] };
-  const c = P.buildCode(services, msg);
+  const c = P.buildCode(msg);
   assert.deepEqual(c.domains, []);
   assert.equal(c.autoSubmit, false);
 });
@@ -193,5 +194,13 @@ test('registrable: zweistufige Endungen und private Endungen', () => {
 });
 
 test('base64url mit Umlauten', () => {
-  assert.equal(M.b64urlToUtf8(b64url('Bestätigungscode – äöü')), 'Bestätigungscode – äöü');
+  const g = gmailMsg();
+  g.payload.parts = [{ mimeType: 'text/plain', body: { data: b64url('Bestätigungscode – äöü') } }];
+  assert.equal(core.parseGmail(g).text, 'Bestätigungscode – äöü');
+});
+
+test('Gmail: gesendete Mails und Entwürfe werden übersprungen', () => {
+  assert.equal(core.parseGmail(gmailMsg()).skip, false);
+  assert.equal(core.parseGmail(gmailMsg({ labelIds: ['SENT'] })).skip, true);
+  assert.equal(core.parseGmail(gmailMsg({ labelIds: ['DRAFT'] })).skip, true);
 });

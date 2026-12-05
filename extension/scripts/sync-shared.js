@@ -1,81 +1,49 @@
 'use strict';
 
-// Copies the parts shared with the companion into the extension:
-//   companion/src/extract.js   -> extension/lib/extract.js   (wrapped in an IIFE, sets self.CAExtract)
-//   companion/src/services.json -> extension/lib/services.json
-//   companion/src/mailauth.js  -> extension/lib/mailauth.js  (IIFE, sets self.CAMailAuth; registrable() comes from lib/origin.js)
-// Usage:  node scripts/sync-shared.js          (writes the copies)
-//         node scripts/sync-shared.js --check  (fails when the copies are out of date, for CI)
+// Consistency of the extension with the shared code, without a Rust toolchain (CI "Consistency" job, release).
+//
+// Since 2.0 the extension holds no copies of the shared rules any more (extract.js, mailauth.js,
+// services.json): code extraction, the sender check, the service list and the other rules come from codehop-core,
+// compiled to extension/wasm/ by scripts/build-wasm.js. This checks that the committed module is current:
+//   - wasm/BUILD.json names the inputs it was built from (hash of codehop-core, codehop-wasm, their Cargo.lock
+//     entries, the release profile and shared/services.json); they must equal the sources now,
+//   - the module and its glue are the files BUILD.json describes,
+//   - none of the old generated copies is back in lib/.
+// Whether a fresh build gives the same bytes is checked by "node scripts/build-wasm.js --check" (needs Rust).
+//
+// Usage:  node scripts/sync-shared.js --check   (fails when extension/wasm/ is out of date)
+//         node scripts/sync-shared.js           (the same report; rebuild with node scripts/build-wasm.js)
 
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
+const { inputsHash } = require('./wasm-inputs.js');
 
 const EXT = path.join(__dirname, '..');
-const SRC = path.join(EXT, '..', 'companion', 'src');
+const WASM = path.join(EXT, 'wasm');
+const OLD_COPIES = ['lib/extract.js', 'lib/mailauth.js', 'lib/services.json', 'lib/pipeline.js', 'lib/origin.js', 'lib/burst.js'];
 
-function wrappedExtract() {
-  const src = fs.readFileSync(path.join(SRC, 'extract.js'), 'utf8').replace(/\r\n/g, '\n');
-  return [
-    '// GENERATED from companion/src/extract.js - do not edit by hand, run: node scripts/sync-shared.js',
-    '(function (root) {',
-    '  const module = { exports: {} };',
-    src.trimEnd(),
-    '  root.CAExtract = module.exports;',
-    "})(typeof self !== 'undefined' ? self : globalThis);",
-    "if (typeof module !== 'undefined' && module.exports) module.exports = (typeof self !== 'undefined' ? self : globalThis).CAExtract;",
-    '',
-  ].join('\n');
+const problems = [];
+let info = null;
+try {
+  info = JSON.parse(fs.readFileSync(path.join(WASM, 'BUILD.json'), 'utf8'));
+} catch (e) {
+  problems.push(`extension/wasm/BUILD.json missing or unreadable (${e.message})`);
 }
-
-// mailauth.js needs registrable() from ./services (tldts in the companion). The extension has no tldts, so the
-// wrapper answers require('./services') with lib/origin.js registrableDomain(), loaded before it
-// (importScripts in background.js) or required next to it under Node.
-function wrappedMailAuth() {
-  const src = fs.readFileSync(path.join(SRC, 'mailauth.js'), 'utf8').replace(/\r\n/g, '\n');
-  return [
-    '// GENERATED from companion/src/mailauth.js - do not edit by hand, run: node scripts/sync-shared.js',
-    '(function (root, nodeRequire) {',
-    '  const module = { exports: {} };',
-    '  const origin = () => {',
-    "    const o = root.CAOrigin || (nodeRequire ? nodeRequire('./origin.js') : null);",
-    "    if (!o || typeof o.registrableDomain !== 'function') throw new Error('lib/origin.js not loaded');",
-    '    return o;',
-    '  };',
-    '  const require = (name) => {',
-    "    if (name === './services') return { registrable: (h) => origin().registrableDomain(h) };",
-    "    throw new Error(`mailauth.js: unexpected require(${name})`);",
-    '  };',
-    src.trimEnd(),
-    '  root.CAMailAuth = module.exports;',
-    "})(typeof self !== 'undefined' ? self : globalThis, typeof require === 'function' ? require : null);",
-    "if (typeof module !== 'undefined' && module.exports) module.exports = (typeof self !== 'undefined' ? self : globalThis).CAMailAuth;",
-    '',
-  ].join('\n');
-}
-
-function servicesCopy() {
-  return fs.readFileSync(path.join(SRC, 'services.json'), 'utf8').replace(/\r\n/g, '\n');
-}
-
-const targets = [
-  { file: path.join(EXT, 'lib', 'extract.js'), content: wrappedExtract() },
-  { file: path.join(EXT, 'lib', 'services.json'), content: servicesCopy() },
-  { file: path.join(EXT, 'lib', 'mailauth.js'), content: wrappedMailAuth() },
-];
-
-const check = process.argv.includes('--check');
-let stale = 0;
-for (const t of targets) {
-  const current = fs.existsSync(t.file) ? fs.readFileSync(t.file, 'utf8').replace(/\r\n/g, '\n') : null;
-  if (current === t.content) continue;
-  if (check) {
-    console.error(`out of date: ${path.relative(EXT, t.file)} - run "node scripts/sync-shared.js"`);
-    stale++;
-  } else {
-    fs.mkdirSync(path.dirname(t.file), { recursive: true });
-    fs.writeFileSync(t.file, t.content);
-    console.log(`updated: ${path.relative(EXT, t.file)}`);
+if (info) {
+  if (info.inputs !== inputsHash()) {
+    problems.push('extension/wasm/ was built from other sources than rust/crates/codehop-core, codehop-wasm, Cargo.lock or services.json now');
+  }
+  for (const [name, want] of Object.entries(info.files || {})) {
+    const file = path.join(WASM, name);
+    const buf = fs.existsSync(file) ? fs.readFileSync(file) : null;
+    if (!buf || crypto.createHash('sha256').update(buf).digest('hex') !== want.sha256) {
+      problems.push(`extension/wasm/${name} is not the file wasm/BUILD.json describes`);
+    }
   }
 }
-if (check && stale) process.exit(1);
-if (check) console.log('shared files up to date');
+for (const f of OLD_COPIES) if (fs.existsSync(path.join(EXT, f))) problems.push(`extension/${f} is back; its rules live in codehop-core`);
+
+for (const p of problems) console.error(`out of date: ${p} - run "node scripts/build-wasm.js"`);
+if (problems.length) process.exit(1);
+console.log('extension/wasm/ is current with codehop-core');

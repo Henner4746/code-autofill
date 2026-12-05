@@ -94,7 +94,7 @@
   <!-- ===================== COMPANION ===================== -->
   <rect class="hub" x="376" y="30" width="300" height="440" rx="20"/>
   <text class="h2" x="400" y="64">Companion</text>
-  <text class="s mono" x="400" y="84">Node.js · your PC · :47823</text>
+  <text class="s mono" x="400" y="84">Rust · your PC · :47823</text>
 
   <g transform="translate(396 102)">
     <rect class="inner" width="260" height="56" rx="11"/>

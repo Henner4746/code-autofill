@@ -47,21 +47,30 @@ jobs:
           node scripts/check-versions.js --expect "$TAG"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Extension copies of the companion's shared files are in sync
+      - name: The extension's WebAssembly module is current with codehop-core
         run: node extension/scripts/sync-shared.js --check
 
   android:
     name: Android release APK
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The native library (cargo-ndk for three ABIs) adds about 10 minutes to a cold build.
+    timeout-minutes: 45
     # Signing secrets can live in this environment, limited to v* tags and
     # optionally guarded by required reviewers. Repository secrets work too.
     environment: release
     permissions:
       contents: read
+    outputs:
+      # "true" when the APK is signed with the release key; only that one goes into update.json.
+      signed: ${{ steps.signing.outputs.signed }}
     env:
       VERSION: ${{ needs.verify.outputs.version }}
+      # The versions rust/crates/codehop-android/README.md lists for releases. RUSTUP_TOOLCHAIN makes every cargo and
+      # rustc call use it, also the ones Gradle starts.
+      RUSTUP_TOOLCHAIN: "1.95.0"
+      CARGO_NDK_VERSION: "4.1.2"
+      CARGO_TERM_COLOR: never
     defaults:
       run:
         working-directory: android
@@ -80,6 +89,24 @@ jobs:
           java-version: 21
 
       # No Gradle cache on purpose: a release is built from a clean state only.
+
+      # rustup is preinstalled on the runners; the three Android targets of the native library.
+      - name: Rust toolchain and Android targets
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt \
+            --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          rustc --version
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
+
+      # The NDK version android/app/build.gradle.kts pins (ndkVersion), so the library is built
+      # with the same compiler as in CI.
+      - name: Android NDK
+        run: |
+          ndk=$(sed -n 's/^ *ndkVersion = "\([0-9.]*\)".*/\1/p' app/build.gradle.kts)
+          echo "Installing NDK $ndk"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > /dev/null
 
       - name: Prepare release signing
         id: signing
@@ -166,9 +193,52 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  packages:
-    name: Extension and companion ZIPs
+  wasm:
+    name: Extension WebAssembly module is current
     needs: verify
+    # The committed module is built on x86_64-pc-windows-msvc; only a build on the same host gives the same bytes
+    # (see extension/scripts/build-wasm.js).
+    runs-on: windows-latest
+    # Most of it is installing wasm-bindgen-cli and the release build of the WebAssembly module.
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    env:
+      CARGO_TERM_COLOR: never
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # The Rust version extension/scripts/build-wasm.js pins (RUST_VERSION); rustup is preinstalled on the runners.
+      - name: Rust toolchain for the WebAssembly module
+        run: |
+          rust=$(node -p 'require("fs").readFileSync("extension/scripts/build-wasm.js", "utf8").match(/RUST_VERSION = .([0-9.]+)./)[1]')
+          echo "RUST_WASM=$rust" >> "$GITHUB_ENV"
+          rustup toolchain install "$rust" --profile minimal --target wasm32-unknown-unknown
+          rustc "+$rust" --version
+
+      # The wasm-bindgen-cli of exactly the version rust/crates/codehop-wasm pins.
+      - name: Install wasm-bindgen-cli
+        run: |
+          bindgen=$(node -p 'require("fs").readFileSync("rust/crates/codehop-wasm/Cargo.toml", "utf8").match(/^wasm-bindgen = "=([^"]+)"/m)[1]')
+          cargo "+$RUST_WASM" install --locked wasm-bindgen-cli --version "$bindgen"
+          wasm-bindgen --version
+
+      # The ZIP ships the committed extension/wasm/; it must be exactly what the tagged sources give.
+      - name: The committed WebAssembly module equals a fresh build
+        run: node extension/scripts/build-wasm.js --check
+
+  extension:
+    name: Extension ZIP
+    needs: [verify, wasm]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -180,67 +250,202 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build the ZIPs
+      - name: Build the ZIP
         run: |
           set -euo pipefail
           dist="$RUNNER_TEMP/dist"
-          stage="$RUNNER_TEMP/stage"
-          ext_dir="$stage/extension"
-          comp_dir="$stage/companion/codehop-companion-$VERSION"
-          mkdir -p "$dist" "$ext_dir" "$comp_dir"
+          ext_dir="$RUNNER_TEMP/stage/extension"
+          mkdir -p "$dist" "$ext_dir"
 
-          # Only tracked files. The extension leaves out its tests and maintainer
-          # scripts; the companion ships without node_modules (users run npm ci).
-          (cd extension && git ls-files -z -- . ':(exclude)test' ':(exclude)scripts' \
+          # Only tracked files, without the tests, the maintainer scripts and the Git attributes.
+          (cd extension && git ls-files -z -- . ':(exclude)test' ':(exclude)scripts' ':(exclude).gitattributes' \
             | xargs -0 cp --parents -t "$ext_dir")
-          (cd companion && git ls-files -z -- . ':(exclude)node_modules' \
-            | xargs -0 cp --parents -t "$comp_dir")
           cp LICENSE "$ext_dir/"
-          cp LICENSE "$comp_dir/"
 
           # Same commit, same bytes: fixed timestamps, sorted entries, no extra attributes.
           epoch=$(git log -1 --format=%ct)
           export TZ=UTC
-          find "$stage" -exec touch -h -d "@$epoch" {} +
+          find "$ext_dir" -exec touch -h -d "@$epoch" {} +
 
           # Chrome expects manifest.json at the root of the extension ZIP.
           (cd "$ext_dir" && find . -type f -printf '%P\n' | LC_ALL=C sort \
             | zip -X -D -q "$dist/codehop-chrome-extension-$VERSION.zip" -@)
-          # The companion ZIP unpacks into codehop-companion-<version>/.
-          (cd "$stage/companion" && find . -type f -printf '%P\n' | LC_ALL=C sort \
-            | zip -X -D -q "$dist/codehop-companion-$VERSION.zip" -@)
 
       - name: Check the ZIP contents
         run: |
           set -euo pipefail
-          dist="$RUNNER_TEMP/dist"
-          ext="$dist/codehop-chrome-extension-$VERSION.zip"
-          comp="$dist/codehop-companion-$VERSION.zip"
+          ext="$RUNNER_TEMP/dist/codehop-chrome-extension-$VERSION.zip"
           unzip -Z1 "$ext"
           unzip -Z1 "$ext" | grep -qx 'manifest.json'
-          if unzip -Z1 "$ext" | grep -E '^(test|scripts)/'; then
-            echo "::error::The extension ZIP contains test/ or scripts/."
+          unzip -Z1 "$ext" | grep -qx 'wasm/codehop_wasm_bg.wasm'
+          if unzip -Z1 "$ext" | grep -E '^(test|scripts)/|(^|/)\.gitattributes$'; then
+            echo "::error::The extension ZIP contains test/, scripts/ or .gitattributes."
             exit 1
           fi
           test "$(unzip -p "$ext" manifest.json | jq -r .version)" = "$VERSION"
-          unzip -Z1 "$comp"
-          unzip -Z1 "$comp" | grep -qx "codehop-companion-$VERSION/package.json"
-          if unzip -Z1 "$comp" | grep -F '/node_modules/'; then
-            echo "::error::The companion ZIP contains node_modules."
-            exit 1
-          fi
-          test "$(unzip -p "$comp" "codehop-companion-$VERSION/package.json" | jq -r .version)" = "$VERSION"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-packages
+          name: release-extension
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  companion:
+    name: Companion for Windows
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      # The toolchain of the extension's WebAssembly module and the Android library, so every release
+      # artifact is built with one Rust version.
+      RUSTUP_TOOLCHAIN: "1.95.0"
+      CARGO_TERM_COLOR: never
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # rustup is preinstalled on the runners.
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target x86_64-pc-windows-msvc
+          rustc --version
+
+      # Release profile of the workspace (LTO, one codegen unit, stripped). No cache: a release is built
+      # from a clean state only.
+      - name: Build codehop-companion.exe
+        run: cargo build --release --locked -p codehop-companion --target x86_64-pc-windows-msvc
+
+      - name: Check the version and stage the file
+        run: |
+          set -euo pipefail
+          exe=target/x86_64-pc-windows-msvc/release/codehop-companion.exe
+          got=$("$exe" --version | tr -d '\r')
+          if [ "$got" != "codehop-companion $VERSION" ]; then
+            echo "::error::The companion reports '$got', expected 'codehop-companion $VERSION'."
+            exit 1
+          fi
+          dist="$(cygpath -u "$RUNNER_TEMP")/dist"
+          mkdir -p "$dist"
+          # A fixed file name, so the scheduled task of "codehop-companion autostart install" keeps working
+          # when a new release replaces the file.
+          cp "$exe" "$dist/codehop-companion.exe"
+          ls -l "$dist"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-companion
+          path: ${{ runner.temp }}/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  update:
+    name: Signed update manifest
+    needs: [verify, android, companion]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # CODEHOP_UPDATE_SIGNING_KEY can live in this environment, like the APK signing secrets.
+    environment: release
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      APK_SIGNED: ${{ needs.android.outputs.signed }}
+      RUSTUP_TOOLCHAIN: "1.95.0"
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-android
+          path: ${{ runner.temp }}/files
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-companion
+          path: ${{ runner.temp }}/files
+
+      # rustup is preinstalled on the runners. No cache: a release is built from a clean state only.
+      - name: Build codehop-release
+        working-directory: rust
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo build --locked -p codehop-release
+          echo "TOOL=$PWD/target/debug/codehop-release" >> "$GITHUB_ENV"
+
+      # update.json lists the companion and, only when it is signed with the release key, the APK. Installs
+      # check the signature of update.json and the SHA-256 of the file before they install anything.
+      - name: Write update.json
+        run: |
+          set -euo pipefail
+          files="$RUNNER_TEMP/files"
+          out="$RUNNER_TEMP/update"
+          mkdir -p "$out"
+          # The commit time, so the same tag always gives the same manifest.
+          released=$(date -u -d "@$(git log -1 --format=%ct)" +%Y-%m-%dT%H:%M:%SZ)
+          args=(manifest --version "$VERSION" --released "$released" --companion "$files/codehop-companion.exe")
+          if [ "$APK_SIGNED" = "true" ]; then
+            code=$(sed -n 's/^ *versionCode *= *\([0-9]*\).*/\1/p' android/app/build.gradle.kts)
+            args+=(--apk "$files/codehop-$VERSION.apk" --version-code "$code")
+          else
+            echo "::warning::The APK is not signed with the release key, so update.json has no android entry."
+          fi
+          "$TOOL" "${args[@]}" > "$out/update.json"
+          cat "$out/update.json"
+
+      # Only this step sees the signing key. Without it the release ships no update.json at all, never an
+      # unsigned one.
+      - name: Sign update.json
+        id: sign
+        env:
+          CODEHOP_UPDATE_SIGNING_KEY: ${{ secrets.CODEHOP_UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/update"
+          if [ -z "$CODEHOP_UPDATE_SIGNING_KEY" ]; then
+            echo "::warning::The secret CODEHOP_UPDATE_SIGNING_KEY is not set. The release gets no update.json, so installs are not offered this version as an automatic update."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          "$TOOL" sign --key-env CODEHOP_UPDATE_SIGNING_KEY "$out/update.json" > "$out/update.json.sig"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      # The key in the secret must be one that the released programs trust; otherwise no install would accept
+      # the manifest.
+      - name: Check the signature against the built-in keys
+        if: ${{ steps.sign.outputs.signed == 'true' }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/update"
+          if ! "$TOOL" verify --trusted "$out/update.json" "$out/update.json.sig"; then
+            echo "::error::update.json.sig does not verify with TRUSTED_KEYS in rust/crates/codehop-core/src/update.rs. Add the public key of CODEHOP_UPDATE_SIGNING_KEY there, or set the secret to a trusted key."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/dist"
+          cp "$out/update.json" "$out/update.json.sig" "$RUNNER_TEMP/dist/"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ steps.sign.outputs.signed == 'true' }}
+        with:
+          name: release-update
           path: ${{ runner.temp }}/dist/
           if-no-files-found: error
           retention-days: 7
 
   attest:
     name: Checksums and build provenance
-    needs: [android, packages]
+    needs: [android, extension, companion, update]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -258,10 +463,19 @@ jobs:
         working-directory: dist
         run: |
           set -euo pipefail
-          # The APK, the extension ZIP and the companion ZIP.
+          # The APK, the extension ZIP and the companion executable, plus update.json and update.json.sig when
+          # the update manifest was signed (both or neither).
+          expected=3
+          if [ -e update.json ] || [ -e update.json.sig ]; then
+            if ! [ -e update.json ] || ! [ -e update.json.sig ]; then
+              echo "::error::update.json and update.json.sig must come together."
+              exit 1
+            fi
+            expected=5
+          fi
           count=$(find . -maxdepth 1 -type f ! -name SHA256SUMS.txt | wc -l)
-          if [ "$count" -ne 3 ]; then
-            echo "::error::Expected 3 release files, found $count."
+          if [ "$count" -ne "$expected" ]; then
+            echo "::error::Expected $expected release files, found $count."
             exit 1
           fi
           find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -printf '%P\n' | LC_ALL=C sort | xargs -r -d '\n' sha256sum > SHA256SUMS.txt

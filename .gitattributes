@@ -1,0 +1,4 @@
+# codehop-core embeds these files with include_str!, so their bytes end up in the extension's WebAssembly module.
+# LF on every checkout (also with core.autocrlf on Windows), so a fresh build equals the committed module.
+shared/** text eol=lf
+rust/crates/codehop-core/data/** text eol=lf

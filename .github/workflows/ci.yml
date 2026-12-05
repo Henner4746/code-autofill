@@ -30,10 +30,29 @@ jobs:
         with:
           node-version: 22
 
-      - name: Compare app, extension, companion, F-Droid and fastlane versions
+      - name: Compare app, extension, Rust workspace (companion), F-Droid and fastlane versions
         run: node scripts/check-versions.js
 
-      - name: Extension copies of the companion's shared files are in sync
+      # The service list that codehop-core embeds (and through it the companion, the extension and the app)
+      - name: Validate shared/services.json
+        run: |
+          node -e '
+            const s = require("./shared/services.json");
+            const ids = new Set();
+            for (const x of s) {
+              if (!x.id || !x.name) throw new Error("service without id/name");
+              if (ids.has(x.id)) throw new Error("duplicate id: " + x.id);
+              ids.add(x.id);
+              for (const d of x.domains || []) if (d !== d.toLowerCase() || d.includes("/")) throw new Error(x.id + ": invalid domain " + d);
+            }
+            console.log(s.length + " services OK");
+          '
+
+      - name: Shared fixtures are valid JSON
+        run: for f in shared/fixtures/*.json; do node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$f" && echo "$f OK"; done
+
+      # Without a Rust toolchain: extension/wasm/ was built from the current codehop-core sources
+      - name: The extension's WebAssembly module is current with codehop-core
         run: node extension/scripts/sync-shared.js --check
 
       - name: PRIVACY.md and docs/privacy.md say the same
@@ -54,90 +73,24 @@ jobs:
           cache: npm
           cache-dependency-path: tools/lint/package-lock.json
 
-      # The lint toolchain lives in tools/lint, so companion/ and extension/ gain no dependency.
+      # The lint toolchain lives in tools/lint, so extension/ and scripts/ gain no dependency.
       - name: Install ESLint
         run: npm ci --prefix tools/lint --no-audit --no-fund
 
-      - name: Lint companion, extension and scripts
+      - name: Lint extension, scripts and the Rust crates' Node tools
         run: npx --prefix tools/lint eslint -c tools/lint/eslint.config.js .
-
-  companion:
-    name: Companion (${{ matrix.os }}, Node ${{ matrix.node }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-        node: [22, 24]
-    defaults:
-      run:
-        working-directory: companion
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # The merge commit and the base branch tip, for changed-paths.
-          fetch-depth: 2
-
-      # Pull requests that leave the companion alone skip the remaining steps.
-      - name: Does the pull request touch the companion?
-        id: changes
-        uses: ./.github/actions/changed-paths
-        with:
-          paths: |
-            companion/
-            .github/workflows/ci.yml
-            .github/actions/changed-paths/
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: ${{ steps.changes.outputs.changed == 'true' }}
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-          cache-dependency-path: companion/package-lock.json
-
-      - name: Install dependencies
-        if: ${{ steps.changes.outputs.changed == 'true' }}
-        run: npm ci --no-audit --no-fund
-
-      - name: Validate services.json
-        if: ${{ steps.changes.outputs.changed == 'true' }}
-        shell: bash
-        run: |
-          node -e '
-            const s = require("./src/services.json");
-            const ids = new Set();
-            for (const x of s) {
-              if (!x.id || !x.name) throw new Error("service without id/name");
-              if (ids.has(x.id)) throw new Error("duplicate id: " + x.id);
-              ids.add(x.id);
-              for (const d of x.domains || []) if (d !== d.toLowerCase() || d.includes("/")) throw new Error(x.id + ": invalid domain " + d);
-            }
-            console.log(s.length + " services OK");
-          '
-
-      - name: Syntax check
-        if: ${{ steps.changes.outputs.changed == 'true' }}
-        shell: bash
-        run: find src -name '*.js' -print0 | xargs -0 -n1 node --check
-
-      - name: Test
-        if: ${{ steps.changes.outputs.changed == 'true' && !(matrix.os == 'ubuntu-latest' && matrix.node == 24) }}
-        run: npm test
-
-      # One leg reports coverage; it runs the same tests as `npm test`.
-      - name: Test with coverage
-        if: ${{ steps.changes.outputs.changed == 'true' && matrix.os == 'ubuntu-latest' && matrix.node == 24 }}
-        run: node --test --experimental-test-coverage
 
   extension:
     name: Extension
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Windows: the committed WebAssembly module is built on x86_64-pc-windows-msvc, and only a build on the same
+    # host gives the same bytes (see extension/scripts/build-wasm.js).
+    runs-on: windows-latest
+    # Most of it is installing wasm-bindgen-cli and two release builds of the WebAssembly module.
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: extension
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -160,29 +113,79 @@ jobs:
               m.options_page,
               ...Object.values(m.icons || {}),
               ...(m.content_scripts || []).flatMap((c) => [...(c.js || []), ...(c.css || [])]),
+              "wasm/codehop_wasm.js",
+              "wasm/codehop_wasm_bg.wasm",
             ].filter(Boolean);
             for (const f of files) if (!fs.existsSync(f)) throw new Error("referenced file missing: " + f);
+            // MV3 instantiates WebAssembly only with wasm-unsafe-eval in the extension pages CSP
+            const csp = (m.content_security_policy || {}).extension_pages || "";
+            if (!csp.includes("wasm-unsafe-eval")) throw new Error("content_security_policy.extension_pages needs wasm-unsafe-eval");
             console.log("manifest OK: " + m.name + " " + m.version + " (" + files.length + " files)");
           '
 
       - name: Syntax check
         run: |
-          for f in *.js lib/*.js scripts/*.js; do
+          for f in *.js lib/*.js scripts/*.js wasm/*.js; do
             echo "node --check $f"
             node --check "$f"
           done
 
+      # The tests load the committed module (wasm/) under Node; no Rust needed for them.
       - name: Unit tests
         run: node --test
+
+      # The Rust version scripts/build-wasm.js pins (RUST_VERSION); rustup is preinstalled on the runners.
+      - name: Rust toolchain for the WebAssembly module
+        run: |
+          rust=$(node -p 'require("fs").readFileSync("scripts/build-wasm.js", "utf8").match(/RUST_VERSION = .([0-9.]+)./)[1]')
+          echo "RUST_WASM=$rust" >> "$GITHUB_ENV"
+          rustup toolchain install "$rust" --profile minimal --target wasm32-unknown-unknown
+          rustc "+$rust" --version
+
+      # The wasm-bindgen-cli of exactly the version rust/crates/codehop-wasm pins.
+      - name: Install wasm-bindgen-cli
+        run: |
+          bindgen=$(node -p 'require("fs").readFileSync("../rust/crates/codehop-wasm/Cargo.toml", "utf8").match(/^wasm-bindgen = "=([^"]+)"/m)[1]')
+          cargo "+$RUST_WASM" install --locked wasm-bindgen-cli --version "$bindgen"
+          wasm-bindgen --version
+
+      # extension/wasm/ is committed (the extension loads unpacked without Rust); it must be exactly what the
+      # sources give. On a mismatch the fresh build is uploaded, to compare or to commit.
+      - name: The committed WebAssembly module equals a fresh build
+        env:
+          WASM_CHECK_OUT: ${{ runner.temp }}/wasm-fresh
+        run: node scripts/build-wasm.js --check
+
+      # A second build from scratch in another target directory: the build is deterministic.
+      - name: A second build gives the same bytes
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/target-second
+        run: node scripts/build-wasm.js --check
+
+      - name: Upload the fresh WebAssembly build
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extension-wasm-fresh
+          path: ${{ runner.temp }}/wasm-fresh/
+          if-no-files-found: ignore
+          retention-days: 14
 
   android:
     name: Android
     runs-on: ubuntu-latest
-    # A cold build takes about 3.5 minutes; this only stops a hung one.
-    timeout-minutes: 20
+    # A cold build takes about 3.5 minutes plus the native library (cargo-ndk for three ABIs and the binding check
+    # need about 8 more); this only stops a hung one.
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: android
+    env:
+      # The versions rust/crates/codehop-android/README.md lists for releases. RUSTUP_TOOLCHAIN makes every cargo and
+      # rustc call use it, also the ones Gradle starts.
+      RUSTUP_TOOLCHAIN: "1.95.0"
+      CARGO_NDK_VERSION: "4.1.2"
+      CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -190,16 +193,21 @@ jobs:
           # The merge commit and the base branch tip, for changed-paths.
           fetch-depth: 2
 
-      # Pull requests that touch neither the app nor the companion files it
-      # builds and tests with (services.json, test fixtures) skip the remaining steps.
+      # Pull requests that touch neither the app, its native library (codehop-android and
+      # codehop-core, the workspace files) nor the shared files codehop-core embeds and
+      # tests with (services.json, test fixtures) skip the remaining steps.
       - name: Does the pull request touch the Android app?
         id: changes
         uses: ./.github/actions/changed-paths
         with:
           paths: |
             android/
-            companion/src/services.json
-            companion/test/fixtures/
+            rust/Cargo.toml
+            rust/Cargo.lock
+            rust/crates/codehop-android/
+            rust/crates/codehop-core/
+            shared/services.json
+            shared/fixtures/
             .github/workflows/ci.yml
             .github/actions/changed-paths/
 
@@ -228,12 +236,52 @@ jobs:
           # visible to that pull request, never to main or to other branches.
           cache-read-only: false
 
+      # rustup is preinstalled on the runners; the three Android targets of the native library.
+      - name: Rust toolchain and Android targets
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt \
+            --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          rustc --version
+
+      - name: Install cargo-ndk
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        run: cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
+
+      # The NDK version android/app/build.gradle.kts pins (ndkVersion), so the library is built
+      # with the same compiler as a release.
+      - name: Android NDK
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        run: |
+          ndk=$(sed -n 's/^ *ndkVersion = "\([0-9.]*\)".*/\1/p' app/build.gradle.kts)
+          echo "Installing NDK $ndk"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > /dev/null
+
+      - name: Native library (format, Clippy, tests)
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        working-directory: rust
+        run: |
+          cargo fmt -p codehop-android --check
+          cargo clippy --locked -p codehop-android --all-targets -- -D warnings
+          cargo test --locked -p codehop-android
+
       # Configuration cache: lets Gradle run the tasks of the one :app project in
       # parallel (lint, unit tests and packaging overlap). Not used by the CodeQL
-      # build, which must compile everything in one traced, serial run.
+      # build, which must compile everything in one traced, serial run. The debug
+      # APK includes the native library (task cargoNdkBuild).
       - name: Lint, unit tests and debug APK
         if: ${{ steps.changes.outputs.changed == 'true' }}
         run: ./gradlew lintDebug testDebugUnitTest assembleDebug --configuration-cache --parallel --stacktrace
+
+      # The committed Kotlin bindings must be what UniFFI generates from the current Rust API.
+      - name: Kotlin bindings of the native library are current
+        if: ${{ steps.changes.outputs.changed == 'true' }}
+        run: |
+          ./gradlew generateRustBindings --configuration-cache --stacktrace
+          if ! git diff --exit-code -- app/src/main/java/click/henrik/codeautofill/core/; then
+            echo "::error::The committed Kotlin bindings are out of date. Run ./gradlew generateRustBindings in android/ and commit the result."
+            exit 1
+          fi
 
       - name: Upload lint and test reports
         if: ${{ failure() && steps.changes.outputs.changed == 'true' }}

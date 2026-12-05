@@ -1,9 +1,9 @@
 'use strict';
 
-// The extension checks mail senders with the same parser as the companion: lib/mailauth.js is generated from
-// companion/src/mailauth.js (node scripts/sync-shared.js). Every shared case in
-// companion/test/fixtures/mailauth-cases.json must give the same answer here, through lib/mailauth.js directly,
-// through lib/pipeline.js, and in a service-worker-like context without Node's require.
+// The extension checks mail senders with codehop-core's parser (wasm/, through lib/core.js), the same one the
+// companion uses. Every shared case in shared/fixtures/mailauth-cases.json must give the same answer here,
+// through the binding directly, through the code it builds, and in a service-worker-like context where the module
+// is loaded as the worker loads it (classic scripts, asynchronous instantiation, no require).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,13 +12,12 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const EXT = path.join(__dirname, '..');
-const FIXTURES = path.join(EXT, '..', 'companion', 'test', 'fixtures', 'mailauth-cases.json');
+const FIXTURES = path.join(EXT, '..', 'shared', 'fixtures', 'mailauth-cases.json');
 const { cases } = JSON.parse(fs.readFileSync(FIXTURES, 'utf8'));
 
-require('../lib/extract.js');
-const MA = require('../lib/mailauth.js');
-const P = require('../lib/pipeline.js');
-const services = P.prepareServices(require('../lib/services.json'));
+const { loadCore, GLUE, WASM } = require('./core-node.js');
+
+const core = loadCore();
 
 test('the shared fixture file has cases', () => {
   assert.ok(cases.length >= 20, `only ${cases.length} cases`);
@@ -26,37 +25,36 @@ test('the shared fixture file has cases', () => {
 
 for (const c of cases) {
   test(`mailauth case ${c.id}: ${c.expected ? 'verified' : 'not verified'}`, () => {
-    assert.equal(MA.senderVerified(c.authResults, c.fromDomain), c.expected, 'lib/mailauth.js');
-    assert.equal(P.senderVerified(c.authResults, c.fromDomain), c.expected, 'lib/pipeline.js');
+    assert.equal(core.senderVerified(c.authResults, c.fromDomain), c.expected, 'senderVerified');
+    // The same answer for a mail from that domain whose code was not trusted for another reason
+    if (c.fromDomain) {
+      const code = core.buildCode({ source: 'gmail', id: c.id, from: `x@${c.fromDomain}`, text: 'Code 482913', receivedAt: 1, authResults: c.authResults });
+      if (code.domains.length) assert.equal(code.verified, c.expected, 'buildCode');
+    }
   });
 }
 
-test('service-worker context (importScripts order, no require): every case still matches', () => {
-  const ctx = { console };
+test('service-worker context (importScripts order, asynchronous init, no require): every case still matches', async () => {
+  const ctx = { console, TextEncoder, TextDecoder, WebAssembly, performance };
   ctx.self = ctx;
   vm.createContext(ctx);
-  for (const f of ['lib/origin.js', 'lib/mailauth.js']) {
-    vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), ctx, { filename: f });
+  for (const [f, file] of [['wasm/codehop_wasm.js', GLUE], ['lib/core.js', path.join(EXT, 'lib', 'core.js')]]) {
+    vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: f });
   }
+  ctx.bytes = fs.readFileSync(WASM);
+  await vm.runInContext('self.CACore.init(bytes)', ctx);
   for (const c of cases) {
-    const got = vm.runInContext(`self.CAMailAuth.senderVerified(${JSON.stringify(c.authResults)}, ${JSON.stringify(c.fromDomain)})`, ctx);
+    const got = vm.runInContext(`self.CACore.senderVerified(${JSON.stringify(c.authResults)}, ${JSON.stringify(c.fromDomain)})`, ctx);
     assert.equal(got, c.expected, c.id);
   }
 });
 
-test('lib/mailauth.js is the generated copy of companion/src/mailauth.js', () => {
-  const src = fs.readFileSync(path.join(EXT, '..', 'companion', 'src', 'mailauth.js'), 'utf8').replace(/\r\n/g, '\n').trimEnd();
-  const lib = fs.readFileSync(path.join(EXT, 'lib', 'mailauth.js'), 'utf8').replace(/\r\n/g, '\n');
-  assert.ok(lib.startsWith('// GENERATED from companion/src/mailauth.js'));
-  assert.ok(lib.includes(src), 'run: node scripts/sync-shared.js');
-});
-
-// The old regex check in lib/pipeline.js counted these as verified; a spoofed PayPal code must not be auto-submitted
+// The old regex check of the extension's pipeline counted these as verified; a spoofed PayPal code must not be auto-submitted
 test('spoofed sender headers never make a PayPal-looking code trusted', () => {
   const spoofs = cases.filter((c) => c.id.startsWith('spoof-'));
   assert.ok(spoofs.length >= 2);
   for (const c of spoofs) {
-    const code = P.buildCode(services, {
+    const code = core.buildCode({
       source: 'gmail',
       id: c.id,
       from: `service@${c.fromDomain}`,

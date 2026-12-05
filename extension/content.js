@@ -4,8 +4,9 @@
   if (window.__codeAutofillLoaded) return;
   window.__codeAutofillLoaded = true;
 
-  // lib/origin.js and lib/scan.js are loaded before this file (manifest content_scripts)
-  const Origin = self.CAOrigin;
+  // lib/scan.js is loaded before this file (manifest content_scripts). Which page a code belongs to, how it is
+  // shown and whether it may be filled in or submitted without a click is decided by the service worker
+  // (codehop-core, from the tab's URL as Chrome reports it) and arrives with each code as `view`.
   const Scan = self.CAScan;
   const { t, ago } = self.CAI18n;
 
@@ -418,16 +419,16 @@
     ensureBar();
     clearTimeout(toastTimer);
     bar.el.textContent = '';
-    const here = pageHost();
     for (const c of list.slice(0, 4)) {
-      const foreign = Origin.foreignHere(c, here);
+      const view = viewOf(c);
+      const foreign = view.foreign;
       const chip = document.createElement('button');
       chip.type = 'button';
-      chip.className = 'chip' + (Origin.matchesHere(c, here) ? ' match' : '') + (foreign ? ' warn' : '');
+      chip.className = 'chip' + (view.match ? ' match' : '') + (foreign ? ' warn' : '');
       const code = document.createElement('span');
       code.className = 'code';
       // Guard against fake login pages: a code of another service is shown only after a confirming click
-      code.textContent = Origin.displayCode(c, here);
+      code.textContent = view.display;
       const meta = document.createElement('span');
       meta.className = 'meta';
       meta.textContent = foreign ? t('barForeignMeta', [c.serviceName || t('codeFallback'), c.serviceName || c.domains[0]]) : label(c);
@@ -504,8 +505,7 @@
 
   /** After an automatic submit: offer to stop doing that on this site (stored by the service worker) */
   function offerNoAutoSubmit(text) {
-    const site = Origin.siteOf(pageHost());
-    if (!site) return toast(text);
+    if (!site) return toast(text); // localhost, IP addresses: no site to store
     toast(text, {
       label: t('toastNoAutoSubmit'),
       onClick: () => {
@@ -514,7 +514,7 @@
           .sendMessage({ type: 'no-auto-submit' })
           .then((r) => {
             if (r && r.ok) {
-              noAutoSubmitSites = [...new Set([r.site, ...noAutoSubmitSites])];
+              noAutoSubmitHere = true;
               toast(t('toastNoAutoSubmitSaved', r.site));
             }
           })
@@ -529,26 +529,27 @@
 
   const filledIds = new Set();
   let codes = [];
-  let autoSubmit = true;
-  let noAutoSubmitSites = [];
+  let site = null; // registrable domain of the tab's page, from the service worker
+  let noAutoSubmitHere = false; // the user chose "don't auto-submit on this site" on this page
   let currentTarget = null;
   let reported = false;
   let dismissedUntil = 0;
-  let topHost = '';
 
   function anchorOf(t) {
     return t.kind === 'single' ? t.el : t.els[0];
   }
 
-  // What counts is the address of the top-level page (delivered by the service worker). A Microsoft login
-  // in a frame on another site therefore does NOT count as Microsoft.
-  function pageHost() {
-    if (topHost) return topHost;
-    try {
-      return window.top.location.hostname;
-    } catch {
-      return window === window.top ? location.hostname : '';
-    }
+  // A code without the worker's decisions (should not happen) is treated as foreign and never used on its own
+  const NO_VIEW = { match: false, foreign: true, display: '••••••', autoFill: false, autoSubmit: false };
+
+  /** The service worker's decisions for this code on the tab's top-level page (a frame on another site counts as that page) */
+  function viewOf(c) {
+    return (c && c.view) || NO_VIEW;
+  }
+
+  function takeCodes(resp) {
+    codes = Array.isArray(resp.codes) ? resp.codes : [];
+    if ('site' in resp) site = resp.site || null;
   }
 
   function usable() {
@@ -565,13 +566,12 @@
     if (!currentTarget || !anchorOf(currentTarget).isConnected) return false;
     const anchor = anchorOf(currentTarget);
     if (currentTarget.kind === 'single' && anchor.value && anchor.value.length >= 4) return false; // already filled in
-    const here = pageHost();
-    // Origin binding, freshness and the finance / TAN / spam / unverified rules live in lib/origin.js
-    const match = usable().find((c) => Origin.shouldAutoFill(c, here));
+    // Origin binding, freshness and the finance / TAN / spam / unverified rules: decided by the service worker
+    const match = usable().find((c) => viewOf(c).autoFill);
     if (!match) return false;
     if (!fillTarget(currentTarget, match.code)) return false;
     markUsed(match);
-    if (Origin.shouldAutoSubmit(match, here, { autoSubmit, noAutoSubmitSites })) {
+    if (viewOf(match).autoSubmit && !noAutoSubmitHere) {
       submitAfterFill(currentTarget.kind === 'single' ? anchor : currentTarget.els[currentTarget.els.length - 1]);
       chrome.runtime.sendMessage({ type: 'auto-submitted' }).catch(() => {});
       offerNoAutoSubmit(t('toastFilledSubmitted', match.serviceName || match.from));
@@ -589,10 +589,7 @@
 
   function onCodes(resp, newCodeId) {
     if (!resp) return;
-    codes = resp.codes || [];
-    autoSubmit = resp.autoSubmit !== false;
-    if (Array.isArray(resp.noAutoSubmitSites)) noAutoSubmitSites = resp.noAutoSubmitSites;
-    if (resp.topHost) topHost = resp.topHost;
+    takeCodes(resp);
     if (!currentTarget) return;
     if (tryAuto()) return;
     // A new code that does not belong to the page: show the bar anyway (like a phone keyboard)
@@ -662,8 +659,7 @@
     if (!reported && !offerable()) return;
     chrome.runtime.sendMessage({ type: 'get-codes' }).then((r) => {
       if (!r) return;
-      codes = r.codes || [];
-      if (r.topHost) topHost = r.topHost;
+      takeCodes(r);
       const fresh = usable().filter((c) => Date.now() - c.receivedAt < 3 * 60 * 1000);
       if (fresh.length && offerable() && !el.value) {
         showBar({ kind: 'single', el }, fresh);
@@ -722,15 +718,14 @@
 
   /**
    * "Fill on this page" from the popup: fill the code field of this frame through the same path as a click
-   * in the suggestion bar. Only frames with a code field answer; the code must belong to the page.
+   * in the suggestion bar. The popup names the code; the service worker hands it out only if it belongs to the
+   * tab's page.
    */
-  function fillFromPopup(msg) {
-    if (!currentTarget || !anchorOf(currentTarget).isConnected) scan(deepActiveElement());
-    if (!currentTarget || !msg.code) return null;
-    if (msg.topHost && !topHost) topHost = msg.topHost;
-    if (!Origin.matchesHere(msg.code, pageHost())) return { ok: false, reason: 'foreign' };
-    if (!fillTarget(currentTarget, String(msg.code.code))) return { ok: false, reason: 'fill' };
-    markUsed(msg.code);
+  async function fillFromPopup(id) {
+    const r = await chrome.runtime.sendMessage({ type: 'code-for-page', id }).catch(() => null);
+    if (!r || !r.ok) return { ok: false, reason: (r && r.reason) || 'foreign' };
+    if (!currentTarget || !fillTarget(currentTarget, r.code)) return { ok: false, reason: 'fill' };
+    markUsed(r);
     hideBar();
     return { ok: true };
   }
@@ -738,8 +733,10 @@
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.type === 'codes') onCodes(msg, msg.newCodeId);
     else if (msg.type === 'fill' && sender.id === chrome.runtime.id && !sender.tab) {
-      const r = fillFromPopup(msg);
-      if (r) sendResponse(r); // frames without a code field stay silent, so the one with the field answers
+      if (!currentTarget || !anchorOf(currentTarget).isConnected) scan(deepActiveElement());
+      if (!currentTarget || typeof msg.id !== 'string') return; // frames without a code field stay silent
+      fillFromPopup(msg.id).then(sendResponse);
+      return true; // the frame with the field answers
     }
   });
 

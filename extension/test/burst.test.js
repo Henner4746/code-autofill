@@ -1,12 +1,12 @@
 'use strict';
 
-// Tests for lib/burst.js: a mail burst ends only when a code for the waiting site arrives, or on timeout.
+// The mail burst's rules (codehop-core schedule, through lib/core.js): a burst ends only when a code for the
+// waiting site arrives, or on timeout.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-require('../lib/pipeline.js'); // sets globalThis.CAPipeline (registrable)
-const B = require('../lib/burst.js');
+const B = require('./core-node.js').loadCore();
 
 test('waitingDomains: registrable domains of the waiting tabs, without duplicates or IP hosts', () => {
   assert.deepEqual(B.waitingDomains(['login.contoso.com', 'www.contoso.com', 'shop.example.co.uk', '127.0.0.1', '']), [

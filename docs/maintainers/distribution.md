@@ -106,7 +106,8 @@ about an "F-Droid 2.0" client come from secondary sources **(unverified)** [7].
 - [x] Tag `v1.0.0` and a GitHub release with the **signed** APK
       `code-autofill-1.0.0.apk` (published 2026-12-03).
 - [x] From 1.2.0 the [release workflow](releasing.md) builds
-      `codehop-<version>.apk`, the extension and companion ZIPs,
+      `codehop-<version>.apk` and the extension ZIP (from 2.0.0 also
+      `codehop-companion.exe` instead of a companion ZIP),
       `SHA256SUMS.txt` and build provenance attestations, and checks the
       signing certificate against the key pinned for F-Droid. Additional files
       in the release are fine as long as there is exactly **one** `.apk`;

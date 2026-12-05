@@ -15,7 +15,7 @@ flowchart LR
   subgraph PC[Windows PC]
     direction TB
     Ext[Chrome extension]
-    C[Companion, optional<br/>Node.js · port 47823]
+    C[Companion, optional<br/>codehop-companion.exe · port 47823]
     Gmail[(Gmail<br/>IMAP IDLE)] --> C
     Outlook[(Outlook.com<br/>Graph polling)] --> C
     C <-->|WebSocket, loopback only| Ext
@@ -29,34 +29,46 @@ flowchart LR
 
 There is no Codehop server. Each component works on its own:
 
-- **Android app.** Recognizes codes in incoming SMS on the phone. After you sign in with Google or Microsoft, it reads Gmail (Gmail API, `gmail.readonly`) and Outlook.com (Microsoft Graph, `Mail.Read`) directly: every 3 seconds for 2 minutes when a code is expected (a code field asks for autofill, the app, its notification or its Quick Settings tile is opened), every 20 seconds while the screen is on, and not at all while the screen is off. It applies the same sender verification (`MailAuth.kt`, a port of `mailauth.js`) and the same spam, finance and TAN rules as the companion; the service table is copied from `companion/src/services.json` at build time.
-- **Chrome extension.** After you sign in, it reads Gmail and Outlook.com directly while a page shows a code field: every 3 seconds for up to 3 minutes. It runs the same extraction, origin and trust rules as the companion (`extension/lib/extract.js`, `extension/lib/mailauth.js` and `extension/lib/services.json` are generated from the companion's sources).
-- **Companion (optional, dashed lines).** Runs on your own PC. It receives SMS forwarded by the phone and pushes the codes to Chrome, reads Gmail over IMAP and Outlook.com over Graph with your own credentials, and serves the extension and the phone with per-client tokens.
+- **Android app.** Recognizes codes in incoming SMS on the phone. After you sign in with Google or Microsoft, it reads Gmail (Gmail API, `gmail.readonly`) and Outlook.com (Microsoft Graph, `Mail.Read`) directly: every 3 seconds for 2 minutes when a code is expected (a code field asks for autofill, the app, its notification or its Quick Settings tile is opened), every 20 seconds while the screen is on, and not at all while the screen is off. Its decisions, the mail clients and the polling loops run in the app's Rust library (`codehop-android`); Kotlin keeps the user interface and the Android services.
+- **Chrome extension.** After you sign in, it reads Gmail and Outlook.com directly while a page shows a code field: every 3 seconds for up to 3 minutes. It runs the same extraction, origin and trust rules as the companion, compiled to WebAssembly.
+- **Companion (optional, dashed lines).** A single program, `codehop-companion.exe`, on your own Windows PC. It receives SMS forwarded by the phone and pushes the codes to Chrome, reads Gmail over IMAP and Outlook.com over Graph with your own credentials, and serves the extension and the phone with per-client tokens. It updates itself from signed GitHub releases (see [Companion updates](#companion-updates)).
 
 Direct sign-in uses public OAuth clients registered by the maintainer (from version 1.2.0). Gmail read access is a restricted scope; until Google has verified the app, Google shows an unverified-app warning and limits the number of accounts. Users can enter their own client ID under *Advanced* or read Gmail through the companion.
 
-The pipeline below is described for the companion (`companion/src/`). The extension's `lib/pipeline.js` and `lib/mail.js` implement the same steps for mail it reads itself.
+### One implementation of the rules
+
+Since version 2.0 every decision is made by one Rust library, `codehop-core` (in `rust/crates/`): code extraction, the sender check, the service table and login domains, the trust policy, mail parsing, the polling schedule, the code store rules and the pairing check. It has no network access and reads no clock, so the same code runs in all three components:
+
+| Component | How it uses `codehop-core` |
+|---|---|
+| Companion | Linked into `codehop-companion.exe` (crate `codehop-companion`), together with its own IMAP client, Microsoft Graph client and HTTP/WebSocket server. No Node.js or other runtime is needed. |
+| Chrome extension | Compiled to WebAssembly (crate `codehop-wasm`, committed as `extension/wasm/`) and loaded by the service worker. The content script stays plain JavaScript: it finds code fields and fills them, but makes no decision itself. For every code it shows, the service worker computes a `view` (does the code match this page, is it foreign and masked, may it be filled or submitted automatically) from the tab's URL as Chrome reports it (`sender.tab.url`), so neither the page nor a frame on another site can influence it. **Fill on this page** in the popup sends only the code's id; the frame then asks the service worker for the code, which hands it out only for the tab's page. |
+| Android app | Built for `arm64-v8a`, `armeabi-v7a` and `x86_64` as a native library (crate `codehop-android`) with Kotlin bindings generated by UniFFI. It holds the decisions, the code list, the Gmail and Microsoft Graph clients, the client for the companion and the polling loops. Kotlin keeps the screens, notifications, the autofill service, the Quick Settings tile, the SMS receiver, the foreground service, sign-in through AppAuth and the Keystore-encrypted token store. |
+
+Registrable domains (for example `example.co.uk` for `login.example.co.uk`) are found with the full Public Suffix List, the same in all three components. The service table is `shared/services.json`, built into `codehop-core`. Maintainer details: [docs/maintainers/rust.md](maintainers/rust.md).
+
+The pipeline below is described for the companion. The app and the extension run the same steps, with the same `codehop-core` functions, for mail they read themselves.
 
 ## The pipeline
 
-Every message, whatever its source, goes through `companion/src/ingest.js`:
+Every message, whatever its source, goes through the companion's `ingest` step (`rust/crates/codehop-companion/src/ingest.rs`), which calls `codehop-core`:
 
 | Step | What happens | Code |
 |---|---|---|
-| **1. Receive** | SMS via `POST /api/sms`; Gmail via IMAP IDLE on *All Mail* + *Spam*; Outlook via Graph on *Inbox* + *Junk Email*. | `server.js`, `sources/` |
-| **2. Extract** | Find the code in subject + body. | `extract.js` |
-| **3. Resolve origin** | Map the sender to a service and its login domains. | `services.js` |
-| **4. Verify** | Mail: DMARC/DKIM of the `From:` domain. Mail from the spam folder is untrusted. | `mailauth.js` |
-| **5. Classify** | Decide `autoSubmit`: trusted, not a finance service, no payment/TAN wording. | `ingest.js` |
-| **6. Store** | In RAM only, 10-minute lifetime, de-duplicated. | `store.js` |
-| **7. Deliver** | WebSocket push to the extension; long-poll answer to the phone. | `server.js` |
-| **8. Decide on the page** | The extension compares the code's domains with the tab's top-level host. | `extension/content.js` |
+| **1. Receive** | SMS via `POST /api/sms`; Gmail via IMAP IDLE on *All Mail* + *Spam*; Outlook via Graph on *Inbox* + *Junk Email*. Mail is read into one message format. | companion `server/`, `sources/`; core `mail` |
+| **2. Extract** | Find the code in subject + body. | core `extract` |
+| **3. Resolve origin** | Map the sender to a service and its login domains. | core `services`, `origin` |
+| **4. Verify** | Mail: DMARC/DKIM of the `From:` domain. Mail from the spam folder is untrusted. | core `mailauth` |
+| **5. Classify** | Decide `autoSubmit`: trusted, not a finance service, no payment/TAN wording. | core `policy` |
+| **6. Store** | In RAM only, 10-minute lifetime, de-duplicated. | core `store` |
+| **7. Deliver** | WebSocket push to the extension; long-poll answer to the phone. | companion `server/` |
+| **8. Decide on the page** | The extension's service worker compares the code's domains with the tab's top-level host and hands the content script the result. | core `origin`, through the WebAssembly module |
 
 **Nudge.** When the extension detects a code field, it tells the companion. Gmail immediately sends an IMAP `NOOP` to flush new mail; Outlook switches from 20-second to 3-second polling for 2 minutes. Nudges are de-duplicated within 2 seconds.
 
 ## Code extraction
 
-`extract.js` works without any per-service templates.
+`codehop-core`'s `extract` module works without any per-service templates.
 
 ### 1. WebOTP format (exact)
 
@@ -104,7 +116,7 @@ Overlapping candidates keep the more specific kind. The patterns refuse digits t
 
 ## Origin and matching
 
-`services.js` turns the sender into a **service** and a list of **login domains** — see [the service table](services.md) for all 78 built-in services and the lookup order.
+The `services` module turns the sender into a **service** and a list of **login domains** — see [the service table](services.md) for all 78 built-in services and the lookup order.
 
 | Source | Origin from | Example input | Result |
 |---|---|---|---|
@@ -114,11 +126,11 @@ Overlapping candidates keep the more specific kind. The patterns refuse digits t
 | Mail, unknown sender | the `From:` domain itself | `security@bank.example` | `bank.example` |
 | Mail from a freemailer / bulk sender | none | `someone@gmail.com` | no domains |
 
-**Page match.** In Chrome, a code matches when the **top-level host of the tab** equals one of its domains or is a subdomain (`login.live.com` matches `live.com`; `live.com.evil.example` does not). The extension's service worker supplies the top-level host to every frame, so an iframe can't claim to be the page.
+**Page match.** In Chrome, a code matches when the **top-level host of the tab** equals one of its domains or is a subdomain (`login.live.com` matches `live.com`; `live.com.evil.example` does not). The extension's service worker decides this from the tab's URL and tells every frame only the result, so an iframe can't claim to be the page.
 
 ## Mail sender verification
 
-Display names and `From:` lines are trivial to forge. `mailauth.js` therefore reads only the **topmost** `Authentication-Results` header — the one your own provider (Gmail or Outlook) added. Lower headers can be injected by the sender and are ignored.
+Display names and `From:` lines are trivial to forge. The `mailauth` module therefore reads only the **topmost** `Authentication-Results` header — the one your own provider (Gmail or Outlook) added. Lower headers can be injected by the sender and are ignored.
 
 A mail counts as verified if that header shows, for the registrable domain of the `From:` address:
 
@@ -189,11 +201,12 @@ When a code is filled in Chrome or copied on the phone, the client reports it to
 | Another device on the LAN | Needs the phone token. Tokens are compared in constant time. |
 | Forged SMS POSTs from a third-party forwarder | Optional HMAC signature (`X-Signature`) via `smsHmacSecret`. |
 | Flooding the companion with SMS | `POST /api/sms` needs the phone token, accepts at most 4 KB and 30 requests per minute per token. The SMS text is discarded right after extraction; a stored code keeps only the code, sender, service and a finance flag. |
-| A pairing link from a web page or another app redirects SMS codes | The app shows the target and asks for confirmation, and accepts only loopback, private LAN and Tailscale hosts with a token of at least 16 characters. `npm run setup -- phone` offers only addresses the app accepts. |
+| A pairing link from a web page or another app redirects SMS codes | The app shows the target and asks for confirmation, and accepts only loopback, private LAN and Tailscale hosts with a token of at least 16 characters. `codehop-companion setup phone` offers only addresses the app accepts. |
 | Codes leaking to disk | Codes live in RAM for 10 minutes and are never written; the extension keeps recent codes only in `chrome.storage.session` (memory). Logs show at most the first two characters of a code followed by a fixed mask, and never a subject, SMS or mail body. |
 | Codes visible on the phone | Notifications hide the digits on the lock screen. Copied codes are marked as sensitive, so Android hides them in clipboard previews, and are cleared from the clipboard when they expire. |
 | Stolen sign-in tokens on the phone | Tokens are encrypted with AES-256-GCM under a key held in the Android Keystore; the key never leaves the device. Mail scopes are read-only. |
 | Stolen sign-in tokens in Chrome | Access tokens live in `chrome.storage.session` (memory). The Microsoft refresh token and the account are kept in `chrome.storage.local` in your Chrome profile; scopes are read-only. |
+| A tampered or old companion offered as an update | Only a newer version whose `update.json` is signed with the Ed25519 release key built into the program, and only a file with the signed size and SHA-256. See [Companion updates](#companion-updates). |
 | Stolen config | Gmail app password and Microsoft tokens are encrypted with Windows DPAPI (current user). `config.json` holds the client tokens in plain text — keep your Windows account protected. |
 
 **Not covered:** malware running as your Windows user can read DPAPI secrets, the Chrome profile and talk to the companion like the extension. Plain-HTTP traffic on your LAN is not encrypted (use Tailscale outside trusted networks).
@@ -221,9 +234,27 @@ This section covers the companion. The app and the extension keep their settings
 | `port` | `47823` | HTTP + WebSocket port. Change it in the extension options too. |
 | `host` | `0.0.0.0` | `127.0.0.1` = this PC only (no phone). |
 | `tokens.extension` / `tokens.phone` | generated | Per-client bearer tokens. Delete one to regenerate on next start. |
-| `gmail.*` | disabled | Set by `npm run setup -- gmail`. |
-| `outlook.*` | disabled | Set by `npm run setup -- outlook`. |
+| `gmail.*` | disabled | Set by `codehop-companion setup gmail`. |
+| `outlook.*` | disabled | Set by `codehop-companion setup outlook`. |
 | `burst.*` | 120 s / 3 s | Fast polling after a nudge (Outlook). |
 | `smsHmacSecret` | unset | If set, every `POST /api/sms` must carry a valid `X-Signature`. See [API](api.md#hmac-signature). |
+| `autoUpdate` | `true` (key absent) | `false` turns the daily update check off; `codehop-companion update` still works. See [Companion updates](#companion-updates). |
 
-Secrets live next to it, DPAPI-encrypted: `secrets.bin` (Gmail app password), `msal-cache.bin` (Microsoft tokens). With `npm run autostart`, the log goes to `companion.log` in the same folder.
+Secrets live next to it, DPAPI-encrypted: `secrets.bin` (Gmail app password), `msal-cache.bin` (Microsoft sign-in). With `codehop-companion autostart install`, the companion is started as `codehop-companion.exe run --log` and writes its log to `companion.log` in the same folder (moved to `companion.log.1` when it grows above 5 MB). An optional `services.local.json` is read from the folder of `codehop-companion.exe` or from this folder; see [the service table](services.md#adding-or-overriding-services-serviceslocaljson).
+
+The updater keeps its state in `update-state.json` in the same folder: the time of the last check, the newest version seen, the reason of the last failure, a rate-limit pause and a version that was rolled back. It holds no token and nothing from mail or SMS.
+
+## Companion updates
+
+The companion updates itself without asking:
+
+1. **When.** The first check runs 2 to 10 minutes after the start, then once a day plus up to two hours, spread per PC. The time of the last check is kept in `update-state.json`, so restarts do not cause extra checks. A failed check is retried after an hour, then after two, four and so on, up to a day; a rate limit of the GitHub API (HTTP 403 or 429) is waited out as GitHub asks.
+2. **What.** `GET https://api.github.com/repos/Henner4746/code-autofill/releases/latest`, the latest published release (never a draft or pre-release), then its `update.json` and `update.json.sig`. No token is sent; the User-Agent is `codehop-companion/<version>`. Release builds fetch only `https` URLs on `api.github.com`, `github.com` and `*.githubusercontent.com`.
+3. **Trust.** The signature must be an Ed25519 signature over `update.json` by a key built into the program; then the manifest's version must be newer than the running one (no downgrade, no pre-release for a stable install). The program file named in the manifest is downloaded to `codehop-companion.exe.new` next to the running one, cut off as soon as it exceeds the signed size, and kept only if size and SHA-256 match. Anything else is deleted and logged with the reason.
+4. **Not while a code is waiting.** If a code is in memory, unused and not expired, or a code field was opened in Chrome within the burst window, the install waits ten minutes and looks again.
+5. **Swap and restart.** The download is checked once more, the running `codehop-companion.exe` is renamed to `codehop-companion.exe.old` (Windows allows that for a running program) and the new file takes its name. The companion closes its server, starts the new program with the same arguments and working folder, hidden and detached, and waits up to 30 seconds for `GET /health` to report the new `version`. Then it exits; the new process deletes the `.old` file once the old one is gone.
+6. **Rollback.** If the new program exits or does not answer in time, it is stopped, the files are renamed back and the old companion starts its server again. That version is not installed automatically again (a later one is); `codehop-companion update` tries it once more on request.
+
+`"autoUpdate": false` in `config.json` turns steps 1 to 6 off for the automatic check. `codehop-companion update` runs them now: with a running companion it asks it through [`POST /api/update`](api.md#post-apiupdate), otherwise it replaces the program file itself and the next start runs the new version. `codehop-companion update --check` only reports. `codehop-companion doctor` shows the state of the last check.
+
+The program's folder must be writable by your Windows user; in a folder such as `C:\Program Files` the companion logs once that updates need write access and does not update. After an update, the running companion is no longer the process the autostart task started, so the task's "restart after a crash" covers it again from the next Windows sign-in on; `autostart install` and `autostart remove` find and stop it as before.

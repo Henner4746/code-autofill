@@ -101,15 +101,15 @@ object Notifier {
         )
         val timeout = c.expiresAt - System.currentTimeMillis()
         // Lock screen: only "Code from <service>", never the digits or the sender's number.
-        val publicVersion = Notification.Builder(ctx, if (Policy.headsUp(c)) CH_CODES else CH_CODES_QUIET)
+        val publicVersion = Notification.Builder(ctx, if (c.offeredDirectly) CH_CODES else CH_CODES_QUIET)
             .setSmallIcon(R.drawable.ic_stat_code)
             .setContentTitle(ctx.getString(R.string.notif_public_title, Format.publicName(c.service, c.source)))
             .setCategory(Notification.CATEGORY_MESSAGE)
             .build()
         // Spam, unverified and bank/TAN codes: silent channel, a warning in front, never on the clipboard by itself
-        val caution = cautionText(ctx, Policy.caution(c))
-        val onClipboard = Prefs(ctx).clipboard && Policy.autoCopy(c)
-        val n = Notification.Builder(ctx, if (Policy.headsUp(c)) CH_CODES else CH_CODES_QUIET)
+        val caution = cautionText(ctx, c.caution)
+        val onClipboard = Prefs(ctx).clipboard && c.offeredDirectly
+        val n = Notification.Builder(ctx, if (c.offeredDirectly) CH_CODES else CH_CODES_QUIET)
             .setSmallIcon(R.drawable.ic_stat_code)
             .setContentTitle("${Format.groupCode(c.code)}  ·  ${c.service ?: "Code"}")
             .setContentText(

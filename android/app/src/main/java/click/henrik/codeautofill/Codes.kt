@@ -9,133 +9,75 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
-import org.json.JSONObject
-import java.util.UUID
+import click.henrik.codeautofill.core.CodeBook
+import click.henrik.codeautofill.core.UsedCode
+import click.henrik.codeautofill.core.pcMarkUsed
+import click.henrik.codeautofill.core.testCode
 import kotlin.concurrent.thread
 
-/** A received one-time code (kept in memory only, expires at [expiresAt], normally 10 minutes after it arrived). */
-data class Code(
-    val id: String,
-    val code: String,
-    val source: String,
-    val service: String?,
-    val from: String,
-    val receivedAt: Long,
-    val expiresAt: Long,
-    /** Sender trust (see [Policy]); only TRUSTED, non-finance codes are copied or suggested without a tap. */
-    val trust: Trust,
-    /** From a bank or payment service, or worded as a TAN / payment approval. */
-    val finance: Boolean,
-    /**
-     * The companion's id for this code when the paired PC knows it: either the code came from the PC, or an SMS
-     * found here came back from the PC after forwarding. Null for codes only this phone knows.
-     */
-    val pcId: String? = null,
-    /** Marked used by any device (shown greyed out, no longer offered in the keyboard strip or the tile). */
-    val used: Boolean = false,
-    /** Local dummy code from "Send test code": never forwarded and never reported to the PC. */
-    val test: Boolean = false,
-) {
-    /** Where the code came from: SMS, Gmail or Outlook. */
-    val sourceName: String
-        get() = when (source) {
-            "sms" -> "SMS"
-            "gmail" -> "Gmail"
-            "outlook" -> "Outlook"
-            SOURCE_TEST -> "Codehop"
-            else -> source
-        }
+/** A received one-time code; built and decided in Rust (see [click.henrik.codeautofill.core.Code]). */
+typealias Code = click.henrik.codeautofill.core.Code
 
-    /** The service, or the sender's display name if the service is not known. */
-    val displayName: String
-        get() = service ?: from.substringBefore('<').trim().ifEmpty { "Code" }
+/** How far the sender of a code can be trusted; only TRUSTED, non-finance codes are offered without a tap. */
+typealias Trust = click.henrik.codeautofill.core.Trust
 
-    val label: String
-        get() = "$displayName · $sourceName"
+/** Why a code is shown with a warning instead of being offered right away. */
+typealias Caution = click.henrik.codeautofill.core.Caution
 
-    /** "just now" or "3 min ago". */
-    fun ageText(ctx: Context, now: Long = System.currentTimeMillis()): String {
-        val minutes = ((now - receivedAt) / 60_000).toInt()
-        return if (minutes < 1) ctx.getString(R.string.age_now) else ctx.resources.getQuantityString(R.plurals.age_minutes, minutes, minutes)
+/** Where the code came from: SMS, Gmail or Outlook. */
+val Code.sourceName: String
+    get() = when (source) {
+        "sms" -> "SMS"
+        "gmail" -> "Gmail"
+        "outlook" -> "Outlook"
+        "test" -> "Codehop"
+        else -> source
     }
 
-    companion object {
-        const val SOURCE_TEST = "test"
+/** The service, or the sender's display name if the service is not known. */
+val Code.displayName: String
+    get() = service ?: from.substringBefore('<').trim().ifEmpty { "Code" }
 
-        /** Code sent by the paired PC (companion API); trust follows the companion's own decision. */
-        fun fromJson(o: JSONObject, services: Services): Code {
-            fun str(key: String) = o.optString(key).takeIf { it.isNotEmpty() && it != "null" }
-            val v = Policy.classifyCompanion(
-                services,
-                autoSubmit = o.optBoolean("autoSubmit", false),
-                spam = o.optBoolean("spam", false),
-                verified = if (o.has("verified") && !o.isNull("verified")) o.optBoolean("verified") else null,
-                serviceId = str("serviceId"),
-                financeFlag = o.optBoolean("finance", false),
-            )
-            val id = o.getString("id")
-            return Code(
-                id = id,
-                code = o.getString("code"),
-                source = o.optString("source", "sms"),
-                service = str("serviceName"),
-                from = o.optString("from", ""),
-                receivedAt = o.optLong("receivedAt", System.currentTimeMillis()),
-                expiresAt = o.optLong("expiresAt", System.currentTimeMillis() + 10 * 60_000),
-                trust = v.trust,
-                finance = v.finance,
-                pcId = id,
-                used = o.optBoolean("used", false),
-            )
-        }
-    }
+val Code.label: String
+    get() = "$displayName · $sourceName"
+
+/** "just now" or "3 min ago". */
+fun Code.ageText(ctx: Context, now: Long = System.currentTimeMillis()): String {
+    val minutes = ((now - receivedAt) / 60_000).toInt()
+    return if (minutes < 1) ctx.getString(R.string.age_now) else ctx.resources.getQuantityString(R.plurals.age_minutes, minutes, minutes)
 }
 
+/**
+ * The app's codes. The list and its rules (twins, used state, expiry, what may be offered without a tap) live in
+ * Rust ([CodeBook]); this object shows what it decides: notification, clipboard, and the screen's listeners.
+ */
 object CodeRepo {
-    private val codes = LinkedHashMap<String, Code>()
+    /** Created on first use, normally by the thread [CodehopApp] starts, which also loads the native library. */
+    val book: CodeBook by lazy { CodeBook() }
+
     private val listeners = mutableSetOf<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
 
-    /** PC ids this phone reported as used; their echo from the PC must not clear the clip the user just made. */
-    private val selfReported = LinkedHashSet<String>()
+    fun recent(): List<Code> = book.recent(System.currentTimeMillis())
 
-    @Synchronized
-    fun recent(): List<Code> {
-        val now = System.currentTimeMillis()
-        codes.values.removeAll { it.expiresAt < now }
-        return codes.values.sortedByDescending { it.receivedAt }
+    fun get(id: String): Code? = book.get(id, System.currentTimeMillis())
+
+    /** Codes for the keyboard strip and the Quick Settings tile: young, unused, trusted and not finance. */
+    fun fresh(): List<Code> = book.fresh(System.currentTimeMillis())
+
+    /** New code (from the SMS receiver): shown if the list takes it (not a twin, not expired, not used). */
+    fun add(ctx: Context, c: Code) {
+        if (book.add(c, System.currentTimeMillis())) added(ctx, c)
     }
 
-    @Synchronized
-    fun get(id: String): Code? = codes[id]?.takeIf { it.expiresAt >= System.currentTimeMillis() }
-
     /**
-     * Codes for the keyboard strip and the Quick Settings tile: younger than 3 minutes, not used yet, and only
-     * trusted, non-finance ones (spam, unverified and bank/TAN codes are never suggested without a tap).
+     * A code the list took: notification, and for trusted, non-finance codes also the clipboard (Gboard then shows
+     * it in the strip above the keyboard). Spam, unverified and bank/TAN codes are never copied without a tap.
      */
-    fun fresh(): List<Code> =
-        recent().filter { System.currentTimeMillis() - it.receivedAt < 3 * 60_000 && !it.used && Policy.inlineAutofill(it) }
-
-    /**
-     * New code: notification, and for trusted, non-finance codes also the clipboard (Gboard then shows it in the
-     * strip above the keyboard). Spam, unverified and bank/TAN codes are never copied without a tap.
-     */
-    fun add(ctx: Context, c: Code) {
-        synchronized(this) {
-            if (codes.containsKey(c.id)) return
-            // The same code by two routes (e.g. SMS here and from the PC) within 2 minutes: kept once
-            val twin = codes.values.firstOrNull { it.code == c.code && kotlin.math.abs(it.receivedAt - c.receivedAt) < 120_000 }
-            if (twin != null) {
-                // An SMS found here came back from the PC: remember the PC's id, so "used" works in both directions
-                if (twin.pcId == null && c.pcId != null && !twin.test) codes[twin.id] = twin.copy(pcId = c.pcId, used = twin.used || c.used)
-                return
-            }
-            if (c.expiresAt < System.currentTimeMillis() || c.used) return
-            codes[c.id] = c
-        }
+    fun added(ctx: Context, c: Code) {
         val app = ctx.applicationContext
         main.post {
-            if (Prefs(app).clipboard && Policy.autoCopy(c)) copy(app, c.code, c.expiresAt, silent = true, id = c.id)
+            if (Prefs(app).clipboard && c.offeredDirectly) copy(app, c.code, c.expiresAt, silent = true, id = c.id)
             Notifier.showCode(app, c)
             notifyListeners()
         }
@@ -147,38 +89,20 @@ object CodeRepo {
      * A previous test code is replaced, so the button can be used again right away.
      */
     fun addTest(ctx: Context) {
-        val old = synchronized(this) {
-            val t = codes.values.filter { it.test }
-            t.forEach { codes.remove(it.id) }
-            t
-        }
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        old.forEach { nm?.cancel(NotificationIds.forCode(it.id)) }
-        val now = System.currentTimeMillis()
-        add(
-            ctx,
-            Code(
-                "test-${UUID.randomUUID()}", "000000", Code.SOURCE_TEST, ctx.getString(R.string.test_service), "Codehop",
-                now, now + 10 * 60_000L, trust = Trust.TRUSTED, finance = false, test = true,
-            ),
-        )
+        book.removeTests().forEach { nm?.cancel(NotificationIds.forCode(it)) }
+        add(ctx, testCode(ctx.getString(R.string.test_service), System.currentTimeMillis()))
     }
 
     /**
-     * Another device (or this one, echoed back) used the code with the PC id [pcId]: grey it out, remove its
-     * notification, and clear the clipboard if our last clip was this code. Unknown ids are ignored.
+     * Another device (or this one, echoed back) used a code: grey it out, remove its notification, and clear the
+     * clipboard if our last clip was this code and this phone did not report it itself.
      */
-    fun markUsed(ctx: Context, pcId: String) {
-        val (c, self) = synchronized(this) {
-            val old = codes.values.firstOrNull { it.pcId == pcId && !it.used } ?: return
-            val updated = old.copy(used = true)
-            codes[old.id] = updated
-            updated to selfReported.remove(pcId)
-        }
+    fun usedElsewhere(ctx: Context, u: UsedCode) {
         val app = ctx.applicationContext
         main.post {
-            app.getSystemService(NotificationManager::class.java)?.cancel(NotificationIds.forCode(c.id))
-            if (!self) clearClipIfFrom(app, c.id)
+            app.getSystemService(NotificationManager::class.java)?.cancel(NotificationIds.forCode(u.code.id))
+            if (!u.selfReported) clearClipIfFrom(app, u.code.id)
             notifyListeners()
         }
     }
@@ -189,14 +113,10 @@ object CodeRepo {
      */
     fun copyByUser(ctx: Context, c: Code, silent: Boolean = false) {
         copy(ctx, c.code, c.expiresAt, silent, c.id)
-        val pcId = c.pcId ?: return
-        if (c.test || c.used || !Prefs(ctx).configured) return
-        synchronized(this) {
-            selfReported += pcId
-            if (selfReported.size > 50) selfReported.remove(selfReported.first())
-        }
-        val app = ctx.applicationContext
-        thread(name = "mark-used") { runCatching { Api(app).markUsed(pcId) } }
+        if (c.pcId == null) return
+        val address = Prefs(ctx).address ?: return
+        val pcId = book.reportCopy(c) ?: return
+        thread(name = "mark-used") { runCatching { pcMarkUsed(address, pcId) } }
     }
 
     /** Sequence number of the clip we set last; a scheduled clear only runs if it still matches. */

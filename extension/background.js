@@ -2,18 +2,22 @@
 
 // Service worker of the extension. Two sources of codes:
 //  1. Accounts signed in directly (Gmail, Outlook.com): as soon as a page shows a code field, the extension
-//     polls the mailboxes every 3 seconds for 3 minutes (lib/mail.js, lib/pipeline.js, auth.js).
+//     polls the mailboxes every 3 seconds for 3 minutes (lib/mail.js, auth.js).
 //  2. Optionally the code service on the PC (companion) over a WebSocket; it also delivers SMS codes from the phone.
 // Since Chrome 116 an active WebSocket with traffic at least every 30 s keeps the service worker alive.
+// Every decision (finding a code, the sender check, the service and its login domains, which page a code belongs
+// to, auto-fill and auto-submit, masking, expiry, the burst's end) is codehop-core's, compiled to WebAssembly
+// (wasm/, lib/core.js). This file keeps the state and talks to Chrome, the mailboxes and the companion.
 
-importScripts('config.js', 'lib/i18n.js', 'lib/extract.js', 'lib/origin.js', 'lib/mailauth.js', 'lib/pipeline.js', 'lib/burst.js', 'lib/mail.js', 'auth.js');
+importScripts('config.js', 'lib/i18n.js', 'wasm/codehop_wasm.js', 'lib/core.js', 'lib/mail.js', 'auth.js');
+
+const Core = self.CACore;
 
 const DEFAULTS = { port: 47823, token: '', autoSubmit: true, noAutoSubmitSites: [] };
 const NO_AUTO_SUBMIT_MAX = 200; // cap for the per-site "don't auto-submit" list in storage.local
 const BURST_MS = 180_000; // poll this long after a code field appeared
 const BURST_INTERVAL_MS = 3_000;
 const LOOKBACK_MS = 5 * 60_000; // on start, include mails from the last 5 minutes
-const CODE_MAX_AGE_MS = 10 * 60_000; // codes live in RAM for at most 10 minutes
 const CODES_KEY = 'codes'; // key in chrome.storage.session
 
 let ws = null;
@@ -26,26 +30,21 @@ const otpTabs = new Map(); // tabId -> Map(frameId -> documentId) of frames with
 const autoSubmitted = new Map();
 const AUTO_SUBMITTED_OFFER_MS = 10 * 60_000;
 
+// The WebAssembly module is instantiated once per worker start (Core.initMs says how long it took); everything
+// that decides waits for `ready`.
+const coreReady = Core.init(chrome.runtime.getURL('wasm/codehop_wasm_bg.wasm'));
+
 // Codes survive service-worker restarts: they are mirrored into chrome.storage.session, which lives in
 // RAM and is cleared when the browser closes. Its access level stays at the default TRUSTED_CONTEXTS,
 // so content scripts cannot read it. Nothing code-related is written to storage.local or storage.sync.
-const ready = chrome.storage.session
-  .get(CODES_KEY)
-  .then((stored) => {
+const ready = Promise.all([chrome.storage.session.get(CODES_KEY), coreReady])
+  .then(([stored]) => {
     const saved = stored && Array.isArray(stored[CODES_KEY]) ? stored[CODES_KEY] : [];
     for (const c of saved) if (c && c.id && !codes.some((x) => x.id === c.id)) codes.push(c);
     codes.sort((a, b) => b.receivedAt - a.receivedAt);
     prune(true);
   })
   .catch((e) => console.warn('[state]', e && e.message));
-
-const servicesPromise = fetch(chrome.runtime.getURL('lib/services.json'))
-  .then((r) => r.json())
-  .then((list) => self.CAPipeline.prepareServices(list))
-  .catch((e) => {
-    console.warn('[services]', e);
-    return [];
-  });
 
 // The settings are read from storage.local once and kept until storage.local changes (any context, see
 // storage.onChanged below), so a page with a code field or a code burst does not read storage every time.
@@ -77,7 +76,7 @@ function persist() {
 
 function alive(c, now) {
   // Expired by its own deadline, or older than 10 minutes, whichever comes first
-  return c.expiresAt > now && !(now - c.receivedAt >= CODE_MAX_AGE_MS);
+  return Core.codeAlive(c, now);
 }
 
 /** Drop expired codes (and their notifications); `force` writes the mirror even if nothing changed */
@@ -144,7 +143,7 @@ function fromCompanion(code) {
 
 /** "Don't auto-submit on this site": store the page's registrable domain (a setting, not a code) */
 async function addNoAutoSubmitSite(pageUrl) {
-  const site = self.CAOrigin.siteOf(pageUrl);
+  const site = Core.siteOf(pageUrl);
   if (!site) return null;
   const { noAutoSubmitSites } = await settings();
   if (!noAutoSubmitSites.includes(site)) {
@@ -300,21 +299,21 @@ async function waitingHosts() {
   const hosts = [];
   for (const tabId of otpTabs.keys()) {
     const tab = await chrome.tabs.get(tabId).catch(() => null);
-    if (tab) hosts.push(hostOf(tab.url));
+    if (tab) hosts.push(Core.hostOf(tab.url));
   }
   return hosts;
 }
 
-/** A code arrived: end the burst only if it belongs to a waiting tab's site (lib/burst.js decides) */
+/** A code arrived: end the burst only if it belongs to a waiting tab's site */
 async function noteArrival(code) {
   if (!burst.until || burst.found) return;
-  const domains = self.CABurst.waitingDomains(await waitingHosts());
-  if (self.CABurst.endsBurst(code, domains)) burst.found = true;
+  const domains = Core.waitingDomains(await waitingHosts());
+  if (Core.endsBurst(code, domains)) burst.found = true;
 }
 
 async function pollLoop(gen) {
   if (gen !== burst.gen) return;
-  if (!self.CABurst.shouldPoll(burst, Date.now())) {
+  if (!Core.shouldPoll(burst, Date.now())) {
     burst.until = 0;
     return;
   }
@@ -328,10 +327,9 @@ async function pollLoop(gen) {
 
 async function pollOnce() {
   const accounts = await self.CAAuth.getAccounts();
-  const services = await servicesPromise;
   const jobs = [];
-  if (accounts.google && !burst.skip.has('google')) jobs.push(pollProvider('google', () => pollGmail(services)));
-  if (accounts.microsoft && !burst.skip.has('microsoft')) jobs.push(pollProvider('microsoft', () => pollOutlook(services)));
+  if (accounts.google && !burst.skip.has('google')) jobs.push(pollProvider('google', pollGmail));
+  if (accounts.microsoft && !burst.skip.has('microsoft')) jobs.push(pollProvider('microsoft', pollOutlook));
   if (!jobs.length) burst.until = 0;
   await Promise.all(jobs);
 }
@@ -351,7 +349,7 @@ async function pollProvider(provider, fn) {
   }
 }
 
-async function pollGmail(services) {
+async function pollGmail() {
   const token = await self.CAAuth.getToken('google');
   if (!token) return;
   const M = self.CAMail;
@@ -363,12 +361,12 @@ async function pollGmail(services) {
     seenMail.add(key);
     const msg = await M.gmailMessage(api, id);
     if (msg.skip || msg.receivedAt < burst.since) continue;
-    const found = self.CAPipeline.findCode(msg);
-    if (found) await addMailCode(self.CAPipeline.buildCode(services, msg, found));
+    const found = Core.findCode(msg);
+    if (found) await addMailCode(Core.buildCode(msg, found));
   }
 }
 
-async function pollOutlook(services) {
+async function pollOutlook() {
   const token = await self.CAAuth.getToken('microsoft');
   if (!token) return;
   const M = self.CAMail;
@@ -377,11 +375,11 @@ async function pollOutlook(services) {
     const key = `outlook:${msg.id}`;
     if (seenMail.has(key)) continue;
     seenMail.add(key);
-    const found = self.CAPipeline.findCode(msg);
+    const found = Core.findCode(msg);
     if (!found) continue;
     // fetch the headers for the sender check only for mails with a code
     msg.authResults = await M.graphAuthResults(M.makeApi(token), msg.id).catch(() => []);
-    await addMailCode(self.CAPipeline.buildCode(services, msg, found));
+    await addMailCode(Core.buildCode(msg, found));
   }
 }
 
@@ -396,19 +394,6 @@ async function addMailCode(code) {
 
 // ------------------------------------------------------------------ delivery to the pages
 
-/** Spam or unverified codes: the OS notification shows only the first two digits ("12••••") */
-function shouldMask(code) {
-  if (code.spam || code.verified === false) return true;
-  // Codes from the PC companion carry no trust flags; there the auto-submit decision is the closest signal
-  if (code.verified === undefined) return !code.autoSubmit;
-  return false;
-}
-
-function maskDigits(value) {
-  const s = String(value || '');
-  return s.slice(0, 2) + '•'.repeat(Math.max(0, s.length - 2));
-}
-
 function notificationId(codeId) {
   return `code-${codeId}`;
 }
@@ -422,7 +407,8 @@ function notify(code) {
   chrome.notifications.create(notificationId(code.id), {
     type: 'basic',
     iconUrl: 'icons/128.png',
-    title: `${code.serviceName || self.CAI18n.t('codeFallback')}: ${shouldMask(code) ? maskDigits(code.code) : code.code}`,
+    // Spam or unverified codes show only their first two characters ("12••••")
+    title: `${code.serviceName || self.CAI18n.t('codeFallback')}: ${Core.notificationCode(code)}`,
     message: `${sourceLabel(code.source)} · ${code.from}`,
     priority: 0,
     silent: true,
@@ -433,12 +419,14 @@ function sourceLabel(s) {
   return s === 'sms' ? 'SMS' : s === 'gmail' ? 'Gmail' : s === 'outlook' ? 'Outlook' : s;
 }
 
-function hostOf(url) {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return '';
-  }
+/**
+ * The codes as a page shows them: each with `view` (does it belong to the page, masked display, may it be filled
+ * in or submitted without a click, deadline), decided for the tab's top-level URL as Chrome reports it, never for
+ * what a page or frame says about itself. `site`: the page's registrable domain (for "don't auto-submit here").
+ */
+function pageCodes(pageUrl, s) {
+  const v = Core.pageView(codes, pageUrl || '', { now: Date.now(), autoSubmit: s.autoSubmit, noAutoSubmitSites: s.noAutoSubmitSites });
+  return { codes: codes.map((c, i) => ({ ...c, view: v.codes[i] })), site: v.site };
 }
 
 async function broadcastCodes(newCode) {
@@ -451,8 +439,7 @@ async function broadcastCodes(newCode) {
       forgetTab(tabId);
       continue;
     }
-    const topHost = hostOf(tab.url);
-    const msg = { type: 'codes', codes, topHost, newCodeId: newCode ? newCode.id : null, autoSubmit: s.autoSubmit, noAutoSubmitSites: s.noAutoSubmitSites };
+    const msg = { type: 'codes', ...pageCodes(tab.url, s), newCodeId: newCode ? newCode.id : null };
     for (const [frameId, documentId] of frames) {
       // To the registered document, not to whatever the frame shows now; a failed send drops only that
       // document, not one that registered the frame again meanwhile (as in dropGoneDocuments)
@@ -580,8 +567,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       nudge(msg.hostname);
       startMailBurst();
       prune();
-      const s = await settings();
-      sendResponse({ codes, autoSubmit: s.autoSubmit, noAutoSubmitSites: s.noAutoSubmitSites, connected, topHost: hostOf(sender.tab && sender.tab.url) });
+      sendResponse({ ...pageCodes(sender.tab && sender.tab.url, await settings()), connected });
     } else if (msg.type === 'otp-field-gone') {
       // The frame's code field disappeared, or the page was left: this frame no longer waits for a code
       if (tabId != null) dropFrame(tabId, sender.frameId || 0, sender.documentId);
@@ -589,8 +575,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     } else if (msg.type === 'get-codes') {
       if (tabId != null && otpTabs.has(tabId)) startMailBurst();
       prune();
-      const s = await settings();
-      sendResponse({ codes, autoSubmit: s.autoSubmit, noAutoSubmitSites: s.noAutoSubmitSites, connected, topHost: hostOf(sender.tab && sender.tab.url) });
+      sendResponse({ ...pageCodes(sender.tab && sender.tab.url, await settings()), connected });
+    } else if (msg.type === 'code-for-page') {
+      // "Fill on this page" from the popup: the frame asks for the code by id; it gets it only if the code
+      // belongs to the tab's page (decided here from the tab's URL, not by the page or the popup)
+      const c = codes.find((x) => x.id === msg.id);
+      let reason = null;
+      if (!c) reason = 'unknown';
+      else if (tabId == null || !Core.matchesHere(c, sender.tab.url)) reason = 'foreign';
+      else if (c.used || !alive(c, Date.now())) reason = 'used';
+      sendResponse(reason ? { ok: false, reason } : { ok: true, id: c.id, code: String(c.code) });
     } else if (msg.type === 'used') {
       // Filled in on a page (content.js) or copied / filled from the popup
       const changed = markUsed(msg.id);
@@ -599,7 +593,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (changed && tabId == null) broadcastCodes();
       await reportUsed(msg.id);
     } else if (msg.type === 'auto-submitted') {
-      const site = tabId != null ? self.CAOrigin.siteOf(sender.tab.url) : null;
+      const site = tabId != null ? Core.siteOf(sender.tab.url) : null;
       if (site) {
         autoSubmitted.set(tabId, { site, at: Date.now() });
         watchTabs();
@@ -614,9 +608,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       else if (Number.isInteger(msg.tabId) && autoSubmitted.has(msg.tabId)) site = await addNoAutoSubmitSite(autoSubmitted.get(msg.tabId).site);
       sendResponse({ ok: !!site, site });
     } else if (msg.type === 'status') {
+      // From the popup: the codes as the active tab (msg.tabId) shows them
       const [s, auth] = await Promise.all([settings(), self.CAAuth.status()]);
       const offer = Number.isInteger(msg.tabId) ? autoSubmittedSite(msg.tabId, s.noAutoSubmitSites) : null;
-      sendResponse({ connected, codes, port: s.port, hasToken: !!s.token, auth, autoSubmittedSite: offer });
+      const tab = Number.isInteger(msg.tabId) ? await chrome.tabs.get(msg.tabId).catch(() => null) : null;
+      sendResponse({ connected, ...pageCodes(tab && tab.url, s), port: s.port, hasToken: !!s.token, auth, autoSubmittedSite: offer });
     } else if (msg.type === 'auth-status') {
       sendResponse(await self.CAAuth.status());
     } else if (msg.type === 'auth-signin') {

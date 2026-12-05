@@ -1,7 +1,7 @@
 # Service table
 
 > [!TIP]
-> **Kurzfassung (DE):** Diese Tabelle ordnet jedem Dienst seine SMS-Absendernamen, Mail-Absenderdomains und Login-Domains zu. Ein Code wird **nur** auf einer Seite automatisch eingefügt und abgeschickt, deren Domain in der Spalte *Login domains* steht. Banken, Zahlungs- und Krypto-Dienste werden nie automatisch abgeschickt. Eigene Dienste oder Korrekturen kommen in `companion/services.local.json`.
+> **Kurzfassung (DE):** Diese Tabelle ordnet jedem Dienst seine SMS-Absendernamen, Mail-Absenderdomains und Login-Domains zu. Ein Code wird **nur** auf einer Seite automatisch eingefügt und abgeschickt, deren Domain in der Spalte *Login domains* steht. Banken, Zahlungs- und Krypto-Dienste werden nie automatisch abgeschickt. Eigene Dienste oder Korrekturen kommen für den Companion in eine `services.local.json` neben `codehop-companion.exe` oder in `%USERPROFILE%\.code-autofill`.
 
 Codehop needs to know **which service a code belongs to** before it will fill it anywhere. The service table answers three questions:
 
@@ -9,7 +9,7 @@ Codehop needs to know **which service a code belongs to** before it will fill it
 2. **Where is it valid?** Each service lists its *login domains*. A code is only auto-filled when the **top-level page** in the Chrome tab is one of these domains or a subdomain of one (`login.live.com` matches `live.com`).
 3. **May it be submitted automatically?** Banking, payment and crypto services are flagged and only ever *offered*, never auto-submitted.
 
-The source of truth is [`companion/src/services.json`](https://github.com/Henner4746/code-autofill/blob/main/companion/src/services.json). The tables below were generated from that file (78 services). See [How it works](how-it-works.md) for the full decision logic.
+The source of truth is [`shared/services.json`](https://github.com/Henner4746/code-autofill/blob/main/shared/services.json). It is built into `codehop-core` when the Rust code is compiled, so the companion, the extension (through its WebAssembly module) and the Android app use the same list. The tables below were generated from that file (78 services). See [How it works](how-it-works.md) for the full decision logic.
 
 ## How a message is matched to a service
 
@@ -151,11 +151,16 @@ A code from your bank often does not *log you in* — it *authorizes a transfer*
 
 Independently of the table, any message that mentions TAN, payment, transfer or transaction wording (`TAN`, `mTAN`, `pushTAN`, `Überweisung`, `Zahlung`, `Transaktion`, `transaction`, `payment`, `Auftrag`, …) is never auto-submitted either — even from a service that is otherwise allowed.
 
-The built-in finance list lives in `companion/src/services.js` (`FINANCE`). Entries in `services.json` or `services.local.json` can override it with an explicit `"noAuto": true` or `"noAuto": false`.
+The built-in finance list is `FINANCE` in [`rust/crates/codehop-core/src/services.rs`](https://github.com/Henner4746/code-autofill/blob/main/rust/crates/codehop-core/src/services.rs). Entries in `services.json` or `services.local.json` can override it with an explicit `"noAuto": true` or `"noAuto": false`.
 
 ## Adding or overriding services: `services.local.json`
 
-Create **`companion/services.local.json`** (next to `package.json`, not inside `src/`). It uses the same format as `services.json` and is loaded on startup **before** the built-in list. The file is optional; if it contains invalid JSON, a warning is logged and it is ignored.
+This file is read by the companion only; the Android app and the extension use the built-in list. Create **`services.local.json`** in one of these places:
+
+1. the folder that holds `codehop-companion.exe`, or
+2. the companion's data folder, `%USERPROFILE%\.code-autofill` (or the folder set with `CODE_AUTOFILL_HOME`).
+
+The companion uses the first of these files that exists and ignores the other. It uses the same format as `services.json` and is merged on startup **before** the built-in list. The file is optional. If it cannot be read or is not valid JSON, a warning is logged and the built-in list is used alone; entries without `id` or `name`, or with a malformed list, are skipped with a warning (`[services] services.local.json: 2 entries without id, name or with a malformed list were ignored`).
 
 - **New service:** give it a new `id`.
 - **Override a built-in service:** reuse its `id` (e.g. `"id": "github"`). Your entry is found first for both domain and sender lookups.
@@ -192,7 +197,7 @@ Create **`companion/services.local.json`** (next to `package.json`, not inside `
 | `mailDomains` | no | Additional sender domains for codes sent by mail. |
 | `noAuto` | no | `true` = never auto-submit (suggest only). Defaults to `true` for the built-in finance list, `false` otherwise. |
 
-Restart the companion after editing (`npm start`, or end and restart the *Codehop* scheduled task).
+Restart the companion after editing (end it with Ctrl+C and run `codehop-companion` again, or end and restart the *Codehop* scheduled task).
 
 > [!WARNING]
 > Be conservative with `domains`. Every domain you list is a place where a code for that service will be filled automatically. Never add a shared hosting or redirect domain.

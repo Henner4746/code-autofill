@@ -1,0 +1,73 @@
+name: Rust
+
+on:
+  push:
+    branches: [main, feat/rust]
+  pull_request:
+  workflow_dispatch:
+
+# Least privilege: the job only reads the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  rust:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: rust
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # rustup is preinstalled on GitHub's runners; no third-party action needed
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+          rustc --version
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+      # Also with the update feature, which the extension does not use but which must stay free of I/O
+      - name: Core builds for WebAssembly
+        run: |
+          cargo build -p codehop-core --target wasm32-unknown-unknown --locked
+          cargo build -p codehop-core --features update --target wasm32-unknown-unknown --locked
+
+      # The companion as the release workflow builds it (release profile, MSVC target); uploaded for testing.
+      - name: Companion release build
+        if: ${{ runner.os == 'Windows' }}
+        run: |
+          rustup target add x86_64-pc-windows-msvc
+          cargo build --release --locked -p codehop-companion --target x86_64-pc-windows-msvc
+          ./target/x86_64-pc-windows-msvc/release/codehop-companion.exe --version
+
+      - name: Upload the companion
+        if: ${{ runner.os == 'Windows' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codehop-companion-windows
+          path: rust/target/x86_64-pc-windows-msvc/release/codehop-companion.exe
+          if-no-files-found: error
+          retention-days: 14

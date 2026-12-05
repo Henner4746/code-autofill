@@ -17,6 +17,14 @@
         <item name="android:windowLightNavigationBar">@bool/light_bars</item>
     </style>
 
+    <!-- The update installer (UpdateActivity): no window of its own, only the dialogs and the system's prompt -->
+    <style name="Theme.Codehop.Transparent">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+
     <!-- Text -->
     <style name="Text" />
     <style name="Text.AppTitle">

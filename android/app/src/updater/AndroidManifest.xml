@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The updater of the APK distributed on GitHub (see Updates.kt). Merged into the app only when the Gradle property
+    codehop.updater is not false (app/build.gradle.kts); the F-Droid recipe sets it to false, so F-Droid builds
+    carry neither the permission nor these components. At run time the updater also needs the release signature.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Hands the downloaded, verified update to the system's package installer; the user confirms every install -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <!-- One tap on "Codehop X.Y.Z is ready": installs the downloaded APK (no screen of its own) -->
+        <activity
+            android:name=".UpdateActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="click.henrik.codeautofill.update"
+            android:theme="@style/Theme.Codehop.Transparent" />
+
+        <!-- Looks for a new version on GitHub: about an hour after an install or update, then once a day -->
+        <service
+            android:name=".UpdateJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+    </application>
+</manifest>

@@ -1,7 +1,7 @@
 # Set up Gmail
 
 > [!TIP]
-> **Kurzfassung (DE):** Am einfachsten in der Android-App oder in der Chrome-Erweiterung **„Mit Google anmelden“** wählen. Dann ist weder ein App-Passwort noch der Companion nötig; gelesen wird nur lesend (`gmail.readonly`). Bis Google die App überprüft hat, warnt Google bei der Anmeldung und begrenzt die Zahl der Konten. Lehnt Google die Anmeldung ab, eine eigene Google-Client-ID unter **Erweitert** eintragen oder den Companion nutzen: Bestätigung in zwei Schritten einschalten, unter [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) ein App-Passwort „Codehop“ erzeugen, in Gmail unter *Einstellungen > Labels* bei „Alle Nachrichten“ und „Spam“ **„In IMAP anzeigen“** anhaken und im Ordner `companion` `npm run setup -- gmail` ausführen. Das App-Passwort wird mit Windows DPAPI verschlüsselt gespeichert. Ändert sich dein Google-Passwort, wird das App-Passwort ungültig – dann ein neues erzeugen und Setup wiederholen.
+> **Kurzfassung (DE):** Am einfachsten in der Android-App oder in der Chrome-Erweiterung **„Mit Google anmelden“** wählen. Dann ist weder ein App-Passwort noch der Companion nötig; gelesen wird nur lesend (`gmail.readonly`). Bis Google die App überprüft hat, warnt Google bei der Anmeldung und begrenzt die Zahl der Konten. Lehnt Google die Anmeldung ab, eine eigene Google-Client-ID unter **Erweitert** eintragen oder den Companion nutzen: Bestätigung in zwei Schritten einschalten, unter [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) ein App-Passwort „Codehop“ erzeugen, in Gmail unter *Einstellungen > Labels* bei „Alle Nachrichten“ und „Spam“ **„In IMAP anzeigen“** anhaken und `codehop-companion setup gmail` ausführen. Das App-Passwort wird mit Windows DPAPI verschlüsselt gespeichert. Ändert sich dein Google-Passwort, wird das App-Passwort ungültig – dann ein neues erzeugen und Setup wiederholen.
 
 There are two ways to connect Gmail. Use one of them, not both for the same account.
 
@@ -29,7 +29,7 @@ Both read new mail, including Spam, with the read-only scope `gmail.readonly`. N
 
 ## Option 2: Through the companion
 
-**Time:** about 5 minutes · **You need:** a Google account, the companion installed (`npm install` in `companion/`)
+**Time:** about 5 minutes · **You need:** a Google account, the companion installed (`codehop-companion.exe` from the [latest release](https://github.com/Henner4746/code-autofill/releases/latest))
 
 ### How it works
 
@@ -75,9 +75,10 @@ The setup in the next step checks this and tells you if a folder is still missin
 ### 4. Run the setup
 
 ```powershell
-cd companion
-npm run setup -- gmail
+codehop-companion setup gmail
 ```
+
+Run the commands in the folder that holds `codehop-companion.exe`. In PowerShell, write `.\codehop-companion.exe setup gmail` unless that folder is on your `PATH`.
 
 The prompts are in English, or in German when the system locale is German (set `CODEHOP_LANG=en` to force English):
 
@@ -104,10 +105,10 @@ If either folder shows `MISSING`, repeat step 3. Folder names are localized (e.g
 ### 5. Start and verify
 
 ```powershell
-npm start
+codehop-companion
 ```
 
-You should see `[gmail/all] connected: …` and `[gmail/spam] connected: …` within a few seconds. From a **different** mail account, send a test mail with a subject like `Your verification code is 482913` (mail you send from the same account carries the *Sent* label and is skipped). The code appears in the Chrome popup and in the log as `[code] gmail … -> 48••••`: the log shows only the first two characters, so neither the code nor its length can be read from it. `npm run doctor` checks the configuration, the stored app password and whether Gmail is reachable, without changing anything.
+You should see `[gmail/all] connected: …` and `[gmail/spam] connected: …` within a few seconds. From a **different** mail account, send a test mail with a subject like `Your verification code is 482913` (mail you send from the same account carries the *Sent* label and is skipped). The code appears in the Chrome popup and in the log as `[code] gmail … -> 48••••`: the log shows only the first two characters, so neither the code nor its length can be read from it. `codehop-companion doctor` checks the configuration, the stored app password and whether Gmail is reachable, without changing anything.
 
 > [!NOTE]
 > A test mail from a freemail address (`@gmail.com`, `@outlook.com`, …) is only **suggested**, never auto-filled: freemail sender domains don't identify a website. That's expected. See [How it works](how-it-works.md#auto-submit-decision-table).
@@ -123,7 +124,7 @@ The log shows `Sign-in failed - check the app password (it stops working when th
 | Cause | Fix |
 |---|---|
 | You entered your normal Google password | Use an **app password** (step 2). |
-| Typo or wrong account | Re-run `npm run setup -- gmail`. |
+| Typo or wrong account | Re-run `codehop-companion setup gmail`. |
 | **You changed your Google password** | Google **revokes all app passwords** on a password change. Create a new one and re-run the setup. |
 | You deleted the app password, or turned 2-Step Verification off and on | Same: create a new one. |
 

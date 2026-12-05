@@ -6,8 +6,10 @@
 // Reference: versionName and versionCode in android/app/build.gradle.kts.
 // Compared against it:
 //   - extension/manifest.json            "version"
-//   - companion/package.json             "version"
-//   - companion/package-lock.json        "version" and packages[""].version
+//   - rust/Cargo.toml                    [workspace.package] version (the companion, codehop-core,
+//                                        codehop-wasm, codehop-android and codehop-release; each
+//                                        workspace member must inherit it)
+//   - rust/Cargo.lock                    "version" of every workspace crate
 //   - store/fdroid/<app id>.yml          CurrentVersion, CurrentVersionCode
 //   - fastlane/metadata/android/*/changelogs/<n>.txt
 //                                        highest <n> per locale must equal versionCode
@@ -81,27 +83,45 @@ function collect() {
     return v;
   });
 
-  // Companion
-  add('companion', 'companion/package.json', 'version', () => {
-    const v = readJson('companion/package.json').version;
-    if (typeof v !== 'string') throw new Error('"version" missing');
-    return v;
-  });
-  let lock = null;
+  // Rust workspace: the companion (codehop-companion.exe) and the libraries of the extension and the app
+  const cargoFile = 'rust/Cargo.toml';
+  let cargo = '';
   try {
-    lock = readJson('companion/package-lock.json');
+    cargo = read(cargoFile).replace(/\r\n/g, '\n');
   } catch (e) {
-    errors.push(`companion/package-lock.json: ${e.message}`);
+    errors.push(`${cargoFile}: ${e.message}`);
   }
-  if (lock) {
-    add('companion', 'companion/package-lock.json', 'version', () => {
-      if (typeof lock.version !== 'string') throw new Error('"version" missing');
-      return lock.version;
-    });
-    add('companion', 'companion/package-lock.json', 'packages[""].version', () => {
-      const v = lock.packages && lock.packages[''] && lock.packages[''].version;
-      if (typeof v !== 'string') throw new Error('packages[""].version missing');
-      return v;
+  add('rust', cargoFile, '[workspace.package] version', () => {
+    const section = match(cargo, /^\[workspace\.package\]\n((?:(?!\[).*\n?)*)/m, '[workspace.package]', cargoFile);
+    return match(section, /^version\s*=\s*"([^"]+)"/m, 'version', cargoFile);
+  });
+  const members = /^members\s*=\s*\[([^\]]*)\]/m.exec(cargo);
+  const crates = members ? [...members[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [];
+  if (cargo && crates.length === 0) errors.push(`${cargoFile}: [workspace] members not found`);
+  const names = [];
+  for (const dir of crates) {
+    const file = `rust/${dir}/Cargo.toml`;
+    let toml;
+    try {
+      toml = read(file);
+    } catch (e) {
+      errors.push(`${file}: ${e.message}`);
+      continue;
+    }
+    const name = /^name\s*=\s*"([^"]+)"/m.exec(toml);
+    if (name) names.push(name[1]);
+    if (!/^version\.workspace\s*=\s*true/m.test(toml)) errors.push(`${file}: must use version.workspace = true`);
+  }
+  let lock = '';
+  try {
+    lock = read('rust/Cargo.lock').replace(/\r\n/g, '\n');
+  } catch (e) {
+    errors.push(`rust/Cargo.lock: ${e.message}`);
+  }
+  for (const name of lock ? names : []) {
+    add('rust', 'rust/Cargo.lock', name, () => {
+      const re = new RegExp(`^\\[\\[package\\]\\]\\nname = "${name}"\\nversion = "([^"]+)"`, 'm');
+      return match(lock, re, `package ${name}`, 'rust/Cargo.lock');
     });
   }
 

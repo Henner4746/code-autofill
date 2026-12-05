@@ -56,6 +56,16 @@ Requires Android 11 or later. Details: [Android setup](setup-android.md).
 
 Requires Chrome 116 or later; Brave and Microsoft Edge work the same way. To bring SMS codes from the phone into Chrome, add the optional companion on a Windows PC. Details: [Chrome setup](setup-chrome.md).
 
+### Optional: the companion on a Windows PC
+
+The companion is a single program, `codehop-companion.exe`, for Windows 10 or 11; it needs no other runtime.
+
+1. Download `codehop-companion.exe` from the [latest release](https://github.com/Henner4746/code-autofill/releases/latest) and keep it in a folder of your choice.
+2. Run `codehop-companion setup` in that folder (in PowerShell: `.\codehop-companion.exe setup`). It prints the token for the extension and offers to set up Gmail, Outlook.com and the phone.
+3. Run `codehop-companion` to start it, or `codehop-companion autostart install` to start it at every Windows sign-in.
+
+`codehop-companion doctor` checks the setup without changing anything. Details: [Android setup](setup-android.md#add-your-pc-pair-with-the-companion), [Gmail](setup-gmail.md), [Outlook.com](setup-outlook.md).
+
 ## Privacy
 
 Codehop has no server of its own: no Codehop account, no analytics, no advertising. The Android app reads incoming SMS, and the app and the Chrome extension read mail directly from Google or Microsoft with read-only access, only to find one-time codes. All processing happens on your device or, with the optional companion, on your own PC. Codes stay in memory for at most 10 minutes and are never written to disk or sent to anyone. Codehop's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
@@ -71,7 +81,7 @@ Read the full [privacy policy](privacy.md).
 | [Gmail](setup-gmail.md) | Direct sign-in, or the companion with an app password |
 | [Outlook.com](setup-outlook.md) | Direct sign-in, or the companion with your own app registration |
 | [Use your own OAuth client IDs](own-oauth-client.md) | Your own Google project (no unverified-app warning) and Microsoft app registration |
-| [How it works](how-it-works.md) | Pipeline, origin binding, auto-submit rules, security model |
+| [How it works](how-it-works.md) | Architecture, pipeline, origin binding, auto-submit rules, security model |
 | [Supported services](services.md) | The service table and local overrides |
 | [Companion API](api.md) | HTTP and WebSocket API of the companion, SMS forwarders |
 
